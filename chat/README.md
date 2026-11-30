@@ -32,6 +32,7 @@ Portal (Browser)  ──POST { token, aktion, daten }──▶  n8n „TEAM: Cha
 | `supabase/team_chat.sql` | Tabellen `team_chats`, `team_chat_mitglieder`, `team_chat_nachrichten` und Funktionen `team_chat_*`. Prüft Mitgliedschaft in jeder Funktion. Markierung → `team_msgs_senden` (falls eingerichtet), WhatsApp-Haken → `kom_benachrichtigungen` mit `art = 'chat_erwaehnung'` (falls eingerichtet). |
 | `chat/lib/chat.js` | Logik des Servers: Anfragen prüfen, Antworten auswerten. Läuft in n8n (ohne `URL`, ohne `require`) und im Test. |
 | `chat/n8n/bauen-chat.mjs` | baut `chat/n8n/chat.workflow.gen.js` (n8n-SDK-Datei), Muster wie `nachrichten/` |
+| `supabase/team_wa_nur_dringend.sql` | WhatsApp bei neuer Aufgabe nur noch, wenn ein Mensch sie anlegt oder Prio 1–2 (Schalter `team_mitglieder.wa_nur_dringend`, für Timo an). KI-Aufgaben mit Prio 3–10 landen nur im Portal. Entscheidung 30.11.2026. |
 | `chat/n8n/deploy/kom-whatsapp-chat-vorlage.json` | Änderung am bestehenden Workflow „KOM: WhatsApp an Team bei neuer Aufgabe“: Vorlage je Art (`neue_aufgabe` oder `chat_erwaehnung`) |
 | `chat/dev/mock.mjs` | Nachbildung der SQL-Funktionen im Speicher für den Testserver (`/api/chat`) |
 | `docs/team/index.html` | Register „Chat“ (`vChat`, `chListeZeigen`, `chChatZeigen`, `chNeuDialog`, `chEinstellungen`) |
