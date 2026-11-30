@@ -123,6 +123,14 @@ td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 .spi{display:block;width:100%;text-align:left;border:0;border-left:4px solid var(--line);background:var(--soft);border-radius:6px;padding:4px 6px;font:inherit;font-size:12px;line-height:1.3;cursor:pointer;color:var(--ink);overflow:hidden}
 .spi b{display:block;font-size:11px;color:var(--mut);font-weight:700}
 .spi span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.spi.dringend{border-left-color:var(--red);background:#FDECEA;box-shadow:0 0 0 1px var(--red) inset}
+.spi .fr{display:inline-block;margin-top:3px;font-size:11px;font-weight:700;padding:1px 6px;border-radius:999px;background:#FFF1DC;color:#8A4B00}
+.spi.dringend .fr{background:var(--red);color:#fff}
+.spi .ok{display:inline-block;margin-top:3px;font-size:11px;font-weight:700;color:var(--green)}
+.spi .sok{display:block;width:100%;margin-top:4px;border:1px solid var(--green);background:#fff;color:var(--green);border-radius:6px;padding:4px 6px;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.spi .sok.sicher{background:var(--green);color:#fff}
+.spi.s-luecke{border:1px dashed #B9B7CC;border-left:4px dashed #B9B7CC;background:#fff;color:var(--mut)}
+.sbanner{border-color:var(--red);background:#FDECEA}
 .spi.s-geplant{border-left-color:var(--green)}.spi.s-frei{border-left-color:var(--orange)}.spi.s-idee{border-left-color:#B9B7CC;opacity:.85}.spi.s-ver{border-left-color:var(--acc);background:#F1ECFD}.spi.s-arbeit{border-left-color:var(--acc2)}
 .slegende{display:flex;gap:12px;flex-wrap:wrap;font-size:12.5px;color:var(--mut);margin-top:8px}.slegende i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
 .skpi{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 14px}.skpi>.card{flex:1 1 150px;max-width:220px}.skpi>#sKpiZ{flex:100 1 420px;max-width:none}
@@ -4497,11 +4505,13 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 		return '<div class="skpi" id="sKpi">' +
 			'<div class="card"' + (geplant.length ? '' : ' style="border-color:var(--red)"') + '><div class="z"' + (geplant.length ? '' : ' style="color:var(--red)"') + '>' + geplant.length + '</div><div class="small muted">geplant' + (geplant[0] ? ' · nächster ' + esc(dDate(geplant[0].datum).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' })) + (geplant[0].uhrzeit ? ' ' + esc(geplant[0].uhrzeit) : '') : ' – es erscheint nichts') + '</div></div>' +
 			'<div class="card"><div class="z"' + (frei ? ' style="color:var(--orange)"' : '') + '>' + frei + '</div><div class="small muted">warten auf Freigabe</div></div>' +
+			'<div class="card" id="sKpiP"></div>' +
 			'<div class="card" id="sKpiZ"><div class="small muted">Zahlen laden …</div></div></div>' +
+			'<div id="sBanner"></div>' +
 			'<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0" id="sKalT"></h2>' +
 			'<div style="display:flex;gap:6px"><button class="btn sec" id="sK_z" title="3 Wochen zurück">‹</button><button class="btn sec" id="sK_h">Heute</button><button class="btn sec" id="sK_v" title="3 Wochen vor">›</button></div></div>' +
 			'<div class="skal" id="sKal" style="margin-top:10px"></div>' +
-			'<div class="slegende"><span><i style="background:var(--green)"></i>Geplant (wird gepostet)</span><span><i style="background:var(--orange)"></i>Zur Freigabe</span><span><i style="background:#B9B7CC"></i>Idee</span><span><i style="background:var(--acc)"></i>Veröffentlicht</span><span>🎬 Reel · 🗂️ Karussell · 🖼️ Bild · rot umrandet: mehr als 1 Beitrag am Tag</span></div></div>' +
+			'<div class="slegende"><span><i style="background:var(--green)"></i>Geplant (wird gepostet)</span><span><i style="background:var(--orange)"></i>Zur Freigabe</span><span><i style="background:#B9B7CC"></i>Idee</span><span><i style="background:var(--acc)"></i>Veröffentlicht</span><span><i style="background:var(--red)"></i>Freigabe in 3 Tagen fällig</span><span><i style="background:#fff;border:1px dashed #B9B7CC"></i>freier Platz (Takt: jeden 2. Tag)</span><span>🎬 Reel · 🗂️ Karussell · 🖼️ Bild · rot umrandeter Tag: mehr als 1 Beitrag</span></div></div>' +
 			'<div class="card" id="sStrat"><h2>Strategie dieser Woche</h2><p class="empty small">Lädt …</p></div>' +
 			'<div class="card" id="sGepostet"><h2>Was wurde wann gepostet</h2><p class="empty small">Lädt …</p></div>' +
 			'<div class="card" id="sVgl"><h2>Was funktioniert</h2><p class="empty small">Lädt …</p></div>';
@@ -4514,6 +4524,7 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 		const fmt = d => d.toLocaleDateString('de-DE', { day: 'numeric', month: 'short' });
 		$('#sKalT').textContent = (SANSICHT.woche === 0 ? 'Letzte Woche und die nächsten 3 Wochen' : 'Kalender') + ' · ' + fmt(start) + ' – ' + fmt(ende);
 		const vonHand = ((SD && SD.kennzahlen) || []).filter(k => k.von_hand && k.veroeffentlicht);
+		const LU = {}; planLuecken(D.social, PLAN_TAGE).forEach(x => LU[x.datum] = x);
 		let html = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(t => '<div class="kh">' + t + '</div>').join('');
 		for (let i = 0; i < 28; i++) {
 			const d = new Date(start); d.setDate(start.getDate() + i);
@@ -4523,14 +4534,63 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 			const zaehlt = P.filter(p => p.kanal === 'Instagram' && p.status !== 'Idee').length + H.length;
 			const items = P.map(p => {
 				const k = p.status === 'Veröffentlicht' ? kzVonPost(p.post_id) : null;
-				return '<button type="button" class="spi ' + (SKLASSE[p.status] || '') + '" data-p="' + esc(p.post_id) + '" title="' + esc(p.status + ' · ' + (p.thema || '')) + '"><b>' + (FSYM[p.format] || '•') + ' ' + esc(p.uhrzeit || '') + ' · ' + esc(p.status) + (k ? ' · ' + zahl(k.reichweite) + ' erreicht' : '') + '</b><span>' + esc(p.hook || p.thema || '') + '</span></button>';
-			}).concat(H.map(k => '<button type="button" class="spi s-ver" data-kz="' + esc(k.media_id) + '" title="Auf Instagram gepostet, ohne Eintrag im Portal (z. B. von Hand)"><b>' + (FSYM[k.typ] || '•') + ' ' + esc(new Date(k.veroeffentlicht).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })) + ' · ohne Portal-Eintrag · ' + zahl(k.reichweite) + ' erreicht</b><span>' + esc(k.hook) + '</span></button>'));
+				const offen = p.status === 'Zur Freigabe' && d >= h, eilt = offen && tageBis(d) <= FREIGABE_TAGE;
+				const frei = p.status === 'Geplant' && p.freigegeben_von;
+				return '<div role="button" tabindex="0" class="spi ' + (SKLASSE[p.status] || '') + (eilt ? ' dringend' : '') + '" data-p="' + esc(p.post_id) + '" title="' + esc(p.status + ' · ' + (p.thema || '')) + '"><b>' + (FSYM[p.format] || '•') + ' ' + esc(p.uhrzeit || '') + ' · ' + esc(p.status) + (k ? ' · ' + zahl(k.reichweite) + ' erreicht' : '') + '</b><span>' + esc(p.hook || p.thema || '') + '</span>' +
+					(frei ? '<span class="ok">✓ freigegeben</span>' : '') +
+					(offen ? '<span class="fr">' + (eilt ? '⚠ jetzt freigeben' : '⏳ Freigabe nötig') + '</span>' + (istAdmin() && p.kanal === 'Instagram' ? '<button type="button" class="sok" data-ok="' + esc(p.post_id) + '">✓ Freigeben</button>' : '') : '') + '</div>';
+			}).concat(H.map(k => '<div role="button" tabindex="0" class="spi s-ver" data-kz="' + esc(k.media_id) + '" title="Auf Instagram gepostet, ohne Eintrag im Portal (z. B. von Hand)"><b>' + (FSYM[k.typ] || '•') + ' ' + esc(new Date(k.veroeffentlicht).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })) + ' · ohne Portal-Eintrag · ' + zahl(k.reichweite) + ' erreicht</b><span>' + esc(k.hook) + '</span></div>'))
+			.concat((LU[iso] && !P.some(p => p.kanal === 'Instagram' && p.status !== 'Idee') && (!F.kanal || F.kanal === 'Instagram')) ? ['<div role="button" tabindex="0" class="spi s-luecke" data-lu="' + iso + '" title="Freier Platz im Takt. Die tägliche Content-Aufgabe füllt ihn; du kannst auch selbst einen Beitrag anlegen."><b>＋ Platz frei</b><span>' + (LU[iso].format === 'Reel' ? '🎬 Reel 12:30' : '🖼️ Feed 18:30') + '</span></div>'] : []);
 			const kl = ['tag', iso === isoTag(h) ? 'heute' : '', d < h ? 'vorbei' : '', zaehlt > 1 ? 'voll' : '', items.length ? '' : 'leer'].filter(Boolean).join(' ');
 			html += '<div class="' + kl + '"' + (zaehlt > 1 ? ' title="Mehr als 1 Beitrag an diesem Tag – der Veröffentlicher postet höchstens 1 pro Tag."' : '') + '><div class="dn"><span><span class="wt">' + esc(d.toLocaleDateString('de-DE', { weekday: 'short' })) + ' </span>' + d.getDate() + '.' + (d.getDate() === 1 || i === 0 ? ' ' + esc(d.toLocaleDateString('de-DE', { month: 'short' })) : '') + '</span>' + (zaehlt > 1 ? '<span style="color:var(--red)">⚠ ' + zaehlt + '</span>' : '') + '</div>' + items.join('') + '</div>';
 		}
 		$('#sKal').innerHTML = html;
-		$('#sKal').querySelectorAll('[data-p]').forEach(e => e.onclick = () => postDialog(D.social.find(p => p.post_id === e.dataset.p)));
+		$('#sKal').querySelectorAll('[data-p]').forEach(e => e.onclick = ev => { if (ev.target.closest('[data-ok]')) return; postDialog(D.social.find(p => p.post_id === e.dataset.p)); });
+		$('#sKal').querySelectorAll('[data-ok]').forEach(b => b.onclick = ev => { ev.stopPropagation(); schnellFreigeben(b); });
+		$('#sKal').querySelectorAll('[data-lu]').forEach(e => e.onclick = () => { const x = LU[e.dataset.lu]; postDialog(null); $('#p_d').value = x.datum; $('#p_u').value = x.uhrzeit; $('#p_k').value = 'Instagram'; $('#p_f').value = x.format === 'Reel' ? 'Reel' : 'Karussell'; });
 		bindKz($('#sKal'));
+		planUndBanner();
+	}
+	// Takt: jeden 2. Tag ein Instagram-Beitrag, die nächsten 14 Tage sollen belegt sein (gleiche Regel wie social_plan_luecken in
+	// supabase/team_social_freigabe.sql). Freigabe-Erinnerung 3 Tage vorher (n8n „SOCIAL: Freigabe-Erinnerung täglich“, WhatsApp).
+	const PLAN_TAGE = 14, PLAN_ABSTAND = 2, FREIGABE_TAGE = 3;
+	const tageBis = d => Math.round((d - heute()) / 864e5);
+	function planLuecken(alle, tage) {
+		const h = heute(), belegt = (alle || []).filter(p => p.kanal === 'Instagram' && ['Zur Freigabe', 'In Arbeit', 'Geplant', 'Veröffentlicht'].includes(p.status) && /^\d{4}-\d{2}-\d{2}$/.test(p.datum || ''))
+			.map(p => ({ dt: dDate(p.datum), fm: p.format === 'Reel' ? 'Reel' : 'Feed' }));
+		const erg = [];
+		for (let i = 1; i <= tage; i++) {
+			const d = new Date(h); d.setDate(h.getDate() + i);
+			if (belegt.some(x => Math.abs(Math.round((x.dt - d) / 864e5)) < PLAN_ABSTAND)) continue;
+			const vor = belegt.filter(x => x.dt < d).sort((a, b) => b.dt - a.dt);
+			const fm = vor[0] && vor[1] && vor[0].fm === 'Reel' && vor[1].fm === 'Reel' ? 'Feed' : 'Reel';
+			belegt.push({ dt: d, fm });
+			erg.push({ datum: isoTag(d), format: fm, uhrzeit: fm === 'Reel' ? '12:30' : '18:30' });
+		}
+		return erg;
+	}
+	function planUndBanner() {
+		if (!$('#sKpiP')) return;
+		const h = heute(), bis = new Date(h); bis.setDate(h.getDate() + PLAN_TAGE);
+		const imPlan = D.social.filter(p => p.kanal === 'Instagram' && ['Zur Freigabe', 'In Arbeit', 'Geplant'].includes(p.status) && p.datum && dDate(p.datum) > h && dDate(p.datum) <= bis);
+		const luecken = planLuecken(D.social, PLAN_TAGE).length;
+		$('#sKpiP').innerHTML = '<div class="z"' + (luecken ? ' style="color:var(--orange)"' : ' style="color:var(--green)"') + '>' + imPlan.length + '<small style="color:var(--mut)">/ ' + (imPlan.length + luecken) + '</small></div><div class="small muted">Plätze in 14 Tagen belegt' + (luecken ? ' · ' + luecken + ' frei' : ' · voll') + '</div>';
+		const eilig = D.social.filter(p => p.kanal === 'Instagram' && p.status === 'Zur Freigabe' && p.datum && dDate(p.datum) >= h && tageBis(dDate(p.datum)) <= FREIGABE_TAGE)
+			.sort((a, b) => (a.datum + (a.uhrzeit || '')).localeCompare(b.datum + (b.uhrzeit || '')));
+		$('#sBanner').innerHTML = eilig.length ? '<div class="card sbanner"><b>⚠ ' + eilig.length + (eilig.length === 1 ? ' Beitrag ist' : ' Beiträge sind') + ' in den nächsten ' + FREIGABE_TAGE + ' Tagen dran und noch nicht freigegeben.</b> ' +
+			'<span class="small">' + eilig.map(p => esc(dDate(p.datum).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' })) + ' ' + esc(p.uhrzeit || '') + ' · ' + esc((p.hook || p.thema || '').slice(0, 50))).join(' · ') + '</span>' +
+			'<div class="small muted" style="margin-top:4px">Im Kalender auf „✓ Freigeben“ tippen oder den Beitrag öffnen und prüfen. Ohne Freigabe wird nichts veröffentlicht.</div></div>' : '';
+	}
+	// Freigabe direkt im Kalender: zweimal tippen (erst „Sicher?“), dann Status „Geplant“ wie „Freigeben & planen“ im Dialog.
+	async function schnellFreigeben(b) {
+		const p = D.social.find(x => x.post_id === b.dataset.ok); if (!p) return;
+		if (!b.classList.contains('sicher')) { b.classList.add('sicher'); b.textContent = 'Sicher? Nochmal tippen'; setTimeout(() => { if (b.isConnected && !b.disabled) { b.classList.remove('sicher'); b.textContent = '✓ Freigeben'; } }, 5000); return; }
+		if (!p.datum) { toast('Für automatisches Posten braucht der Beitrag ein Datum.'); return; }
+		b.disabled = true; b.textContent = 'Wird freigegeben …';
+		try {
+			await api('social_speichern', { post_id: p.post_id, thema: p.thema || '', text: p.text || '', datum: p.datum, uhrzeit: p.uhrzeit || '', kanal: p.kanal, format: p.format || '', status: 'Geplant', verantwortlich: p.verantwortlich || D.ich.mitglied_id, link: p.link || '', medien: p.medien || '', hook: p.hook || '', hashtags: p.hashtags || '', quelle: p.quelle || '' });
+			toast('Freigegeben und geplant'); await laden(true);
+		} catch (e) { toast(e.message); b.disabled = false; b.classList.remove('sicher'); b.textContent = '✓ Freigeben'; }
 	}
 	function bindKz(root) {
 		root.querySelectorAll('[data-kz]').forEach(e => e.onclick = () => {
