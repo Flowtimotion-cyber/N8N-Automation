@@ -1,0 +1,109 @@
+// Browsertest: Posting-Kalender im Register „Social Media“ (30.11.2026).
+// Die nächsten 3 Wochen aus team_social, darunter „Was wurde wann gepostet“ mit Zahlen, Strategie und Vergleich.
+// Portal-API und Social-API werden im Browser nachgebildet; Zahlen kommen aus social/lib/social.js (kalenderDaten).
+//   NODE_PATH=<Hauptordner>/node_modules node --test team/test/social-kalender.browser.test.mjs
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { execSync } from 'node:child_process';
+import { serverStarten } from '../../office/test/hilfe.mjs';
+import { TOKENS } from '../../office/dev/testdaten.mjs';
+import { kalenderDaten, ladenAntwort } from '../../social/lib/social.js';
+
+let S, B, fehler = [];
+function playwright() {
+	const orte = [process.cwd() + '/'];
+	for (const p of String(process.env.NODE_PATH || '').split(/[;:](?![\\/])/).filter(Boolean)) orte.push(p.replace(/[\\/]?$/, '/'));
+	try { orte.push(execSync('npm root -g', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() + '/'); } catch (e) {}
+	for (const name of ['playwright', 'playwright-core']) for (const o of orte) { try { return { pw: createRequire(o)(name), name }; } catch (e) {} }
+	return null;
+}
+before(async () => {
+	S = await serverStarten({ tempo: 0 });
+	const p = playwright();
+	if (p) { try { B = await p.pw.chromium.launch(p.name === 'playwright-core' ? { channel: 'chrome' } : {}); } catch (e) { B = null; } }
+});
+after(async () => {
+	if (S) await S.stop();
+	if (B) { const zu = await Promise.race([B.close().then(() => true), new Promise(r => setTimeout(() => r(false), 5000))]); if (!zu) setTimeout(() => process.exit(process.exitCode || 0), 2000).unref(); }
+});
+
+const tag = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const vorTagen = n => new Date(Date.now() - n * 864e5).toISOString();
+const POSTS = [
+	{ post_id: 'p_morgen', thema: 'Rechenweg Karsten', hook: '110 Stunden im Jahr. Nur fürs Abtippen.', datum: tag(1), uhrzeit: '18:30', kanal: 'Instagram', format: 'Bild', status: 'Geplant', verantwortlich: 'm_timo', quelle: 'Bedenken=3 | Titel=Gesicht Karsten (9a-C)' },
+	{ post_id: 'p_reel', thema: 'Datenschutz: 3 Fragen', hook: '3 Fragen an jeden KI-Anbieter.', datum: tag(1), uhrzeit: '12:30', kanal: 'Instagram', format: 'Reel', status: 'Zur Freigabe', verantwortlich: 'agent-claude', quelle: 'Bedenken=5/1' },
+	{ post_id: 'p_idee', thema: 'Idee später', datum: tag(9), uhrzeit: '18:30', kanal: 'Instagram', format: 'Karussell', status: 'Idee', verantwortlich: 'm_timo' },
+	{ post_id: 'p_alt', thema: 'Team-Portal Teil 3', hook: 'Erst die Daten raus. Dann kündigen.', datum: tag(-3), uhrzeit: '12:30', kanal: 'Instagram', format: 'Reel', status: 'Veröffentlicht', verantwortlich: 'agent-claude', permalink: 'https://www.instagram.com/reel/AAA111/', quelle: 'Bedenken=3' }
+];
+const KENNZAHLEN = [
+	{ media_id: '1', permalink: 'https://www.instagram.com/reel/AAA111/', typ: 'Reel', veroeffentlicht: vorTagen(3), hook: 'Hermes räumt die Kiste leer', reichweite: 95, aufrufe: 129, likes: 0, kommentare: 0, saves: 0, shares: 0, alter_tage: 3, stand: tag(-1) },
+	{ media_id: '2', permalink: 'https://www.instagram.com/reel/BBB222/', typ: 'Reel', veroeffentlicht: vorTagen(5), hook: 'Dieser Skill findet in einem kurzen Interview …', reichweite: 459, aufrufe: 669, likes: 7, kommentare: 0, saves: 0, shares: 5, wiedergabe_avg_s: 7.5, alter_tage: 5, stand: tag(-1), gesicht: 'Lillien', saeule: 'Claude' },
+	{ media_id: '3', permalink: 'https://www.instagram.com/p/CCC333/', typ: 'Bild', veroeffentlicht: vorTagen(8), hook: '3 Daten gehören nie in ein Gratis-KI-Tool.', reichweite: 45, aufrufe: 69, likes: 4, kommentare: 2, saves: 0, shares: 0, alter_tage: 8, stand: tag(-1) }
+];
+const KONTO = [{ datum: tag(-8), follower: 39 }, { datum: tag(-1), follower: 59 }];
+const AUSWERTUNG = [{ woche: tag(0), zeitraum: 'KW 48', zusammenfassung: '59 Follower (+20).', lernpunkte: ['Gesicht schlägt Maskottchen.'], regeln: ['Höchstens 1 Beitrag pro Tag.'] }];
+
+async function socialSeite(mitZahlen = true) {
+	const ctx = await B.newContext({ viewport: { width: 1280, height: 900 }, locale: 'de-DE' });
+	const p = await ctx.newPage();
+	p.on('pageerror', e => fehler.push('pageerror: ' + e.message));
+	await p.route(u => !u.href.startsWith(S.base), r => r.abort());
+	await p.route(/webhook\/team-api-v2/, async r => {
+		const body = JSON.parse(r.request().postData() || '{}');
+		const res = await fetch(S.base + '/api/team', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: r.request().postDataBuffer() });
+		let text = await res.text();
+		if (body.aktion === 'laden') { const j = JSON.parse(text); j.social = POSTS; text = JSON.stringify(j); }
+		r.fulfill({ status: res.status, contentType: 'application/json', body: text });
+	});
+	await p.route(/webhook\/team-social/, r => {
+		const kal = mitZahlen ? kalenderDaten(KENNZAHLEN, POSTS, KONTO, AUSWERTUNG) : kalenderDaten([], [], [], []);
+		r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ladenAntwort([], [], { mitglied_id: 'm_timo', rolle: 'admin' }, '', kal)) });
+	});
+	await p.route(/webhook\/(?!team-api-v2|team-social)/, r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":false,"fehler":"Im Test nicht nachgebildet."}' }));
+	await p.goto(S.base + '/team/#z=' + TOKENS.m_timo, { waitUntil: 'networkidle' });
+	await p.waitForTimeout(800);
+	await p.click('nav.tabs button[data-tab="social"]'); await p.waitForTimeout(800);
+	return p;
+}
+
+test('Browser verfügbar', t => { if (!B) t.skip('Playwright fehlt'); });
+
+test('Kalender: 3 Wochen, Beiträge am richtigen Tag, Warnung bei 2 Beiträgen, Zahlen und Strategie', async t => {
+	if (!B) return t.skip();
+	const p = await socialSeite();
+	assert.equal(await p.locator('#sKal .tag').count(), 28, '28 Tage: letzte Woche + 3 Wochen');
+	assert.equal(await p.locator('#sKal [data-p="p_morgen"]').count(), 1, 'geplanter Beitrag im Kalender');
+	assert.equal(await p.locator('#sKal .tag.voll').count(), 1, 'morgen 2 Beiträge → rot umrandet');
+	assert.match(await p.locator('#sKpi').innerText(), /59/, 'Follower');
+	assert.match(await p.locator('#sKpi').innerText(), /\+20/, 'Zuwachs 7 Tage');
+	assert.equal(await p.locator('#sGepostet tr[data-kz]').count(), 3, '3 gepostete Beiträge');
+	assert.match(await p.locator('#sGepostet').innerText(), /459/, 'Reichweite');
+	assert.match(await p.locator('#sGepostet').innerText(), /Lillien/, 'Gesicht von Hand');
+	assert.match(await p.locator('#sStrat').innerText(), /Gesicht schlägt Maskottchen/);
+	assert.match(await p.locator('#sVgl').innerText(), /Mit Gesicht/);
+	assert.match(await p.locator('#sKal').innerText(), /ohne Portal-Eintrag/, 'von Hand gepostetes Reel (vor 5 Tagen) im Kalender');
+	assert.match(await p.locator('#sKal [data-p="p_alt"]').innerText(), /95 erreicht/, 'veröffentlichter Beitrag zeigt Reichweite');
+	await p.locator('#sKal [data-p="p_morgen"]').click(); await p.waitForTimeout(300);
+	assert.equal(await p.locator('#pf #p_t').inputValue(), 'Rechenweg Karsten', 'Klick öffnet den Beitrag');
+	await p.keyboard.press('Escape');
+	await p.click('[data-sa="liste"]'); await p.waitForTimeout(300);
+	assert.equal(await p.locator('#sKal').count(), 0, 'Liste ohne Kalender');
+	await p.click('[data-sa="kalender"]'); await p.waitForTimeout(300);
+	assert.equal(await p.locator('#sKal .tag').count(), 28);
+	await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(200);
+	const breite = await p.evaluate(() => document.documentElement.scrollWidth);
+	assert.ok(breite <= 400, 'Handy: kein seitliches Scrollen der Seite (' + breite + ')');
+	assert.deepEqual(fehler, []);
+	await p.context().close();
+});
+
+test('Kalender ohne Zahlen-Tabellen: Hinweis statt Fehler', async t => {
+	if (!B) return t.skip();
+	const p = await socialSeite(false);
+	assert.match(await p.locator('#sKpi').innerText(), /team_social_kennzahlen\.sql/);
+	assert.match(await p.locator('#sGepostet').innerText(), /Noch keine Zahlen/);
+	assert.equal(await p.locator('#sKal .tag').count(), 28);
+	assert.deepEqual(fehler, []);
+	await p.context().close();
+});

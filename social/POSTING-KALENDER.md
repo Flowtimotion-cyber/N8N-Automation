@@ -1,0 +1,43 @@
+# Posting-Kalender mit Zahlen und Strategie (Team-Portal, Register „Social Media“)
+
+Stand 30.11.2026. Wunsch von Timo: übersichtlich sehen, was wann gepostet wurde und was als Nächstes kommt, mit Reichweite, Likes, Kommentaren und der Strategie dazu.
+
+## Was man im Portal sieht
+
+Neue Standard-Ansicht **„📅 Kalender & Zahlen“** (die alte Liste bleibt unter „📋 Liste“):
+
+1. **Kopfzahlen:** Wie viele Beiträge sind geplant (rot, wenn keiner geplant ist), wie viele warten auf Freigabe, Follower mit Zuwachs in 7 Tagen, Beiträge, Reichweite und Kommentare + Saves + Shares der letzten 30 Tage, Ø Reichweite Reel / Feed.
+2. **Kalender:** letzte Woche und die nächsten 3 Wochen (Mo–So), mit ‹ › blättern. Farbe = Status (grün geplant, orange zur Freigabe, grau Idee, violett veröffentlicht), Symbol = Format. Ein Tag mit mehr als einem Beitrag ist rot umrandet, weil der Veröffentlicher höchstens 1 pro Tag postet. Veröffentlichte Beiträge zeigen ihre Reichweite. Auf Instagram gepostete Beiträge ohne Portal-Eintrag (z. B. Team-Videos von Hand) erscheinen auch. Klick öffnet den Beitrag.
+3. **Strategie dieser Woche:** Lernpunkte und Regeln aus der Montags-Auswertung.
+4. **Was wurde wann gepostet:** Tabelle aller veröffentlichten Beiträge mit Format, Hook, Säule, Bedenken (B1–B6), Gesicht, Reichweite, Aufrufen, Likes, Kommentaren, Saves, Shares und Ø Wiedergabe (Reels).
+5. **Was funktioniert:** Ø Reichweite und Mitnehm-Quote nach Format, mit/ohne Gesicht und nach Säule.
+
+Am Handy wird der Kalender zur Liste der Tage mit Beiträgen; die Tabelle scrollt seitlich.
+
+## Woher die Daten kommen
+
+| Daten | Tabelle | Wer schreibt |
+|---|---|---|
+| Geplante und veröffentlichte Beiträge | `team_social` | Portal, tägliche Content-Aufgabe, Veröffentlicher (wie bisher) |
+| Zahlen je Instagram-Beitrag (neuester Stand) | `team_social_kennzahlen` | Instagram-Momentaufnahme 23:40 (n8n `AocTzMhjKY7hClg3`), neu |
+| Follower und Tageswerte | `team_social_konto_tag` | dieselbe Momentaufnahme, neu |
+| Lernpunkte und Regeln der Woche | `team_social_auswertung` | Wochenauswertung (montags), neu |
+
+Zahlen und Beiträge werden über den Permalink verbunden. **Säule, Bedenken, Gesicht** liest `social/lib/social.js` aus dem Feld „Inspiration / Quelle“ (`Säule=…`, `Bedenken=…`, `Gesicht <Name>`), sonst aus Stichwörtern in Thema und Hook. Für Beiträge ohne Portal-Eintrag kann man `saeule`, `gesicht`, `bedenken` direkt in `team_social_kennzahlen` setzen; die Momentaufnahme überschreibt diese Spalten nicht.
+
+## Einspielen (Reihenfolge)
+
+1. **SQL:** `supabase/team_social_kennzahlen.sql` im Supabase-SQL-Editor ausführen. Legt die drei Tabellen an (nur service_role) und füllt sie mit der Momentaufnahme vom 29.11.2026 und der Wochenauswertung vom 30.11. Mehrfach ausführbar, überschreibt keine neueren Zahlen.
+2. **Social-API:** `social/n8n/social-upload-kalender.patch.json` per n8n-MCP `update_workflow` auf „TEAM: Social-Upload“ (`ZfStqgtH3IZugnv5`) anwenden, dann `publish_workflow`. Fügt 4 Lese-Knoten vor „Laden bauen“ ein und ersetzt dessen Code. Vorher prüfen, dass der Live-Workflow die Knoten „Uploads laden“ und „Laden bauen“ hat (Stand des Repos). Die Gesamtfassung steht in `social/n8n/social.workflow.gen.js`.
+3. **Momentaufnahme:** `social/n8n/momentaufnahme-portal.patch.json` per `update_workflow` auf `AocTzMhjKY7hClg3`, dann `publish_workflow`. Hängt 3 Knoten hinten an (Zeilen bauen, Kennzahlen speichern, Konto speichern). Schreibfehler brechen die Momentaufnahme nicht ab. Zeilen mit Insights-Fehler werden ausgelassen, damit gute Werte nicht mit leeren überschrieben werden.
+4. **PR mergen** (Portal auf GitHub Pages).
+5. **Prüfen:** Portal → Social Media → „Kalender & Zahlen“. Ohne Schritt 1–2 zeigt das Portal einen Hinweis statt Zahlen, der Kalender funktioniert trotzdem.
+6. **Wochenauswertung** (geplante Montags-Aufgabe) ergänzen: am Ende Lernpunkte und Regeln als Zeile in `team_social_auswertung` schreiben (`woche` = Montag, `lernpunkte`/`regeln` als JSON-Liste kurzer Sätze). Bis dahin pflegt man die Zeile im SQL-Editor.
+
+Für neue Beiträge hilft es, wenn die tägliche Content-Aufgabe `Säule=<Name>` ins Feld „quelle“ schreibt; dann ist die Zuordnung eindeutig.
+
+## Tests
+
+- `node --test social/test/social.test.mjs` – Verbinden über Permalink, Merkmale, Vergleich, Zeilen der Momentaufnahme.
+- `NODE_PATH=<npm root -g> node --test team/test/social-kalender.browser.test.mjs` – Kalender, Zahlen, Strategie, Handy-Breite, Hinweis ohne Tabellen.
+- SQL: gegen PGlite zweimal ausgeführt (Tabellen, Startdaten, Handpflege bleibt beim Upsert erhalten).
