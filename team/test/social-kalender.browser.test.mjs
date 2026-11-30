@@ -12,6 +12,7 @@ import { ladenAntwort } from '../../social/lib/social.js';
 import { kalenderDaten } from '../../social/lib/kalender.js';
 
 let S, B, fehler = [];
+const gespeichert = [];
 function playwright() {
 	const orte = [process.cwd() + '/'];
 	for (const p of String(process.env.NODE_PATH || '').split(/[;:](?![\\/])/).filter(Boolean)) orte.push(p.replace(/[\\/]?$/, '/'));
@@ -32,7 +33,7 @@ after(async () => {
 const tag = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const vorTagen = n => new Date(Date.now() - n * 864e5).toISOString();
 const POSTS = [
-	{ post_id: 'p_morgen', thema: 'Rechenweg Karsten', hook: '110 Stunden im Jahr. Nur fürs Abtippen.', datum: tag(1), uhrzeit: '18:30', kanal: 'Instagram', format: 'Bild', status: 'Geplant', verantwortlich: 'm_timo', quelle: 'Bedenken=3 | Titel=Gesicht Karsten (9a-C)' },
+	{ post_id: 'p_morgen', thema: 'Rechenweg Karsten', hook: '110 Stunden im Jahr. Nur fürs Abtippen.', datum: tag(1), uhrzeit: '18:30', kanal: 'Instagram', format: 'Bild', status: 'Geplant', freigegeben_von: 'm_timo', verantwortlich: 'm_timo', quelle: 'Bedenken=3 | Titel=Gesicht Karsten (9a-C)' },
 	{ post_id: 'p_reel', thema: 'Datenschutz: 3 Fragen', hook: '3 Fragen an jeden KI-Anbieter.', datum: tag(1), uhrzeit: '12:30', kanal: 'Instagram', format: 'Reel', status: 'Zur Freigabe', verantwortlich: 'agent-claude', quelle: 'Bedenken=5/1' },
 	{ post_id: 'p_idee', thema: 'Idee später', datum: tag(9), uhrzeit: '18:30', kanal: 'Instagram', format: 'Karussell', status: 'Idee', verantwortlich: 'm_timo' },
 	{ post_id: 'p_alt', thema: 'Team-Portal Teil 3', hook: 'Erst die Daten raus. Dann kündigen.', datum: tag(-3), uhrzeit: '12:30', kanal: 'Instagram', format: 'Reel', status: 'Veröffentlicht', verantwortlich: 'agent-claude', permalink: 'https://www.instagram.com/reel/AAA111/', quelle: 'Bedenken=3' }
@@ -54,6 +55,7 @@ async function socialSeite(mitZahlen = true) {
 		const body = JSON.parse(r.request().postData() || '{}');
 		const res = await fetch(S.base + '/api/team', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: r.request().postDataBuffer() });
 		let text = await res.text();
+		if (body.aktion === 'social_speichern') { gespeichert.push(body.daten); const x = POSTS.find(y => y.post_id === body.daten.post_id); if (x) Object.assign(x, body.daten, { freigegeben_von: 'm_timo' }); return r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); }
 		if (body.aktion === 'laden') { const j = JSON.parse(text); j.social = POSTS; text = JSON.stringify(j); }
 		r.fulfill({ status: res.status, contentType: 'application/json', body: text });
 	});
@@ -95,6 +97,33 @@ test('Kalender: 3 Wochen, Beiträge am richtigen Tag, Warnung bei 2 Beiträgen, 
 	await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(200);
 	const breite = await p.evaluate(() => document.documentElement.scrollWidth);
 	assert.ok(breite <= 400, 'Handy: kein seitliches Scrollen der Seite (' + breite + ')');
+	assert.deepEqual(fehler, []);
+	await p.context().close();
+});
+
+test('Freigabe im Kalender: Hinweis, Banner, freie Plätze, zweimal tippen', async t => {
+	if (!B) return t.skip();
+	const p = await socialSeite();
+	const reel = p.locator('#sKal [data-p="p_reel"]');
+	assert.match(await reel.getAttribute('class'), /dringend/, 'Termin morgen, nicht freigegeben → rot');
+	assert.match(await reel.innerText(), /jetzt freigeben/);
+	assert.match(await p.locator('#sKal [data-p="p_morgen"]').innerText(), /✓ freigegeben/, 'geplant + freigegeben sichtbar');
+	assert.match(await p.locator('#sBanner').innerText(), /1 Beitrag ist in den nächsten 3 Tagen dran/);
+	assert.ok(await p.locator('#sKal [data-lu]').count() >= 3, 'freie Plätze im Takt sichtbar');
+	assert.match(await p.locator('#sKpiP').innerText(), /Plätze in 14 Tagen belegt/);
+	const knopf = reel.locator('[data-ok]');
+	await knopf.click(); await p.waitForTimeout(150);
+	assert.equal(gespeichert.length, 0, 'erster Tipp fragt nur nach');
+	assert.match(await knopf.innerText(), /Sicher/);
+	assert.equal(await p.locator('#pf').count(), 0, 'kein Dialog beim Tippen auf Freigeben');
+	await knopf.click(); await p.waitForTimeout(800);
+	assert.equal(gespeichert.length, 1, 'zweiter Tipp speichert');
+	assert.equal(gespeichert[0].status, 'Geplant'); assert.equal(gespeichert[0].datum, POSTS.find(x => x.post_id === 'p_reel').datum);
+	assert.equal(gespeichert[0].text !== undefined && gespeichert[0].hook, '3 Fragen an jeden KI-Anbieter.', 'Inhalt bleibt erhalten');
+	assert.match(await p.locator('#sKal [data-p="p_reel"]').innerText(), /✓ freigegeben/);
+	assert.equal(await p.locator('#sBanner').innerText(), '', 'Banner weg');
+	await p.locator('#sKal [data-lu]').first().click(); await p.waitForTimeout(300);
+	assert.match(await p.locator('#pf #p_d').inputValue(), /^\d{4}-\d{2}-\d{2}$/, 'freier Platz öffnet neuen Beitrag mit Datum');
 	assert.deepEqual(fehler, []);
 	await p.context().close();
 });

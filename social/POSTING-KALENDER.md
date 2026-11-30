@@ -45,3 +45,19 @@ Für neue Beiträge hilft es, wenn die tägliche Content-Aufgabe `Säule=<Name>`
 - `node --test social/test/social.test.mjs` (Logik in `social/lib/kalender.js`) – Verbinden über Permalink, Merkmale, Vergleich, Zeilen der Momentaufnahme.
 - `NODE_PATH=<npm root -g> node --test team/test/social-kalender.browser.test.mjs` – Kalender, Zahlen, Strategie, Handy-Breite, Hinweis ohne Tabellen.
 - SQL: gegen PGlite zweimal ausgeführt (Tabellen, Startdaten, Handpflege bleibt beim Upsert erhalten).
+
+## 14-Tage-Plan, Freigabe im Kalender, Erinnerung (30.11.2026, abends)
+
+Wunsch Timo: Es sind immer die nächsten 2 Wochen geplant und eingetragen. Er gibt im Kalender frei, und man sieht dort auf einen Blick, was freigegeben ist. Ist ein Beitrag 3 Tage vor dem Termin noch nicht freigegeben, kommt eine Nachricht im Portal und per WhatsApp.
+
+| Teil | Wo | Was |
+|---|---|---|
+| SQL | `supabase/team_social_freigabe.sql` | Spalte `team_social.freigabe_erinnert`, Funktionen `social_plan_luecken(14, 2)` und `social_freigabe_erinnern(3)` |
+| Plan-Lücken | n8n `rV6mADVJkLNhdFh1` „SOCIAL: Plan-Lücken lesen (intern, Claude)“, inaktiv, nur MCP | freie Plätze der nächsten 14 Tage im Takt „jeden 2. Tag“, Format etwa 2 Reels : 1 Feed. Quelle `social/n8n/plan-luecken.workflow.js` |
+| Erinnerung | n8n `gV3KGEK2oQwO32x2` „SOCIAL: Freigabe-Erinnerung täglich (Momentum)“, 08:31 | Beiträge „Zur Freigabe“ mit Termin in ≤ 3 Tagen → Portal-Aufgabe „Social Media freigeben: N Beiträge bis …“ (Prio 1) an die Admins. Die WhatsApp kommt über den bestehenden Weg (Aufgabe → `kom_benachrichtigungen` → Vorlage „neue_aufgabe“). Zweite Erinnerung am Tag vor dem Termin. Die Aufgabe schließt sich selbst, sobald alles freigegeben ist. Quelle `social/n8n/freigabe-erinnerung.workflow.js` |
+| Tägliche Content-Aufgabe | Trigger „Momentum: Social-Plan 14 Tage füllen“ (`trig_01UEA664UtHwFGThDYn4nGZz`, 10:04) | liest die Lücken, baut höchstens 2 Beiträge pro Lauf mit festem Datum, legt sie „Zur Freigabe“ an |
+| Portal | `docs/team/index.html` (Kalender) | Status sichtbar am Beitrag: „✓ freigegeben“, „⏳ Freigabe nötig“, rot „⚠ jetzt freigeben“ (≤ 3 Tage); Knopf „✓ Freigeben“ für Admins (zweimal tippen); gestrichelte freie Plätze (Klick legt einen Beitrag mit Datum/Uhrzeit an); Banner oben; Kopfzahl „Plätze in 14 Tagen belegt“ |
+
+Einspielen: (1) `supabase/team_social_freigabe.sql` im SQL-Editor ausführen (die letzte Zeile zeigt die freien Plätze). (2) `gV3KGEK2oQwO32x2` veröffentlichen (`publish_workflow`), einmal manuell testen. (3) PR mergen.
+
+Hinweis: Die Takt-Regel steht doppelt (SQL `social_plan_luecken` und `planLuecken` im Portal). Wer den Takt ändert, ändert beide (`PLAN_ABSTAND`, `PLAN_TAGE`, `FREIGABE_TAGE` im Portal).
