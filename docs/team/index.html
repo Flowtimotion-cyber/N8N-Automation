@@ -5238,6 +5238,9 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 		const admin = istAdmin();
 		const L = (D.mitglieder || []).slice().sort((a, b) => (a.status === 'gesperrt') - (b.status === 'gesperrt') || a.name.localeCompare(b.name));
 		const offenVon = id => D.aufgaben.filter(a => istBearbeiter(a, id) && a.status !== 'Erledigt').length;
+		// Eigener Zugangslink für alle außer Agenten, aus dem eigenen gespeicherten Token gebaut (kein Server-Aufruf).
+		// Admins haben auf der eigenen Karte schon „Link kopieren“, dort bleibt alles wie bisher.
+		const meinLink = p => p.mitglied_id === D.ich.mitglied_id && p.typ !== 'agent' && !!TOKEN && !(admin && p.token);
 		$('#main').innerHTML = '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap"><div><h1>Team</h1><p class="sub">Wer bei Momentum was macht und wie ihr euch erreicht.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec" id="msgneu">✉ Nachricht schreiben</button><button class="btn sec" id="msggesendet" title="Deine gesendeten Nachrichten, bis 24 Stunden nach dem Senden bearbeitbar">📤 Gesendet</button>' + (admin ? '<button class="btn sec" id="neua">+ KI-Agent</button><button class="btn" id="neum">+ Mitglied</button>' : '') + '</div></div>' +
 			'<div class="grid">' + L.map(p => '<div class="member">' + av(p.mitglied_id) + '<div style="min-width:0;flex:1"><b>' + esc(p.name) + '</b>' + (p.mitglied_id === D.ich.mitglied_id ? ' <span class="chip">Du</span>' : '') +
 				(p.typ === 'agent' ? ' <span class="chip ki">KI-Agent</span>' : '') +
@@ -5247,7 +5250,9 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 				'<div class="act">' + (p.status !== 'gesperrt' ? '<button class="btn sec" style="padding:6px 10px" data-msgan="' + esc(p.mitglied_id) + '" title="Nachricht im Portal schicken">✉ Nachricht</button>' : '') + (p.typ === 'agent' ? '<button class="btn" style="padding:6px 10px" data-akte="' + esc(p.mitglied_id) + '">Akte öffnen</button>' : '') + (waNummer(p.telefon) && p.mitglied_id !== D.ich.mitglied_id ? '<a class="btn wa" style="padding:6px 10px" target="_blank" rel="noopener" href="https://wa.me/' + waNummer(p.telefon) + '">WhatsApp</a>' : '') +
 				(p.mitglied_id === D.ich.mitglied_id ? '<button class="btn sec" style="padding:6px 10px" data-profil>Meine Daten ändern</button>' : '') +
 				(p.typ !== 'agent' && (admin || p.mitglied_id === D.ich.mitglied_id) ? '<button class="btn sec" style="padding:6px 10px" data-vertrag="' + esc(p.mitglied_id) + '">Vertrag</button>' : '') +
-				(admin ? '<button class="btn sec" style="padding:6px 10px" data-m="' + esc(p.mitglied_id) + '">Verwalten</button>' + (p.token ? '<button class="btn sec" style="padding:6px 10px" data-link="' + esc(p.mitglied_id) + '">' + (p.typ === 'agent' ? 'Agenten-Code kopieren' : 'Link kopieren') + '</button>' : '') : '') + '</div></div></div>').join('') + '</div>' +
+				(meinLink(p) ? '<button class="btn sec" style="padding:6px 10px" id="meinlink">🔗 Mein Link kopieren</button>' : '') +
+				(admin ? '<button class="btn sec" style="padding:6px 10px" data-m="' + esc(p.mitglied_id) + '">Verwalten</button>' + (p.token ? '<button class="btn sec" style="padding:6px 10px" data-link="' + esc(p.mitglied_id) + '">' + (p.typ === 'agent' ? 'Agenten-Code kopieren' : 'Link kopieren') + '</button>' : '') : '') + '</div>' +
+				(meinLink(p) ? '<div class="small muted" style="margin-top:4px">Das ist dein persönlicher Zugang, z. B. für die Handy-App. Nicht weitergeben.</div>' : '') + '</div></div>').join('') + '</div>' +
 			(admin ? '<div class="note" style="margin-top:6px"><b>Nur für dich als Admin:</b> „Link kopieren“ kopiert den persönlichen Zugangslink. Schick ihn nur an die Person selbst. Wird ein Link weitergegeben, erzeugst du unter „Verwalten“ einen neuen. Der alte funktioniert dann nicht mehr.</div>' : '') +
 			'<div class="card" style="margin-top:14px"><h2>Abmelden</h2><p class="small muted">Entfernt die Anmeldung aus diesem Browser. Zum erneuten Anmelden brauchst du deinen persönlichen Link.</p><button class="btn sec" id="logout">Auf diesem Gerät abmelden</button></div>';
 		const pb = $('[data-profil]'); if (pb) pb.onclick = profilDialog;
@@ -5256,6 +5261,11 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 	document.querySelectorAll('[data-msgan]').forEach(b => b.onclick = () => MsgsList_Global.sendenDialog([b.dataset.msgan]));
 		document.querySelectorAll('[data-vertrag]').forEach(e => e.onclick = () => vertragDialog(e.dataset.vertrag));
 		document.querySelectorAll('[data-akte]').forEach(b => b.onclick = () => { agentAkte = b.dataset.akte; setzeHash('#/agent/' + agentAkte); vTeam(); window.scrollTo(0, 0); });
+		const ml = $('#meinlink'); if (ml) ml.onclick = async () => {
+			const url = PORTAL + '#z=' + TOKEN;
+			try { await navigator.clipboard.writeText(url); toast('Dein persönlicher Link ist kopiert'); }
+			catch (e) { window.prompt('Dein persönlicher Link (nicht weitergeben):', url); }
+		};
 		$('#logout').onclick = () => { ls.del('mt-token'); TOKEN = null; MsgsList_User.leeren(); ohneZugang('Du bist abgemeldet.'); };
 		if (admin) {
 			$('#neum').onclick = () => mitgliedDialog(null); $('#neua').onclick = () => mitgliedDialog(null, true);
