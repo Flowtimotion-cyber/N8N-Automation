@@ -1,7 +1,8 @@
 // Tests für social/lib/social.js. Start: node --test social/test/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { socialAnfrage, neueId, linkGueltig, sicherDateiname, endung, uploadPfad, kanalAusLink, titelAusLink, mimeFuer, bildMime, bildUrl, signierteUrl, auftragsText, ladenAntwort, linkSchluessel, merkmale, kennzahlenAufbereiten, vergleich, kennzahlZeile, kontoZeile, kalenderDaten } from '../lib/social.js';
+import { socialAnfrage, neueId, linkGueltig, sicherDateiname, endung, uploadPfad, kanalAusLink, titelAusLink, mimeFuer, bildMime, bildUrl, signierteUrl, auftragsText, ladenAntwort } from '../lib/social.js';
+import { linkSchluessel, merkmale, kennzahlenAufbereiten, vergleich, kennzahlZeile, kontoZeile, kalenderDaten } from '../lib/kalender.js';
 
 const JETZT = Date.parse('2026-10-28T12:00:00Z');
 const timo = { mitglied_id: 'm_timo', name: 'Timo', rolle: 'admin', status: 'aktiv', typ: 'mensch' };
@@ -186,8 +187,7 @@ test('Kalender: Zeilen der Momentaufnahme und laden-Antwort', () => {
   const kal = kalenderDaten(KZ, PO, [{ datum: '2026-11-29', follower: 57 }, { datum: '2026-11-22', follower: 39 }, {}], [{ woche: '2026-11-23', lernpunkte: ['alt'] }, { woche: '2026-11-30', lernpunkte: ['neu'], regeln: 'kein Array' }]);
   assert.deepEqual(kal.konto.map(t => t.datum), ['2026-11-22', '2026-11-29'], 'aufsteigend, leere raus');
   assert.deepEqual(kal.auswertung.lernpunkte, ['neu']); assert.deepEqual(kal.auswertung.regeln, []);
-  const r = ladenAntwort([], [], timo, 'https://x/storage/v1/', kal);
-  assert.equal(r.kennzahlen.length, 4); assert.equal(r.vergleich.anzahl, 3); assert.equal(r.auswertung.woche, '2026-11-30');
-  const leer = ladenAntwort([], [], timo, 'https://x/storage/v1/');
-  assert.deepEqual([leer.kennzahlen, leer.konto, leer.auswertung, leer.vergleich], [[], [], null, null], 'ohne Kalender wie bisher');
+  assert.equal(kal.kennzahlen.length, 4); assert.equal(kal.vergleich.anzahl, 3);
+  const leer = kalenderDaten([{ error: 'Tabelle fehlt' }], [], [], []);
+  assert.deepEqual([leer.kennzahlen, leer.konto, leer.auswertung, leer.vergleich.anzahl], [[], [], null, 0], 'fehlende Tabellen → leer');
 });
