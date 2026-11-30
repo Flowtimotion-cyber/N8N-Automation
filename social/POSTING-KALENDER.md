@@ -61,3 +61,18 @@ Wunsch Timo: Es sind immer die nächsten 2 Wochen geplant und eingetragen. Er gi
 Einspielen: (1) `supabase/team_social_freigabe.sql` im SQL-Editor ausführen (die letzte Zeile zeigt die freien Plätze). (2) `gV3KGEK2oQwO32x2` veröffentlichen (`publish_workflow`), einmal manuell testen. (3) PR mergen.
 
 Hinweis: Die Takt-Regel steht doppelt (SQL `social_plan_luecken` und `planLuecken` im Portal). Wer den Takt ändert, ändert beide (`PLAN_ABSTAND`, `PLAN_TAGE`, `FREIGABE_TAGE` im Portal).
+
+## Kommentieren, Änderung wünschen, Verschieben (30.11.2026, spät)
+
+Wunsch Timo: direkt im Kalender kommentieren, wenn er etwas anders haben möchte, und Beiträge verschieben können (z. B. zwei an einem Tag).
+
+| Teil | Wo | Was |
+|---|---|---|
+| SQL | `supabase/team_social_kommentare.sql` | Tabelle `team_social_kommentare`, Funktionen `social_kommentar_speichern`, `social_kommentare_liste`, `social_aenderungen_offen`, `social_aenderung_umsetzen` |
+| Portal-API | n8n `5ycEJzTTwsxgtLYN` „TEAM: Social-Kommentare (Portal)“, Webhook `team-social-kommentare` | Aktionen `liste`, `speichern` (nur Menschen). Logik `social/lib/kommentare.js`, Quelle `social/n8n/bauen-kommentare.mjs` |
+| Intern (Claude) | n8n `rV6mADVJkLNhdFh1` „SOCIAL: Plan & Änderungen (intern, Claude)“ | `{aktion:"luecken"}`, `{aktion:"aenderungen"}` (offene Wünsche mit Beitrag), `{aktion:"umsetzen", post_id, felder, antwort}` → Status „Zur Freigabe“, nie „Geplant“ |
+| Portal | `docs/team/index.html` | Beitrag antippen oder „✎“: Dialog mit „📅 Verschieben“ (Datum/Uhrzeit), Kommentar-Verlauf, „Nur kommentieren“ und „✎ Änderung wünschen“. Ziehen & Ablegen auf einen anderen Tag verschiebt ebenfalls (nicht in die Vergangenheit, Rückfrage bei schon belegtem Tag). Abzeichen „✎ Änderung gewünscht“ und „💬 n“ |
+
+Ablauf: „Änderung wünschen“ setzt den Beitrag auf „In Arbeit“ und nimmt eine Freigabe zurück. Die tägliche Content-Aufgabe liest die offenen Wünsche, baut den Beitrag neu und stellt ihn wieder „Zur Freigabe“, mit einer Antwort im Verlauf. Verschieben behält den Status.
+
+Einspielen: (1) `supabase/team_social_kommentare.sql` im SQL-Editor ausführen. (2) `5ycEJzTTwsxgtLYN` veröffentlichen. (3) PR mergen.

@@ -12,7 +12,8 @@ import { ladenAntwort } from '../../social/lib/social.js';
 import { kalenderDaten } from '../../social/lib/kalender.js';
 
 let S, B, fehler = [];
-const gespeichert = [];
+const gespeichert = [], kommentiert = [];
+const KOMMENTARE = [{ kommentar_id: 1, post_id: 'p_morgen', art: 'kommentar', text: 'Sieht gut aus', von: 'm_kurt', status: 'erledigt', erstellt: '2026-11-30T10:00:00Z' }];
 function playwright() {
 	const orte = [process.cwd() + '/'];
 	for (const p of String(process.env.NODE_PATH || '').split(/[;:](?![\\/])/).filter(Boolean)) orte.push(p.replace(/[\\/]?$/, '/'));
@@ -62,6 +63,12 @@ async function socialSeite(mitZahlen = true) {
 	await p.route(/webhook\/team-social/, r => {
 		const kal = mitZahlen ? kalenderDaten(KENNZAHLEN, POSTS, KONTO, AUSWERTUNG) : kalenderDaten([], [], [], []);
 		r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...ladenAntwort([], [], { mitglied_id: 'm_timo', rolle: 'admin' }, ''), ...kal }) });
+	});
+	// nach „team-social“ registriert → greift zuerst (Playwright prüft die zuletzt registrierte Route zuerst)
+	await p.route(/webhook\/team-social-kommentare/, r => {
+		const body = JSON.parse(r.request().postData() || '{}');
+		if (body.aktion === 'speichern') { kommentiert.push(body.daten); KOMMENTARE.push({ kommentar_id: KOMMENTARE.length + 1, post_id: body.daten.post_id, art: body.daten.aenderung ? 'aenderung' : 'kommentar', text: body.daten.text, von: 'm_timo', status: body.daten.aenderung ? 'offen' : 'erledigt', erstellt: new Date().toISOString() }); if (body.daten.aenderung) { const x = POSTS.find(y => y.post_id === body.daten.post_id); x.status = 'In Arbeit'; delete x.freigegeben_von; } return r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"status":"In Arbeit"}' }); }
+		r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, kommentare: KOMMENTARE }) });
 	});
 	await p.route(/webhook\/(?!team-api-v2|team-social)/, r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":false,"fehler":"Im Test nicht nachgebildet."}' }));
 	await p.goto(S.base + '/team/#z=' + TOKENS.m_timo, { waitUntil: 'networkidle' });
@@ -124,6 +131,36 @@ test('Freigabe im Kalender: Hinweis, Banner, freie Plätze, zweimal tippen', asy
 	assert.equal(await p.locator('#sBanner').innerText(), '', 'Banner weg');
 	await p.locator('#sKal [data-lu]').first().click(); await p.waitForTimeout(300);
 	assert.match(await p.locator('#pf #p_d').inputValue(), /^\d{4}-\d{2}-\d{2}$/, 'freier Platz öffnet neuen Beitrag mit Datum');
+	assert.deepEqual(fehler, []);
+	await p.context().close();
+});
+
+test('Kalender: kommentieren, Änderung wünschen, verschieben', async t => {
+	if (!B) return t.skip();
+	const p = await socialSeite();
+	assert.match(await p.locator('#sKal [data-p="p_morgen"]').innerText(), /💬 1/, 'Kommentar-Zähler');
+	// verschieben über ✎
+	await p.locator('#sKal [data-p="p_morgen"] [data-ed]').click(); await p.waitForTimeout(300);
+	assert.match(await p.locator('#dlgInner').innerText(), /Sieht gut aus/, 'bisherige Kommentare');
+	const neu = (() => { const d = new Date(); d.setDate(d.getDate() + 6); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
+	const vorher = gespeichert.length;
+	await p.fill('#sv_d', neu); await p.click('#sv_ok'); await p.waitForTimeout(800);
+	const v = gespeichert[gespeichert.length - 1];
+	assert.equal(gespeichert.length, vorher + 1); assert.equal(v.post_id, 'p_morgen'); assert.equal(v.datum, neu); assert.equal(v.status, 'Geplant', 'Status bleibt');
+	assert.equal(v.hook, '110 Stunden im Jahr. Nur fürs Abtippen.', 'Inhalt bleibt');
+	// Änderung wünschen
+	await p.locator('#sKal [data-p="p_morgen"] [data-ed]').click(); await p.waitForTimeout(300);
+	await p.fill('#sk_t', 'Hook stärker, Karsten größer'); await p.click('#sk_a'); await p.waitForTimeout(900);
+	assert.deepEqual(kommentiert[kommentiert.length - 1], { post_id: 'p_morgen', text: 'Hook stärker, Karsten größer', aenderung: true });
+	assert.match(await p.locator('#sKal [data-p="p_morgen"]').innerText(), /Änderung gewünscht/);
+	assert.match(await p.locator('#sKal [data-p="p_morgen"]').innerText(), /In Arbeit/);
+	// Ziehen auf einen anderen Tag
+	const ziel = (() => { const d = new Date(); d.setDate(d.getDate() + 8); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
+	const n = gespeichert.length;
+	// HTML5-Ziehen wie im Browser: dragstart am Beitrag, drop auf dem Tag (gleiche DataTransfer)
+	await p.evaluate(z => { const dt = new DataTransfer(); const q = document.querySelector('#sKal [data-p="p_reel"]'); q.dispatchEvent(new DragEvent('dragstart', { dataTransfer: dt, bubbles: true })); const t = document.querySelector('#sKal [data-tag="' + z + '"]'); t.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true })); t.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); }, ziel);
+	await p.waitForTimeout(800);
+	assert.equal(gespeichert.length, n + 1, 'Ziehen speichert'); assert.equal(gespeichert[n].datum, ziel);
 	assert.deepEqual(fehler, []);
 	await p.context().close();
 });
