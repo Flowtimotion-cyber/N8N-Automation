@@ -27,8 +27,12 @@ Zahlen und Beiträge werden über den Permalink verbunden. **Säule, Bedenken, G
 
 ## Einspielen (Reihenfolge)
 
+**Stand 30.11.2026, abends: Schritte 1–4 erledigt.** SQL von Timo ausgeführt, beide Workflows per MCP geändert und veröffentlicht, Testlauf der Momentaufnahme (Ausführung 175472) hat beide Portal-Tabellen geschrieben (HTTP 201). Offen: Schritt 6.
+
+Hinweis: Der Live-Workflow „TEAM: Social-Upload“ hat Knoten, die nicht in `social.workflow.gen.js` stehen (Lese-Adresse, Freigabe setzen, Upload prüfen). Die Gesamtfassung aus dem Repo deshalb **nicht** neu importieren, sondern nur mit Patches arbeiten.
+
 1. **SQL:** `supabase/team_social_kennzahlen.sql` im Supabase-SQL-Editor ausführen. Legt die drei Tabellen an (nur service_role) und füllt sie mit der Momentaufnahme vom 29.11.2026 und der Wochenauswertung vom 30.11. Mehrfach ausführbar, überschreibt keine neueren Zahlen.
-2. **Social-API:** `social/n8n/social-upload-kalender.patch.json` per n8n-MCP `update_workflow` auf „TEAM: Social-Upload“ (`ZfStqgtH3IZugnv5`) anwenden, dann `publish_workflow`. Fügt 4 Lese-Knoten vor „Laden bauen“ ein und ersetzt dessen Code. Vorher prüfen, dass der Live-Workflow die Knoten „Uploads laden“ und „Laden bauen“ hat (Stand des Repos). Die Gesamtfassung steht in `social/n8n/social.workflow.gen.js`.
+2. **Social-API:** `social/n8n/social-upload-kalender.patch.json` per n8n-MCP `update_workflow` auf „TEAM: Social-Upload“ (`ZfStqgtH3IZugnv5`) anwenden, dann `publish_workflow`. Fügt 4 Lese-Knoten vor „Laden bauen“ ein und hängt danach den Knoten „Kalender anhängen“ an (Logik `social/lib/kalender.js`); „Laden bauen“ bleibt unverändert. Vorher prüfen, dass der Live-Workflow die Knoten „Uploads laden“ und „Laden bauen“ hat (Stand des Repos). Die Gesamtfassung steht in `social/n8n/social.workflow.gen.js`.
 3. **Momentaufnahme:** `social/n8n/momentaufnahme-portal.patch.json` per `update_workflow` auf `AocTzMhjKY7hClg3`, dann `publish_workflow`. Hängt 3 Knoten hinten an (Zeilen bauen, Kennzahlen speichern, Konto speichern). Schreibfehler brechen die Momentaufnahme nicht ab. Zeilen mit Insights-Fehler werden ausgelassen, damit gute Werte nicht mit leeren überschrieben werden.
 4. **PR mergen** (Portal auf GitHub Pages).
 5. **Prüfen:** Portal → Social Media → „Kalender & Zahlen“. Ohne Schritt 1–2 zeigt das Portal einen Hinweis statt Zahlen, der Kalender funktioniert trotzdem.
@@ -38,6 +42,6 @@ Für neue Beiträge hilft es, wenn die tägliche Content-Aufgabe `Säule=<Name>`
 
 ## Tests
 
-- `node --test social/test/social.test.mjs` – Verbinden über Permalink, Merkmale, Vergleich, Zeilen der Momentaufnahme.
+- `node --test social/test/social.test.mjs` (Logik in `social/lib/kalender.js`) – Verbinden über Permalink, Merkmale, Vergleich, Zeilen der Momentaufnahme.
 - `NODE_PATH=<npm root -g> node --test team/test/social-kalender.browser.test.mjs` – Kalender, Zahlen, Strategie, Handy-Breite, Hinweis ohne Tabellen.
 - SQL: gegen PGlite zweimal ausgeführt (Tabellen, Startdaten, Handpflege bleibt beim Upsert erhalten).

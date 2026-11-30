@@ -1,6 +1,6 @@
 // Browsertest: Posting-Kalender im Register „Social Media“ (30.11.2026).
 // Die nächsten 3 Wochen aus team_social, darunter „Was wurde wann gepostet“ mit Zahlen, Strategie und Vergleich.
-// Portal-API und Social-API werden im Browser nachgebildet; Zahlen kommen aus social/lib/social.js (kalenderDaten).
+// Portal-API und Social-API werden im Browser nachgebildet; Zahlen kommen aus social/lib/kalender.js (kalenderDaten).
 //   NODE_PATH=<Hauptordner>/node_modules node --test team/test/social-kalender.browser.test.mjs
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,7 +8,8 @@ import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import { serverStarten } from '../../office/test/hilfe.mjs';
 import { TOKENS } from '../../office/dev/testdaten.mjs';
-import { kalenderDaten, ladenAntwort } from '../../social/lib/social.js';
+import { ladenAntwort } from '../../social/lib/social.js';
+import { kalenderDaten } from '../../social/lib/kalender.js';
 
 let S, B, fehler = [];
 function playwright() {
@@ -58,7 +59,7 @@ async function socialSeite(mitZahlen = true) {
 	});
 	await p.route(/webhook\/team-social/, r => {
 		const kal = mitZahlen ? kalenderDaten(KENNZAHLEN, POSTS, KONTO, AUSWERTUNG) : kalenderDaten([], [], [], []);
-		r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ladenAntwort([], [], { mitglied_id: 'm_timo', rolle: 'admin' }, '', kal)) });
+		r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...ladenAntwort([], [], { mitglied_id: 'm_timo', rolle: 'admin' }, ''), ...kal }) });
 	});
 	await p.route(/webhook\/(?!team-api-v2|team-social)/, r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":false,"fehler":"Im Test nicht nachgebildet."}' }));
 	await p.goto(S.base + '/team/#z=' + TOKENS.m_timo, { waitUntil: 'networkidle' });
