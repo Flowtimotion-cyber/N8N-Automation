@@ -1,0 +1,240 @@
+{
+  "name": "VERTRIEB: Reaktivierung Antwort → Portal-Aufgabe",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Berlin",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "errorWorkflow": "pka7MaqDJwuhjHpY"
+  },
+  "nodes": [
+    {
+      "name": "Reaktivierung-Antwort",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        80
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "vertrieb-reaktivierung-antwort",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "name": "Eingang prüfen",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Eingang prüfen: Secret im Header, Felder aus dem GoHighLevel-Webhook lesen, nur Vorname und Betrieb weitergeben.\nconst SECRET = '__REAKT_WEBHOOK_SECRET__';\nconst KARSTEN = 'm_karsten';\nconst PROJEKT = 'Vertrieb';\nconst GHL = 'https://ki.crm-assistent.com/v2/location/jwwcFqEXSvRwjVTJSSaM';\nconst w = $('Reaktivierung-Antwort').first().json;\nconst h = w.headers || {};\nconst secret = String(h['x-reakt-secret'] || '');\nif (!SECRET || SECRET.indexOf('__') === 0 || secret !== SECRET) return [{ json: { aktion: 'fehler', code: 401, antwort: { ok: false, fehler: 'Kein gültiges Secret im Header x-reakt-secret.' } } }];\nlet b = w.body || {};\nif (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { b = {}; } }\nconst c = (b.customData && typeof b.customData === 'object') ? b.customData : b;\n// Mailadressen und Telefonnummern werden entfernt, falls sie in einem Feld landen\nconst saeubern = (s, n) => String(s || '').replace(/[\\w.+-]+@[\\w-]+\\.[\\w.-]+/g, '').replace(/\\+?\\d[\\d\\s\\/-]{6,}\\d/g, '').replace(/\\s+/g, ' ').trim().slice(0, n);\nconst vorname = saeubern(c.vorname || c.first_name || b.first_name, 40) || 'Lead';\nconst betrieb = saeubern(c.betrieb || c.company_name || b.company_name, 80) || 'ohne Betrieb';\nconst tagsRoh = c.tags || b.tags || '';\nconst tags = (Array.isArray(tagsRoh) ? tagsRoh : String(tagsRoh).split(',')).map(t => String(t).trim().toLowerCase()).filter(Boolean);\nconst reaktTags = tags.filter(t => t.indexOf('reakt_2026-12_') === 0);\nif (reaktTags.indexOf('reakt_2026-12_gesperrt') >= 0) return [{ json: { aktion: 'fehler', code: 200, antwort: { ok: true, uebersprungen: 'gesperrt' } } }];\nlet pipeline = String(c.pipeline || '').toUpperCase().trim();\nif (pipeline !== 'QCG' && pipeline !== 'FBW') pipeline = reaktTags.some(t => /_s2a$|_a_fbw$/.test(t)) ? 'FBW' : (reaktTags.some(t => /_s1$|_a_qcg$/.test(t)) ? 'QCG' : '');\nconst kontaktId = String(c.kontakt_id || c.contact_id || b.contact_id || b.id || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);\nconst link = /^https:\\/\\/ki\\.crm-assistent\\.com\\//.test(String(c.link || '')) ? String(c.link).slice(0, 300) : (kontaktId ? GHL + '/contacts/detail/' + kontaktId : GHL + '/conversations/conversations');\n// Dopplung: dieselbe Kontakt-ID innerhalb von 12 Stunden nur einmal\nconst sd = $getWorkflowStaticData('global');\nsd.letzte = sd.letzte || {};\nconst jetzt = Date.now();\nfor (const k of Object.keys(sd.letzte)) { if (jetzt - sd.letzte[k] > 12 * 3600000) delete sd.letzte[k]; }\nif (kontaktId && sd.letzte[kontaktId]) return [{ json: { aktion: 'fehler', code: 200, antwort: { ok: true, uebersprungen: 'doppelt' } } }];\nif (kontaktId) sd.letzte[kontaktId] = jetzt;\nconst heute = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });\nconst titel = ('Reaktivierung: ' + vorname + ', ' + betrieb + ' hat geantwortet' + (pipeline ? ' (' + pipeline + ')' : '') + ' – anrufen').slice(0, 160);\nconst beschreibung = 'Antwort auf die Reaktivierungs-Mail (Tag ' + (reaktTags.join(', ') || 'unbekannt') + ').\\nKontakt in GoHighLevel öffnen: ' + link + '\\n\\nBitte innerhalb eines Werktags anrufen und das Ergebnis in GoHighLevel eintragen (Tag reakt_2026-12_treffer bei echtem Treffer). Keine weiteren Lead-Daten im Portal, alles Weitere steht in GoHighLevel.';\nreturn [{ json: { aktion: 'anlegen', daten: { titel: titel, beschreibung: beschreibung, projekt: PROJEKT, bearbeiter: [KARSTEN], verantwortlich: KARSTEN, prio: 2, skala: 10, status: 'Offen', deadline: heute, agent_geeignet: false } } }];"
+      }
+    },
+    {
+      "name": "Aufgabe anlegen?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        448,
+        80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.aktion }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "anlegen"
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "name": "Agenten-Token holen",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        672,
+        0
+      ],
+      "executeOnce": true,
+      "parameters": {
+        "method": "GET",
+        "url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_mitglieder?select=mitglied_id,token&mitglied_id=eq.agent-claude",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "credentials": {
+        "supabaseApi": {
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "name": "Aufgabe anlegen (Portal-API v2)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        896,
+        0
+      ],
+      "executeOnce": true,
+      "parameters": {
+        "method": "POST",
+        "url": "https://n8n.hm-storage.de/webhook/team-api-v2",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "User-Agent",
+              "value": "momentum-agent/1"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ token: $json.token || '', aktion: 'aufgabe_speichern', daten: $('Eingang prüfen').first().json.daten }) }}",
+        "options": {
+          "timeout": 90000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Ergebnis auswerten",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Antwort der Portal-API v2 auswerten\nconst r = $input.first().json || {};\nlet b = r.body || {};\nif (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { b = {}; } }\nconst status = Number(r.statusCode) || 0;\nconst ok = status >= 200 && status < 300 && b.ok === true;\nreturn [{ json: { code: ok ? 200 : 502, antwort: ok ? { ok: true, aufgabe_id: b.id || null, zustaendig: 'm_karsten' } : { ok: false, fehler: 'Portal-API: ' + (b.fehler || ('HTTP ' + (status || 'ohne Antwort'))) } } }];"
+      }
+    },
+    {
+      "name": "Antwort senden",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1344,
+        80
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.antwort) }}",
+        "options": {
+          "responseCode": "={{ $json.code }}"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Reaktivierung-Antwort": {
+      "main": [
+        [
+          {
+            "node": "Eingang prüfen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Eingang prüfen": {
+      "main": [
+        [
+          {
+            "node": "Aufgabe anlegen?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aufgabe anlegen?": {
+      "main": [
+        [
+          {
+            "node": "Agenten-Token holen",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Antwort senden",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agenten-Token holen": {
+      "main": [
+        [
+          {
+            "node": "Aufgabe anlegen (Portal-API v2)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aufgabe anlegen (Portal-API v2)": {
+      "main": [
+        [
+          {
+            "node": "Ergebnis auswerten",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ergebnis auswerten": {
+      "main": [
+        [
+          {
+            "node": "Antwort senden",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

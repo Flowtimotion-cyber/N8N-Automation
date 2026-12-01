@@ -1,0 +1,120 @@
+{
+  "workflowId": "AocTzMhjKY7hClg3",
+  "hinweis": "Eingespielt am 30.11.2026 (Version „Claude: Kennzahlen zusätzlich ins Team-Portal“, Testlauf 175472: beide Schreib-Knoten 201). Ändert nichts an den bestehenden Knoten. Credential der beiden HTTP-Knoten danach per setNodeCredential setzen.",
+  "operations": [
+    {
+      "type": "addNode",
+      "node": {
+        "name": "Portal: Zeilen bauen",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          2688,
+          96
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "// Posting-Kalender: Zeilen der Momentaufnahme für die Portal-Tabellen (Logik: social/lib/kalender.js, kennzahlZeile/kontoZeile).\nconst num = v => (v === null || v === undefined || v === '' || isNaN(Number(v))) ? null : Number(v);\nfunction kennzahlZeile(z) {\n  const x = z || {};\n  return { media_id: String(x.media_id || ''), kanal: 'Instagram', permalink: String(x.permalink || ''), typ: String(x.typ || ''), veroeffentlicht: x.veroeffentlicht || null,\n    hook: String(x.hook || '').slice(0, 300), reichweite: num(x.reichweite), aufrufe: num(x.aufrufe), likes: num(x.likes), kommentare: num(x.kommentare),\n    saves: num(x.saves), shares: num(x.shares), profilbesuche: num(x.profilbesuche), follows: num(x.follows), wiedergabe_avg_s: num(x.wiedergabe_avg_s),\n    alter_tage: num(x.alter_tage), stand: x.datum || null };\n}\nfunction kontoZeile(z) {\n  const x = z || {};\n  return { datum: x.datum || null, follower: num(x.follower), folgt: num(x.folgt), beitraege: num(x.beitraege), reichweite_tag: num(x.reichweite_tag),\n    aufrufe_tag: num(x.aufrufe_tag), profilaufrufe: num(x.profilaufrufe), link_klicks: num(x.link_klicks) };\n}\n// Zeilen mit Insights-Fehler auslassen, sonst würden gute Werte vom Vortag mit leeren überschrieben.\nconst kennzahlen = $('Beitrag-Zeilen bauen').all().map(i => i.json).filter(z => z && z.media_id && !z.fehler).map(kennzahlZeile);\nconst konto = kontoZeile($('Konto-Zeile bauen').first().json);\nreturn [{ json: { kennzahlen, konto } }];"
+        }
+      }
+    },
+    {
+      "type": "addNode",
+      "node": {
+        "name": "Portal: Kennzahlen speichern",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.5,
+        "position": [
+          2912,
+          96
+        ],
+        "onError": "continueRegularOutput",
+        "parameters": {
+          "method": "POST",
+          "url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_social_kennzahlen?on_conflict=media_id",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "supabaseApi",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Prefer",
+                "value": "resolution=merge-duplicates,return=minimal"
+              }
+            ]
+          },
+          "sendBody": true,
+          "contentType": "json",
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify($json.kennzahlen) }}",
+          "options": {
+            "timeout": 20000
+          }
+        },
+        "credentials": {
+          "supabaseApi": {
+            "id": "NpKrSLYxAsarf8ar",
+            "name": "Supabase account"
+          }
+        }
+      }
+    },
+    {
+      "type": "addNode",
+      "node": {
+        "name": "Portal: Konto speichern",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.5,
+        "position": [
+          3136,
+          96
+        ],
+        "onError": "continueRegularOutput",
+        "parameters": {
+          "method": "POST",
+          "url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_social_konto_tag?on_conflict=datum",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "supabaseApi",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Prefer",
+                "value": "resolution=merge-duplicates,return=minimal"
+              }
+            ]
+          },
+          "sendBody": true,
+          "contentType": "json",
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify([$('Portal: Zeilen bauen').first().json.konto]) }}",
+          "options": {
+            "timeout": 20000
+          }
+        },
+        "credentials": {
+          "supabaseApi": {
+            "id": "NpKrSLYxAsarf8ar",
+            "name": "Supabase account"
+          }
+        }
+      }
+    },
+    {
+      "type": "addConnection",
+      "source": "Konto-Tag speichern",
+      "target": "Portal: Zeilen bauen"
+    },
+    {
+      "type": "addConnection",
+      "source": "Portal: Zeilen bauen",
+      "target": "Portal: Kennzahlen speichern"
+    },
+    {
+      "type": "addConnection",
+      "source": "Portal: Kennzahlen speichern",
+      "target": "Portal: Konto speichern"
+    }
+  ]
+}

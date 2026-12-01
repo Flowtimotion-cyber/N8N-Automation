@@ -1,6 +1,7 @@
 // Baut die n8n-SDK-Datei für „TEAM: Social-Upload“ (Webhook team-social).
 // Start: node social/n8n/bauen-social.mjs → social/n8n/social.workflow.gen.js
 // Eingebettet wird social/lib/social.js (getestet, node --test social/test/social.test.mjs).
+// laden liefert zusätzlich den Posting-Kalender (Kennzahlen, Kontoverlauf, Wochenauswertung; supabase/team_social_kennzahlen.sql).
 // Aktionen: laden, idee_speichern, idee_loeschen, idee_bild_url (signierte Upload-URL für ein Bild im öffentlichen Bucket social-ideen),
 // upload_url (signierte Upload-URL für den privaten Bucket medien-roh), upload_status (hochgeladen | beauftragt | geschnitten | fehler),
 // upload_loeschen (nur Admin: Datei + Status geloescht).
@@ -11,6 +12,8 @@ import { dirname, join } from 'node:path';
 
 const hier = dirname(fileURLToPath(import.meta.url));
 const LIB = readFileSync(join(hier, '..', 'lib/social.js'), 'utf8').replace(/^export /gm, '');
+// Posting-Kalender: eigene kleine Bibliothek, nur in den Kalender-Knoten eingebettet (hält die Knoten klein).
+const KLIB = readFileSync(join(hier, '..', 'lib/kalender.js'), 'utf8').replace(/^export /gm, '');
 
 const SUPA = 'https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/';
 const STORAGE = 'https://llhwmzhvhluamxwemaqx.supabase.co/storage/v1/';
@@ -20,9 +23,11 @@ const BILD_BUCKET = 'social-ideen';
 // bestehende Credential „Supabase account“ (NpKrSLYxAsarf8ar) selbst an; feste {id, name}-Objekte lässt er leer (Befund 28.10.2026).
 const CRED_SUPA = "{ supabaseApi: newCredential('Supabase account') }";
 
-const jsQuelle = js => js.startsWith(LIB) ? 'LIB + ' + JSON.stringify(js.slice(LIB.length)) : JSON.stringify(js);
+const jsQuelle = js => js.startsWith(LIB) ? 'LIB + ' + JSON.stringify(js.slice(LIB.length)) : js.startsWith(KLIB) ? 'KLIB + ' + JSON.stringify(js.slice(KLIB.length)) : JSON.stringify(js);
 const code = (name, js) => `node({ type: 'n8n-nodes-base.code', version: 2, config: { name: ${JSON.stringify(name)}, parameters: { mode: 'runOnceForAllItems', jsCode: ${jsQuelle(js)} } } })`;
-const supa = (name, method, pfad, body, extra = '') => `node({ type: 'n8n-nodes-base.httpRequest', version: 4.5, config: { name: ${JSON.stringify(name)}, executeOnce: true, alwaysOutputData: true,${extra} parameters: { method: '${method}', url: ${pfad}, authentication: 'predefinedCredentialType', nodeCredentialType: 'supabaseApi'${body ? `, sendBody: true, contentType: 'json', specifyBody: 'json', jsonBody: ${body}` : ''}, options: { timeout: 20000 } }, credentials: ${CRED_SUPA}, retryOnFail: true, maxTries: 3, waitBetweenTries: 1000 } })`;
+// Supabase-Funktionen (rpc/…) antworten mit einem einfachen Text (z. B. der ID), nicht mit einem JSON-Objekt. Ohne Antwortformat „Text“
+// bricht der HTTP-Knoten mit „Response body is not valid JSON“ ab und das Portal bekommt keine Antwort (Fenster bleibt offen, Fehler 21.11.2026).
+const supa = (name, method, pfad, body, extra = '') => `node({ type: 'n8n-nodes-base.httpRequest', version: 4.5, config: { name: ${JSON.stringify(name)}, executeOnce: true, alwaysOutputData: true,${extra} parameters: { method: '${method}', url: ${pfad}, authentication: 'predefinedCredentialType', nodeCredentialType: 'supabaseApi'${body ? `, sendBody: true, contentType: 'json', specifyBody: 'json', jsonBody: ${body}` : ''}, options: { timeout: 20000${/rpc\//.test(pfad) ? ", response: { response: { responseFormat: 'text' } }" : ''} } }, credentials: ${CRED_SUPA}, retryOnFail: true, maxTries: 3, waitBetweenTries: 1000 } })`;
 const e = s => `expr(${JSON.stringify(s)})`;
 const fall = key => `{ outputKey: '${key}', conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'strict' }, conditions: [{ leftValue: expr('{{ $json.aktion }}'), operator: { type: 'string', operation: 'equals' }, rightValue: '${key}' }], combinator: 'and' } }`;
 
@@ -44,6 +49,13 @@ const ich = ${ICH};
 const ideen = $('Ideen laden').all().map(i => i.json).filter(x => x && x.idee_id);
 const uploads = $('Uploads laden').all().map(i => i.json).filter(x => x && x.upload_id);
 return [{ json: { code: 200, antwort: ladenAntwort(ideen, uploads, ich, ${JSON.stringify(STORAGE)}) } }];`;
+// Posting-Kalender: Tabellen aus supabase/team_social_kennzahlen.sql. Fehlen sie noch, liefern die Lese-Knoten einen Fehler-Eintrag → leere Listen.
+const JS_KALENDER = `${KLIB}
+const a = $input.first().json || {};
+if (!a.antwort || a.antwort.ok === false) return [{ json: a }];
+const zeilen = (name, feld) => $(name).all().map(i => i.json).filter(x => x && x[feld]);
+const kal = kalenderDaten(zeilen('Kennzahlen laden', 'media_id'), zeilen('Beiträge mit Link laden', 'post_id'), zeilen('Konto laden', 'datum'), zeilen('Auswertung laden', 'woche'));
+return [{ json: { ...a, antwort: { ...a.antwort, ...kal } } }];`;
 const JS_BILD_URL = `${LIB}
 const a = ${A};
 const r = $input.first().json || {};
@@ -78,6 +90,7 @@ import { workflow, node, trigger, switchCase, expr, newCredential } from '@n8n/w
 
 // Gemeinsame Logik aus social/lib/social.js (getestet), in jedem Code-Knoten vorangestellt
 const LIB = ${JSON.stringify(LIB)};
+const KLIB = ${JSON.stringify(KLIB)};
 
 const api = trigger({ type: 'n8n-nodes-base.webhook', version: 2.1, config: { name: 'Social-API', parameters: { httpMethod: 'POST', path: 'team-social', responseMode: 'responseNode', options: { allowedOrigins: 'https://flowtimotion-cyber.github.io' } } } });
 const eingang = ${code('Eingang', JS_EINGANG)};
@@ -89,7 +102,12 @@ const antwort = node({ type: 'n8n-nodes-base.respondToWebhook', version: 1.5, co
 // laden
 const ideenLaden = ${supa('Ideen laden', 'GET', e(`${SUPA}team_social_ideen?select=*&order=geaendert.desc&limit=200`))};
 const uploadsLaden = ${supa('Uploads laden', 'GET', e(`${SUPA}team_social_uploads?select=*&status=neq.geloescht&order=erstellt.desc&limit=50`))};
+const kennzahlenLaden = ${supa('Kennzahlen laden', 'GET', e(`${SUPA}team_social_kennzahlen?select=*&order=veroeffentlicht.desc&limit=200`), null, " onError: 'continueRegularOutput',")};
+const postsLaden = ${supa('Beiträge mit Link laden', 'GET', e(`${SUPA}team_social?select=post_id,permalink,thema,hook,quelle,format&permalink=not.is.null&limit=500`), null, " onError: 'continueRegularOutput',")};
+const kontoLaden = ${supa('Konto laden', 'GET', e(`${SUPA}team_social_konto_tag?select=*&order=datum.desc&limit=90`), null, " onError: 'continueRegularOutput',")};
+const auswertungLaden = ${supa('Auswertung laden', 'GET', e(`${SUPA}team_social_auswertung?select=*&order=woche.desc&limit=1`), null, " onError: 'continueRegularOutput',")};
 const ladenBauen = ${code('Laden bauen', JS_LADEN)};
+const kalenderAnhaengen = ${code('Kalender anhängen', JS_KALENDER)};
 // idee_speichern
 const ideeSpeichern = ${supa('Idee speichern', 'POST', `'${SUPA}rpc/team_idee_speichern'`, e(`{{ JSON.stringify({ p: ${A}.idee, p_von: ${A}.wer }) }}`))};
 const ideeMelden = ${code('Idee melden', JS_IDEE)};
@@ -117,7 +135,7 @@ const geloeschtMelden = ${code('Gelöscht melden', JS_GELOESCHT)};
 export default workflow('team-social', 'TEAM: Social-Upload')
   .add(api).to(eingang).to(mitglied).to(anfrage)
   .to(wasTun
-    .onCase(0, ideenLaden.to(uploadsLaden).to(ladenBauen).to(antwort))
+    .onCase(0, ideenLaden.to(uploadsLaden).to(kennzahlenLaden).to(postsLaden).to(kontoLaden).to(auswertungLaden).to(ladenBauen).to(kalenderAnhaengen).to(antwort))
     .onCase(1, ideeSpeichern.to(ideeMelden).to(antwort))
     .onCase(2, ideeWeg.to(ideeWegMelden).to(antwort))
     .onCase(3, uploadAnlegen.to(urlHolen).to(urlMelden).to(antwort))
@@ -128,3 +146,66 @@ export default workflow('team-social', 'TEAM: Social-Upload')
 `;
 writeFileSync(join(hier, 'social.workflow.gen.js'), sdk);
 console.log('geschrieben: social/n8n/social.workflow.gen.js', sdk.length, 'Zeichen');
+
+// ---------- Ergänzung für „SOCIAL: Instagram Momentaufnahme täglich (Momentum)“ (n8n AocTzMhjKY7hClg3) ----------
+// Schreibt nach den beiden n8n-Tabellen zusätzlich die Portal-Tabellen team_social_kennzahlen und team_social_konto_tag.
+// Erst einspielen, wenn supabase/team_social_kennzahlen.sql gelaufen ist. Einspielen: Operationen aus der Datei per
+// n8n-MCP update_workflow (workflowId AocTzMhjKY7hClg3), danach publish_workflow. Fehler beim Schreiben brechen die Momentaufnahme nicht ab.
+// Schlanke Fassung: nur num, kennzahlZeile, kontoZeile aus social/lib/kalender.js (so live seit 30.11.2026).
+const nurFunktionen = (...namen) => namen.map(n => { const m = new RegExp('^(?:const ' + n + ' = .*|function ' + n + '\\([\\s\\S]*?\\n\\})$', 'm').exec(KLIB); if (!m) throw new Error('fehlt in kalender.js: ' + n); return m[0]; }).join('\n');
+const JS_PORTAL = `// Posting-Kalender: Zeilen der Momentaufnahme für die Portal-Tabellen (Logik: social/lib/kalender.js, kennzahlZeile/kontoZeile).
+${nurFunktionen('num', 'kennzahlZeile', 'kontoZeile')}
+// Zeilen mit Insights-Fehler auslassen, sonst würden gute Werte vom Vortag mit leeren überschrieben.
+const kennzahlen = $('Beitrag-Zeilen bauen').all().map(i => i.json).filter(z => z && z.media_id && !z.fehler).map(kennzahlZeile);
+const konto = kontoZeile($('Konto-Zeile bauen').first().json);
+return [{ json: { kennzahlen, konto } }];`;
+const supaPost = (name, tabelle, konflikt, body, x) => ({ type: 'addNode', node: { name, type: 'n8n-nodes-base.httpRequest', typeVersion: 4.5, position: [x, 96], onError: 'continueRegularOutput',
+  parameters: { method: 'POST', url: `${SUPA}${tabelle}?on_conflict=${konflikt}`, authentication: 'predefinedCredentialType', nodeCredentialType: 'supabaseApi',
+    sendHeaders: true, headerParameters: { parameters: [{ name: 'Prefer', value: 'resolution=merge-duplicates,return=minimal' }] },
+    sendBody: true, contentType: 'json', specifyBody: 'json', jsonBody: body, options: { timeout: 20000 } },
+  credentials: { supabaseApi: { id: 'NpKrSLYxAsarf8ar', name: 'Supabase account' } } } });
+const patch = {
+  workflowId: 'AocTzMhjKY7hClg3',
+  hinweis: 'Eingespielt am 30.11.2026 (Version „Claude: Kennzahlen zusätzlich ins Team-Portal“, Testlauf 175472: beide Schreib-Knoten 201). Ändert nichts an den bestehenden Knoten. Credential der beiden HTTP-Knoten danach per setNodeCredential setzen.',
+  operations: [
+    { type: 'addNode', node: { name: 'Portal: Zeilen bauen', type: 'n8n-nodes-base.code', typeVersion: 2, position: [2688, 96], parameters: { mode: 'runOnceForAllItems', language: 'javaScript', jsCode: JS_PORTAL } } },
+    supaPost('Portal: Kennzahlen speichern', 'team_social_kennzahlen', 'media_id', '={{ JSON.stringify($json.kennzahlen) }}', 2912),
+    supaPost('Portal: Konto speichern', 'team_social_konto_tag', 'datum', "={{ JSON.stringify([$('Portal: Zeilen bauen').first().json.konto]) }}", 3136),
+    { type: 'addConnection', source: 'Konto-Tag speichern', target: 'Portal: Zeilen bauen' },
+    { type: 'addConnection', source: 'Portal: Zeilen bauen', target: 'Portal: Kennzahlen speichern' },
+    { type: 'addConnection', source: 'Portal: Kennzahlen speichern', target: 'Portal: Konto speichern' }
+  ]
+};
+writeFileSync(join(hier, 'momentaufnahme-portal.patch.json'), JSON.stringify(patch, null, 2) + '\n');
+console.log('geschrieben: social/n8n/momentaufnahme-portal.patch.json');
+
+// ---------- Ergänzung für den laufenden Workflow „TEAM: Social-Upload“ (ZfStqgtH3IZugnv5) ----------
+// Gleicher Stand wie social.workflow.gen.js, aber als update_workflow-Operationen, damit der Workflow (ID, Webhook, Credentials)
+// erhalten bleibt. Einspielen erst nach supabase/team_social_kennzahlen.sql. Die vier GET-Knoten laufen mit onError weiter,
+// d. h. fehlt eine Tabelle, bleibt „laden“ trotzdem heil (Portal zeigt dann den Hinweis statt Zahlen).
+const getKnoten = (name, pfad, x) => ({ type: 'addNode', node: { name, type: 'n8n-nodes-base.httpRequest', typeVersion: 4.5, position: [x, 400], onError: 'continueRegularOutput', alwaysOutputData: true, executeOnce: true,
+  retryOnFail: true, maxTries: 3, waitBetweenTries: 1000,
+  parameters: { method: 'GET', url: `${SUPA}${pfad}`, authentication: 'predefinedCredentialType', nodeCredentialType: 'supabaseApi', options: { timeout: 20000 } },
+  credentials: { supabaseApi: { id: 'NpKrSLYxAsarf8ar', name: 'Supabase account' } } } });
+const NEU = [
+  ['Kennzahlen laden', 'team_social_kennzahlen?select=*&order=veroeffentlicht.desc&limit=200'],
+  ['Beiträge mit Link laden', 'team_social?select=post_id,permalink,thema,hook,quelle,format&permalink=not.is.null&limit=500'],
+  ['Konto laden', 'team_social_konto_tag?select=*&order=datum.desc&limit=90'],
+  ['Auswertung laden', 'team_social_auswertung?select=*&order=woche.desc&limit=1']
+];
+const kette = ['Uploads laden', ...NEU.map(n => n[0]), 'Laden bauen'];
+const patchUpload = {
+  workflowId: 'ZfStqgtH3IZugnv5',
+  hinweis: 'Eingespielt am 30.11.2026 (Version „Claude: Posting-Kalender …“ + „Supabase-Credential an Kalender-Knoten“). „Laden bauen“ bleibt unverändert; „Kalender anhängen“ ergänzt die Antwort. Lese-Knoten brauchen onError/alwaysOutputData/executeOnce per setNodeSettings und das Credential per setNodeCredential.',
+  operations: [
+    ...NEU.map(([n, p], i) => getKnoten(n, p, 900 + i * 220)),
+    { type: 'addNode', node: { name: 'Kalender anhängen', type: 'n8n-nodes-base.code', typeVersion: 2, position: [1880, 400], parameters: { mode: 'runOnceForAllItems', language: 'javaScript', jsCode: JS_KALENDER } } },
+    { type: 'removeConnection', source: 'Uploads laden', target: 'Laden bauen' },
+    { type: 'removeConnection', source: 'Laden bauen', target: 'Antwort senden' },
+    ...kette.slice(0, -1).map((x, i) => ({ type: 'addConnection', source: x, target: kette[i + 1] })),
+    { type: 'addConnection', source: 'Laden bauen', target: 'Kalender anhängen' },
+    { type: 'addConnection', source: 'Kalender anhängen', target: 'Antwort senden' }
+  ]
+};
+writeFileSync(join(hier, 'social-upload-kalender.patch.json'), JSON.stringify(patchUpload, null, 2) + '\n');
+console.log('geschrieben: social/n8n/social-upload-kalender.patch.json');
