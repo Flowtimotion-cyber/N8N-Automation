@@ -12,3 +12,4 @@
 # Windows-Stapeldateien brauchen CRLF
 *.bat text eol=crlf
 *.cmd text eol=crlf
+*.conf text eol=lf
