@@ -1,0 +1,78 @@
+# Testliste: Team-Portal mit eigenem PostgreSQL und S3 (Stand 02.12.2026)
+
+Zum Abhaken. Geprüft wird das Portal über den TesterProxy mit `DATENBANK = 'postgre'` in `docs/team/konfig.js`
+(Datenbank `portal_dev`, Credential „Postgres account“). Bei einem Fehler: Uhrzeit, Register und die Meldung notieren
+und in n8n die Ausführung des betroffenen Workflows ansehen (ID reicht, den Rest lese ich per MCP).
+
+## A. Vorbereitung
+
+- [ ] **A1 Server:** `storage.objects` in `portal_dev` entfernen (war im Vorspann bis heute angelegt; mit ihr schlägt jedes Senden mit Datei fehl):
+  ```bash
+  psql "host=127.0.0.1 dbname=portal_dev user=portal_test" -c "drop table if exists storage.objects"
+  ```
+- [ ] **A2 n8n:** zwei neue Workflows aus `team/n8n/out/` importieren (vorher lokal `npm run team:bauen-chat-helfer` und `npm run team:bauen-chat-anhaenge`):
+  - `chat-helfer.postgre.workflow.json` → „TEAM: Chat-Helfer (Portal, PostgreSQL)“ (Webhook `team-chat-helfer-pg`)
+  - `chat-anhaenge.postgre.workflow.json` → „TEAM: Anhänge (Portal, PostgreSQL, S3)“ (Webhook `team-anhang-pg`, dazu Zeitplan täglich 03:40)
+- [ ] **A3 n8n:** in beiden prüfen, dass die Credentials gewählt sind: „Postgres account“ (Postgres-Knoten), „OpenAI account“ (Helfer), „S3 account“ (Knoten „… signieren“ bei den Anhängen); Settings → Error Workflow `pka7MaqDJwuhjHpY`; veröffentlichen.
+- [ ] **A4 Portal:** TesterProxy läuft (`TesterProxy-Start.bat`), Seite mit **Strg+F5** neu laden (`konfig.js?v=7`).
+- [ ] **A5 Zugänge:** Codes aus `portal_dev` holen und zwei Fenster öffnen (das zweite als privates Fenster oder anderer Browser):
+  ```bash
+  psql "host=127.0.0.1 dbname=portal_dev user=portal_test" -c "select mitglied_id, name, rolle, token from team_mitglieder order by name"
+  ```
+  Fenster 1: Anna (admin) `http://127.0.0.1:8788/team/#z=<Code Anna>`, Fenster 2: Ben (dozent) `…#z=<Code Ben>`.
+
+## B. Grundfunktionen (Portal-API)
+
+- [ ] **B1** Anna: Übersicht lädt, oben steht keine Fehlermeldung, auch nicht nach 2 Minuten (Hintergrund-Abfragen).
+- [ ] **B2** Aufgabe anlegen, Ben als Bearbeiter, speichern; ändern; als erledigt markieren.
+- [ ] **B3** Notiz anlegen, löschen, aus dem Papierkorb wiederherstellen.
+- [ ] **B4** Projekt anlegen; Arbeitszeit für heute erfassen.
+
+## C. Nachrichten (Posteingang, Webhook `team-msgs-pg`)
+
+- [ ] **C1** Anna schreibt Ben eine Nachricht (Text mit Umlauten und Komma).
+- [ ] **C2** Ben: rotes Nachrichtensymbol erscheint (spätestens nach 60 s oder nach Neuladen), Nachricht öffnen → Symbol wird grau.
+- [ ] **C3** Ben: „als ungelesen“ → wieder rot.
+- [ ] **C4** Anna: „Gesendet“ zeigt die Nachricht; Anna bearbeitet den Text → Ben sieht den neuen Text mit „bearbeitet“.
+- [ ] **C5** Fehlerfall: Nachricht ohne Empfänger senden → Hinweis am Feld, nichts gesendet.
+
+## D. Team-Chat (Webhook `team-chat-pg`)
+
+- [ ] **D1** Anna legt eine Gruppe „Test“ mit Ben an; Ben sieht den Chat in der Liste.
+- [ ] **D2** Anna schreibt mit @Ben (WhatsApp-Haken **nicht** setzen); Ben sieht die Nachricht und die Markierung.
+- [ ] **D3** Ben antwortet auf Annas Nachricht (Antworten-Knopf); Zitat erscheint, Klick springt zur Nachricht.
+- [ ] **D4** Smiley-Reaktion setzen und wieder wegnehmen.
+- [ ] **D5** Anna bearbeitet ihre Nachricht; Ben sieht die geänderte Fassung.
+- [ ] **D6** Anna fügt Clara hinzu (Chat-Einstellungen); Direktchat Anna ↔ Ben anlegen.
+
+## E. Chat-Helfer (Webhook `team-chat-helfer-pg`, OpenAI, kleine Kosten)
+
+- [ ] **E1** Haken „KI korrigieren“, Text mit Fehlern („ich glaube das ich morgen komme“) senden → korrigierte Fassung steht im Feld, zweites Senden schickt sie.
+- [ ] **E2** 🎙️ Sprachnachricht (ein Satz) aufnehmen, ⏹ → Text steht im Eingabefeld.
+
+## F. Dateien im Chat (Webhook `team-anhang-pg`, Speicher S3)
+
+- [ ] **F1** Anna hängt ein Bild (jpg/png) und ein PDF mit Umlaut im Namen an (z. B. „Plan März.pdf“) und sendet.
+- [ ] **F2** Bildvorschau erscheint im Verlauf (bei beiden), PDF lässt sich öffnen.
+- [ ] **F3** „⬇ Herunterladen“ speichert die Datei unter dem **Originalnamen** (auch mit Umlaut).
+- [ ] **F4** Anna entfernt die Datei und stellt sie wieder her; Ben kann sie **nicht** entfernen.
+- [ ] **F5** Abgelehnt mit verständlicher Meldung: Datei über 25 MB, Dateiart `.exe` oder `.mp4`.
+- [ ] **F6** (Firefox) Dasselbe einmal in Firefox: Bilder sollten laden; Ladekreis bei Videos ist bekannt und kein Thema hier.
+
+## G. Aufräumlauf der Dateien (optional)
+
+- [ ] **G1** Eine entfernte Datei künstlich „alt“ machen, dann in n8n im Workflow „TEAM: Anhänge (Portal, PostgreSQL, S3)“ den Zweig ab „Täglich 03:40“ von Hand ausführen:
+  ```bash
+  psql "host=127.0.0.1 dbname=portal_dev user=portal_test" -c "update team_anhaenge set status = 'entfernt', entfernt_am = now() - interval '31 days' where name = 'Plan März.pdf'"
+  ```
+  Erwartet: „Aufräumen fertig“ meldet `geloescht: 1, vermerkt: 1`; die Datei ist im Speicher weg (Link geht nicht mehr).
+
+## H. Social Media (schon getestet, kurz gegenprüfen)
+
+- [ ] **H1** Register lädt (Kalender, Ideen); Idee anlegen; Video hochladen (Chrome), ansehen, herunterladen, freigeben, löschen.
+
+## I. Was noch an Supabase hängt (Fehler hier sind erwartet)
+
+WhatsApp-Inbox und -Vorlage, Diktat, Vertrieb (Twenty), ChatGPT-Werbung, KI Office, Kommentare im Social-Kalender, Klassenbuch, Webseiten-Statistik.
+Diese Register zeigen Fehler oder „Zugang ungültig“, bis sie umgestellt sind. **Nicht erwartet** ist eine solche Meldung im Hintergrund
+auf der Übersicht, im Posteingang oder im Chat (das wäre ein Fehler, bitte melden).
