@@ -112,6 +112,51 @@ td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 .prog i{display:block;height:100%;background:var(--acc)}
 .post{display:grid;grid-template-columns:64px 1fr auto;gap:12px;padding:12px 4px;border-top:1px solid var(--line);cursor:pointer;align-items:start}
 .post:first-child{border-top:0}
+.skal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.skal .kh{font-size:12px;font-weight:700;color:var(--mut);text-align:center;padding:2px 0}
+.skal .tag{min-height:92px;border:1px solid var(--line);border-radius:10px;padding:6px;background:#fff;display:flex;flex-direction:column;gap:4px;min-width:0}
+.skal .tag.heute{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
+.skal .tag.vorbei{background:var(--bg)}
+.skal .tag.voll{border-color:var(--red)}
+.skal .dn{font-size:12px;font-weight:700;color:var(--mut);display:flex;justify-content:space-between;gap:4px}
+.skal .dn .wt{display:none}
+.spi{display:block;width:100%;text-align:left;border:0;border-left:4px solid var(--line);background:var(--soft);border-radius:6px;padding:4px 6px;font:inherit;font-size:12px;line-height:1.3;cursor:pointer;color:var(--ink);overflow:hidden}
+.spi b{display:block;font-size:11px;color:var(--mut);font-weight:700}
+.spi span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.spi.dringend{border-left-color:var(--red);background:#FDECEA;box-shadow:0 0 0 1px var(--red) inset}
+.spi .fr{display:inline-block;margin-top:3px;font-size:11px;font-weight:700;padding:1px 6px;border-radius:999px;background:#FFF1DC;color:#8A4B00}
+.spi.dringend .fr{background:var(--red);color:#fff}
+.spi .ok{display:inline-block;margin-top:3px;font-size:11px;font-weight:700;color:var(--green)}
+.spi .sok{display:block;width:100%;margin-top:4px;border:1px solid var(--green);background:#fff;color:var(--green);border-radius:6px;padding:4px 6px;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.spi .sok.sicher{background:var(--green);color:#fff}
+.spi.s-luecke{border:1px dashed #B9B7CC;border-left:4px dashed #B9B7CC;background:#fff;color:var(--mut)}
+.sbanner{border-color:var(--red);background:#FDECEA}
+.spi .sakt{display:flex;gap:4px;margin-top:4px}.spi .sakt .sok{margin-top:0;flex:1}
+.spi .sed{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:6px;padding:4px 6px;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.spi .kom{display:inline-block;margin:3px 4px 0 0;font-size:11px;font-weight:700;padding:1px 6px;border-radius:999px;background:#EEF0FF;color:#2F3A9E}
+.spi .kom.wunsch{background:#FFF1DC;color:#8A4B00}
+.spi[draggable=true]{cursor:grab}.skal .tag.ziel{outline:2px dashed var(--acc);outline-offset:-2px;background:#F6F2FF}
+.skth{max-height:300px;overflow:auto;margin:8px 0;display:flex;flex-direction:column;gap:6px}
+.skth .km{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:#fff;font-size:14px}
+.skth .km.aenderung{border-color:#F2C27A;background:#FFF8EC}.skth .km.antwort{background:#F1ECFD;border-color:#D9CCF7}
+.skth .km .wer{font-size:12px;color:var(--mut);margin-bottom:2px}
+
+.spi.s-geplant{border-left-color:var(--green)}.spi.s-frei{border-left-color:var(--orange)}.spi.s-idee{border-left-color:#B9B7CC;opacity:.85}.spi.s-ver{border-left-color:var(--acc);background:#F1ECFD}.spi.s-arbeit{border-left-color:var(--acc2)}
+.slegende{display:flex;gap:12px;flex-wrap:wrap;font-size:12.5px;color:var(--mut);margin-top:8px}.slegende i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+.skpi{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 14px}.skpi>.card{flex:1 1 150px;max-width:220px}.skpi>#sKpiZ{flex:100 1 420px;max-width:none}
+.skpi .card{margin:0;padding:12px 14px}.skpi .z{font-size:24px;font-weight:800;line-height:1.2}.skpi .z small{font-size:13px;font-weight:700;margin-left:4px}
+.stab{width:100%;border-collapse:collapse;font-size:13.5px}
+.stab th{text-align:left;font-size:12px;color:var(--mut);font-weight:700;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.stab td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.stab td.n,.stab th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.stab tr[data-kz]{cursor:pointer}.stab tr[data-kz]:hover td{background:var(--bg)}
+.sbar{height:6px;border-radius:3px;background:linear-gradient(90deg,#9B2FC7,#3B4FD8,#22C2C8);margin-top:3px;min-width:2px}
+.swrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.svgl{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.svgl h3{margin:0 0 6px;font-size:14px}
+.svgl .zeile{display:grid;grid-template-columns:minmax(90px,1fr) 2fr auto;gap:8px;align-items:center;font-size:13px;padding:3px 0}
+.sliste{margin:6px 0 0;padding-left:20px}.sliste li{margin:3px 0}
+@media(max-width:760px){.skal{grid-template-columns:1fr}.skal .kh{display:none}.skal .tag{min-height:0}.skal .tag.leer{display:none}.skal .dn .wt{display:inline}}
 .date{background:var(--soft);border-radius:12px;text-align:center;padding:6px 4px;line-height:1.15}
 .date b{display:block;font-size:20px}
 .date span{font-size:12px;color:var(--mut);text-transform:uppercase}
@@ -4457,7 +4502,12 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 		if (!liste.length) return '';
 		const h = gross ? 140 : 44;
 		return '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">' + liste.slice(0, gross ? 10 : 3).map(u => istVideoUrl(u)
-			? '<video src="' + esc(u) + '" muted playsinline preload="metadata"' + (gross ? ' controls' : '') + ' style="height:' + h + 'px;border-radius:8px;background:#000"></video>'
+			// Videos nie vorladen (02.12.2026): Firefox hat Vorschau-Videos in einer Schleife immer wieder in Teilstücken abgerufen,
+			// rund 1,8 Mio. Abrufe am Tag, Supabase-Kontingent gesperrt. Klein: nur ein Platzhalter ohne Video-Element.
+			// Groß: Video lädt erst, wenn jemand auf Abspielen klickt.
+			? (gross
+				? '<video src="' + esc(u) + '" playsinline preload="none" controls style="height:' + h + 'px;border-radius:8px;background:#000"></video>'
+				: '<span title="Video" style="display:inline-flex;align-items:center;justify-content:center;height:' + h + 'px;width:' + Math.round(h * 0.6) + 'px;border-radius:8px;background:#1f1d2b;color:#fff;font-size:16px">▶</span>')
 			: '<img src="' + esc(u) + '" alt="" loading="lazy" style="height:' + h + 'px;border-radius:8px;object-fit:cover">').join('') + '</div>';
 	}
 	function postRow(p) {
@@ -4481,16 +4531,257 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 		const G = gruppe(kommend);
 		$('#main').innerHTML = '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap"><div><h1>Social-Media-Plan</h1><p class="sub">Ideen sammeln, Termine festlegen, Status verfolgen.</p></div><button class="btn" id="neup">+ Beitrag</button></div>' +
 			'<div class="card" style="padding:12px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>Unsere Profile:</b>' + PROFILE.map(([n, u, h]) => '<a class="btn sec" style="padding:6px 12px" href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(n) + ' · ' + esc(h) + ' ↗</a>').join('') + '</div>' +
-			'<div class="tools"><select id="fk"><option value="">Alle Kanäle</option>' + opt(KANAELE, F.kanal) + '</select><span class="small muted">' +
+			'<div class="tools"><div class="seg" id="sAns"><button data-sa="kalender" class="' + (SANSICHT.v === 'kalender' ? 'on' : '') + '">📅 Kalender &amp; Zahlen</button><button data-sa="liste" class="' + (SANSICHT.v === 'liste' ? 'on' : '') + '">📋 Liste</button></div>' +
+			'<select id="fk"><option value="">Alle Kanäle</option>' + opt(KANAELE, F.kanal) + '</select><span class="small muted">' +
 			SSTATUS.map(s => esc(s) + ': ' + L.filter(p => p.status === s).length).join(' · ') + '</span></div>' +
+			(SANSICHT.v === 'kalender' ? kalenderSeite(L) + socialKarten() :
 			socialKarten() +
 			(Object.keys(G).length ? Object.entries(G).map(([k, arr]) => '<div class="card"><h2>' + esc(k) + '</h2>' + arr.map(postRow).join('') + '</div>').join('') : '<div class="card"><p class="empty">Keine kommenden Beiträge.</p></div>') +
 			(ohne.length ? '<div class="card"><h2>Ideen ohne Termin</h2>' + ohne.map(postRow).join('') + '</div>' : '') +
-			(vorbei.length ? '<div class="card"><details><summary><b>Vergangene Beiträge (' + vorbei.length + ')</b></summary>' + vorbei.map(postRow).join('') + '</details></div>' : '');
+			(vorbei.length ? '<div class="card"><details><summary><b>Vergangene Beiträge (' + vorbei.length + ')</b></summary>' + vorbei.map(postRow).join('') + '</details></div>' : ''));
 		bindPosts();
+		document.querySelectorAll('[data-sa]').forEach(b => b.onclick = () => { SANSICHT.v = b.dataset.sa; ls.set('mt-socialansicht', SANSICHT.v); vSocial(); });
+		if (SANSICHT.v === 'kalender') bindKalender();
 		$('#neup').onclick = () => postDialog(null);
 		$('#fk').onchange = e => { F.kanal = e.target.value; saveF(); vSocial(); };
 		bindSocialKarten();
+	}
+	// ---------- Social: Posting-Kalender mit Zahlen und Strategie ----------
+	// Oben die letzte Woche und die nächsten 3 Wochen (aus team_social), darunter was wann gepostet wurde, mit Reichweite, Likes, Kommentaren,
+	// Saves und Shares (tägliche Instagram-Momentaufnahme → team_social_kennzahlen), die Wochenauswertung und ein Vergleich
+	// nach Format, Gesicht und Säule. Die Zahlen kommen über „TEAM: Social-Upload“ (laden), siehe team/n8n/social-kalender.js.
+	const SANSICHT = { v: ls.get('mt-socialansicht') || 'kalender', woche: 0, alle: false };
+	const isoTag = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+	const zahl = v => v === null || v === undefined || v === '' ? '–' : Number(v).toLocaleString('de-DE');
+	const FSYM = { Reel: '🎬', Karussell: '🗂️', Bild: '🖼️', Text: '✏️' };
+	const SKLASSE = { 'Geplant': 's-geplant', 'Zur Freigabe': 's-frei', 'Idee': 's-idee', 'In Arbeit': 's-arbeit', 'Veröffentlicht': 's-ver' };
+	const kzVonPost = id => ((SD && SD.kennzahlen) || []).find(k => k.post_id === id) || null;
+	function kalenderSeite(L) {
+		const geplant = L.filter(p => p.status === 'Geplant' && p.datum && dDate(p.datum) >= heute()).sort((a, b) => (a.datum + (a.uhrzeit || '')).localeCompare(b.datum + (b.uhrzeit || '')));
+		const frei = L.filter(p => p.status === 'Zur Freigabe').length;
+		return '<div class="skpi" id="sKpi">' +
+			'<div class="card"' + (geplant.length ? '' : ' style="border-color:var(--red)"') + '><div class="z"' + (geplant.length ? '' : ' style="color:var(--red)"') + '>' + geplant.length + '</div><div class="small muted">geplant' + (geplant[0] ? ' · nächster ' + esc(dDate(geplant[0].datum).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' })) + (geplant[0].uhrzeit ? ' ' + esc(geplant[0].uhrzeit) : '') : ' – es erscheint nichts') + '</div></div>' +
+			'<div class="card"><div class="z"' + (frei ? ' style="color:var(--orange)"' : '') + '>' + frei + '</div><div class="small muted">warten auf Freigabe</div></div>' +
+			'<div class="card" id="sKpiP"></div>' +
+			'<div class="card" id="sKpiZ"><div class="small muted">Zahlen laden …</div></div></div>' +
+			'<div id="sBanner"></div>' +
+			'<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0" id="sKalT"></h2>' +
+			'<div style="display:flex;gap:6px"><button class="btn sec" id="sK_z" title="3 Wochen zurück">‹</button><button class="btn sec" id="sK_h">Heute</button><button class="btn sec" id="sK_v" title="3 Wochen vor">›</button></div></div>' +
+			'<div class="skal" id="sKal" style="margin-top:10px"></div>' +
+			'<div class="slegende"><span><i style="background:var(--green)"></i>Geplant (wird gepostet)</span><span><i style="background:var(--orange)"></i>Zur Freigabe</span><span><i style="background:#B9B7CC"></i>Idee</span><span><i style="background:var(--acc)"></i>Veröffentlicht</span><span><i style="background:var(--red)"></i>Freigabe in 3 Tagen fällig</span><span><i style="background:#fff;border:1px dashed #B9B7CC"></i>freier Platz (Takt: jeden 2. Tag)</span><span>🎬 Reel · 🗂️ Karussell · 🖼️ Bild · rot umrandeter Tag: mehr als 1 Beitrag · ✎ kommentieren, Änderung wünschen, verschieben (am Rechner auch per Ziehen)</span></div></div>' +
+			'<div class="card" id="sStrat"><h2>Strategie dieser Woche</h2><p class="empty small">Lädt …</p></div>' +
+			'<div class="card" id="sGepostet"><h2>Was wurde wann gepostet</h2><p class="empty small">Lädt …</p></div>' +
+			'<div class="card" id="sVgl"><h2>Was funktioniert</h2><p class="empty small">Lädt …</p></div>';
+	}
+	function kalenderZeichnen() {
+		if (!$('#sKal')) return;
+		const L = D.social.filter(p => !F.kanal || p.kanal === F.kanal);
+		const h = heute(), start = new Date(h); start.setDate(h.getDate() - (h.getDay() + 6) % 7 - 7 + SANSICHT.woche * 7);
+		const ende = new Date(start); ende.setDate(start.getDate() + 27);
+		const fmt = d => d.toLocaleDateString('de-DE', { day: 'numeric', month: 'short' });
+		$('#sKalT').textContent = (SANSICHT.woche === 0 ? 'Letzte Woche und die nächsten 3 Wochen' : 'Kalender') + ' · ' + fmt(start) + ' – ' + fmt(ende);
+		const vonHand = ((SD && SD.kennzahlen) || []).filter(k => k.von_hand && k.veroeffentlicht);
+		const LU = {}; planLuecken(D.social, PLAN_TAGE).forEach(x => LU[x.datum] = x);
+		let html = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(t => '<div class="kh">' + t + '</div>').join('');
+		for (let i = 0; i < 28; i++) {
+			const d = new Date(start); d.setDate(start.getDate() + i);
+			const iso = isoTag(d);
+			const P = L.filter(p => p.datum === iso).sort((a, b) => String(a.uhrzeit || '99').localeCompare(String(b.uhrzeit || '99')));
+			const H = vonHand.filter(k => isoTag(new Date(k.veroeffentlicht)) === iso && (!F.kanal || F.kanal === 'Instagram'));
+			const zaehlt = P.filter(p => p.kanal === 'Instagram' && p.status !== 'Idee').length + H.length;
+			const items = P.map(p => {
+				const k = p.status === 'Veröffentlicht' ? kzVonPost(p.post_id) : null;
+				const offen = p.status === 'Zur Freigabe' && d >= h, eilt = offen && tageBis(d) <= FREIGABE_TAGE;
+				const frei = p.status === 'Geplant' && p.freigegeben_von;
+				const KM = kommentareZu(p.post_id), wunsch = KM.filter(x => x.art === 'aenderung' && x.status === 'offen').length;
+				const beweglich = p.status !== 'Veröffentlicht';
+				return '<div role="button" tabindex="0" class="spi ' + (SKLASSE[p.status] || '') + (eilt ? ' dringend' : '') + '" data-p="' + esc(p.post_id) + '"' + (beweglich ? ' draggable="true"' : '') + ' title="' + esc(p.status + ' · ' + (p.thema || '') + (beweglich ? ' · zum Verschieben auf einen anderen Tag ziehen' : '')) + '"><b>' + (FSYM[p.format] || '•') + ' ' + esc(p.uhrzeit || '') + ' · ' + esc(p.status) + (k ? ' · ' + zahl(k.reichweite) + ' erreicht' : '') + '</b><span>' + esc(p.hook || p.thema || '') + '</span>' +
+					(frei ? '<span class="ok">✓ freigegeben</span>' : '') +
+					(wunsch ? '<span class="kom wunsch">✎ Änderung gewünscht</span>' : '') + (KM.length ? '<span class="kom">💬 ' + KM.length + '</span>' : '') +
+					(offen ? '<span class="fr">' + (eilt ? '⚠ jetzt freigeben' : '⏳ Freigabe nötig') + '</span>' : '') +
+					(beweglich ? '<div class="sakt">' + (offen && istAdmin() && p.kanal === 'Instagram' ? '<button type="button" class="sok" data-ok="' + esc(p.post_id) + '">✓ Freigeben</button>' : '') + '<button type="button" class="sed" data-ed="' + esc(p.post_id) + '" title="Kommentieren, Änderung wünschen oder verschieben">✎</button></div>' : '') + '</div>';
+			}).concat(H.map(k => '<div role="button" tabindex="0" class="spi s-ver" data-kz="' + esc(k.media_id) + '" title="Auf Instagram gepostet, ohne Eintrag im Portal (z. B. von Hand)"><b>' + (FSYM[k.typ] || '•') + ' ' + esc(new Date(k.veroeffentlicht).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })) + ' · ohne Portal-Eintrag · ' + zahl(k.reichweite) + ' erreicht</b><span>' + esc(k.hook) + '</span></div>'))
+			.concat((LU[iso] && !P.some(p => p.kanal === 'Instagram' && p.status !== 'Idee') && (!F.kanal || F.kanal === 'Instagram')) ? ['<div role="button" tabindex="0" class="spi s-luecke" data-lu="' + iso + '" title="Freier Platz im Takt. Die tägliche Content-Aufgabe füllt ihn; du kannst auch selbst einen Beitrag anlegen."><b>＋ Platz frei</b><span>' + (LU[iso].format === 'Reel' ? '🎬 Reel 12:30' : '🖼️ Feed 18:30') + '</span></div>'] : []);
+			const kl = ['tag', iso === isoTag(h) ? 'heute' : '', d < h ? 'vorbei' : '', zaehlt > 1 ? 'voll' : '', items.length ? '' : 'leer'].filter(Boolean).join(' ');
+			html += '<div class="' + kl + '" data-tag="' + iso + '"' + (zaehlt > 1 ? ' title="Mehr als 1 Beitrag an diesem Tag – der Veröffentlicher postet höchstens 1 pro Tag."' : '') + '><div class="dn"><span><span class="wt">' + esc(d.toLocaleDateString('de-DE', { weekday: 'short' })) + ' </span>' + d.getDate() + '.' + (d.getDate() === 1 || i === 0 ? ' ' + esc(d.toLocaleDateString('de-DE', { month: 'short' })) : '') + '</span>' + (zaehlt > 1 ? '<span style="color:var(--red)">⚠ ' + zaehlt + '</span>' : '') + '</div>' + items.join('') + '</div>';
+		}
+		$('#sKal').innerHTML = html;
+		$('#sKal').querySelectorAll('[data-p]').forEach(e => e.onclick = ev => { if (ev.target.closest('[data-ok],[data-ed]')) return; postDialog(D.social.find(p => p.post_id === e.dataset.p)); });
+		$('#sKal').querySelectorAll('[data-ed]').forEach(b => b.onclick = ev => { ev.stopPropagation(); beitragAktionen(D.social.find(p => p.post_id === b.dataset.ed)); });
+		// Verschieben per Ziehen (am Rechner); am Handy über ✎ → Verschieben
+		$('#sKal').querySelectorAll('[draggable=true]').forEach(e => e.ondragstart = ev => { ev.dataTransfer.setData('text/plain', e.dataset.p); ev.dataTransfer.effectAllowed = 'move'; });
+		$('#sKal').querySelectorAll('[data-tag]').forEach(t => {
+			t.ondragover = ev => { ev.preventDefault(); t.classList.add('ziel'); };
+			t.ondragleave = () => t.classList.remove('ziel');
+			t.ondrop = ev => { ev.preventDefault(); t.classList.remove('ziel'); const p = D.social.find(x => x.post_id === ev.dataTransfer.getData('text/plain')); if (p && p.datum !== t.dataset.tag) beitragVerschieben(p, t.dataset.tag, p.uhrzeit || ''); };
+		});
+		$('#sKal').querySelectorAll('[data-ok]').forEach(b => b.onclick = ev => { ev.stopPropagation(); schnellFreigeben(b); });
+		$('#sKal').querySelectorAll('[data-lu]').forEach(e => e.onclick = () => { const x = LU[e.dataset.lu]; postDialog(null); $('#p_d').value = x.datum; $('#p_u').value = x.uhrzeit; $('#p_k').value = 'Instagram'; $('#p_f').value = x.format === 'Reel' ? 'Reel' : 'Karussell'; });
+		bindKz($('#sKal'));
+		planUndBanner();
+	}
+	// Takt: jeden 2. Tag ein Instagram-Beitrag, die nächsten 14 Tage sollen belegt sein (gleiche Regel wie social_plan_luecken in
+	// supabase/team_social_freigabe.sql). Freigabe-Erinnerung 3 Tage vorher (n8n „SOCIAL: Freigabe-Erinnerung täglich“, WhatsApp).
+	const PLAN_TAGE = 14, PLAN_ABSTAND = 2, FREIGABE_TAGE = 3;
+	const tageBis = d => Math.round((d - heute()) / 864e5);
+	function planLuecken(alle, tage) {
+		const h = heute(), belegt = (alle || []).filter(p => p.kanal === 'Instagram' && ['Zur Freigabe', 'In Arbeit', 'Geplant', 'Veröffentlicht'].includes(p.status) && /^\d{4}-\d{2}-\d{2}$/.test(p.datum || ''))
+			.map(p => ({ dt: dDate(p.datum), fm: p.format === 'Reel' ? 'Reel' : 'Feed' }));
+		const erg = [];
+		for (let i = 1; i <= tage; i++) {
+			const d = new Date(h); d.setDate(h.getDate() + i);
+			if (belegt.some(x => Math.abs(Math.round((x.dt - d) / 864e5)) < PLAN_ABSTAND)) continue;
+			const vor = belegt.filter(x => x.dt < d).sort((a, b) => b.dt - a.dt);
+			const fm = vor[0] && vor[1] && vor[0].fm === 'Reel' && vor[1].fm === 'Reel' ? 'Feed' : 'Reel';
+			belegt.push({ dt: d, fm });
+			erg.push({ datum: isoTag(d), format: fm, uhrzeit: fm === 'Reel' ? '12:30' : '18:30' });
+		}
+		return erg;
+	}
+	function planUndBanner() {
+		if (!$('#sKpiP')) return;
+		const h = heute(), bis = new Date(h); bis.setDate(h.getDate() + PLAN_TAGE);
+		const imPlan = D.social.filter(p => p.kanal === 'Instagram' && ['Zur Freigabe', 'In Arbeit', 'Geplant'].includes(p.status) && p.datum && dDate(p.datum) > h && dDate(p.datum) <= bis);
+		const luecken = planLuecken(D.social, PLAN_TAGE).length;
+		$('#sKpiP').innerHTML = '<div class="z"' + (luecken ? ' style="color:var(--orange)"' : ' style="color:var(--green)"') + '>' + imPlan.length + '<small style="color:var(--mut)">/ ' + (imPlan.length + luecken) + '</small></div><div class="small muted">Plätze in 14 Tagen belegt' + (luecken ? ' · ' + luecken + ' frei' : ' · voll') + '</div>';
+		const eilig = D.social.filter(p => p.kanal === 'Instagram' && p.status === 'Zur Freigabe' && p.datum && dDate(p.datum) >= h && tageBis(dDate(p.datum)) <= FREIGABE_TAGE)
+			.sort((a, b) => (a.datum + (a.uhrzeit || '')).localeCompare(b.datum + (b.uhrzeit || '')));
+		$('#sBanner').innerHTML = eilig.length ? '<div class="card sbanner"><b>⚠ ' + eilig.length + (eilig.length === 1 ? ' Beitrag ist' : ' Beiträge sind') + ' in den nächsten ' + FREIGABE_TAGE + ' Tagen dran und noch nicht freigegeben.</b> ' +
+			'<span class="small">' + eilig.map(p => esc(dDate(p.datum).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' })) + ' ' + esc(p.uhrzeit || '') + ' · ' + esc((p.hook || p.thema || '').slice(0, 50))).join(' · ') + '</span>' +
+			'<div class="small muted" style="margin-top:4px">Im Kalender auf „✓ Freigeben“ tippen oder den Beitrag öffnen und prüfen. Ohne Freigabe wird nichts veröffentlicht.</div></div>' : '';
+	}
+	// Freigabe direkt im Kalender: zweimal tippen (erst „Sicher?“), dann Status „Geplant“ wie „Freigeben & planen“ im Dialog.
+	async function schnellFreigeben(b) {
+		const p = D.social.find(x => x.post_id === b.dataset.ok); if (!p) return;
+		if (!b.classList.contains('sicher')) { b.classList.add('sicher'); b.textContent = 'Sicher? Nochmal tippen'; setTimeout(() => { if (b.isConnected && !b.disabled) { b.classList.remove('sicher'); b.textContent = '✓ Freigeben'; } }, 5000); return; }
+		if (!p.datum) { toast('Für automatisches Posten braucht der Beitrag ein Datum.'); return; }
+		b.disabled = true; b.textContent = 'Wird freigegeben …';
+		try {
+			await api('social_speichern', { post_id: p.post_id, thema: p.thema || '', text: p.text || '', datum: p.datum, uhrzeit: p.uhrzeit || '', kanal: p.kanal, format: p.format || '', status: 'Geplant', verantwortlich: p.verantwortlich || D.ich.mitglied_id, link: p.link || '', medien: p.medien || '', hook: p.hook || '', hashtags: p.hashtags || '', quelle: p.quelle || '' });
+			toast('Freigegeben und geplant'); await laden(true);
+		} catch (e) { toast(e.message); b.disabled = false; b.classList.remove('sicher'); b.textContent = '✓ Freigeben'; }
+	}
+	// ---------- Social: Kommentare, Änderungswünsche, Verschieben (TEAM: Social-Kommentare, supabase/team_social_kommentare.sql) ----------
+	const SKOMMENTAR_API = WH.skommentare ? WH.skommentare.url : null;
+	let SK = null, skLaedt = null;
+	async function skApi(aktion, daten) {
+		if (!SKOMMENTAR_API) throw new Error('Kommentare sind noch nicht eingerichtet.');
+		let r = null, j = null;
+		try { r = await fetch(SKOMMENTAR_API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ token: TOKEN, aktion, daten: daten || {} }) }); j = await r.json(); } catch (e) {}
+		if (!r || !r.ok || !j || j.ok === false) throw new Error((j && j.fehler) || 'Kommentare sind gerade nicht erreichbar. Bitte gleich noch einmal versuchen.');
+		return j;
+	}
+	function kommentareLaden(frisch) {
+		if (!SKOMMENTAR_API) return Promise.resolve([]);
+		if (frisch || !skLaedt) skLaedt = skApi('liste').then(j => { SK = j.kommentare || []; return SK; }).catch(() => { SK = SK || []; skLaedt = null; return SK; });
+		return skLaedt;
+	}
+	const kommentareZu = id => (SK || []).filter(k => k.post_id === id);
+	const skTag = iso => iso ? dDate(iso).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' }) : 'ohne Datum';
+	function postDaten(p, extra) {
+		return Object.assign({ post_id: p.post_id, thema: p.thema || '', text: p.text || '', datum: p.datum || '', uhrzeit: p.uhrzeit || '', kanal: p.kanal, format: p.format || '', status: p.status, verantwortlich: p.verantwortlich || D.ich.mitglied_id, link: p.link || '', medien: p.medien || '', hook: p.hook || '', hashtags: p.hashtags || '', quelle: p.quelle || '' }, extra || {});
+	}
+	async function beitragVerschieben(p, datum, uhrzeit) {
+		if (!/^\d{4}-\d{2}-\d{2}$/.test(datum)) { toast('Bitte ein Datum wählen.'); return false; }
+		if (dDate(datum) < heute()) { toast('In die Vergangenheit kann nichts verschoben werden.'); return false; }
+		const belegt = D.social.filter(x => x.post_id !== p.post_id && x.kanal === 'Instagram' && x.datum === datum && x.status !== 'Idee');
+		if (p.kanal === 'Instagram' && belegt.length && !confirm('Am ' + skTag(datum) + ' ist schon ein Beitrag eingetragen („' + (belegt[0].hook || belegt[0].thema || '') + '“). Der Veröffentlicher postet höchstens einen pro Tag. Trotzdem verschieben?')) return false;
+		try {
+			await api('social_speichern', postDaten(p, { datum, uhrzeit: uhrzeit || p.uhrzeit || '' }));
+			toast('Verschoben auf ' + skTag(datum) + (uhrzeit ? ' ' + uhrzeit : '')); await laden(true); return true;
+		} catch (e) { toast(e.message); return false; }
+	}
+	// Ein Dialog für alles, was man im Kalender mit einem Beitrag macht: verschieben, kommentieren, Änderung wünschen.
+	function beitragAktionen(p) {
+		if (!p) return;
+		const KM = kommentareZu(p.post_id);
+		const name = id => id === 'agent-claude' ? 'Claude' : ((mitglied(id) || {}).name || id || '');
+		$('#dlgInner').innerHTML = '<h2>' + esc(p.hook || p.thema || 'Beitrag') + '</h2><p class="small muted" style="margin-top:-6px">' + esc((FSYM[p.format] || '') + ' ' + (p.format || '') + ' · ' + skTag(p.datum) + (p.uhrzeit ? ' ' + p.uhrzeit : '') + ' · ' + p.status) + '</p>' +
+			'<h3 style="margin:14px 0 6px">📅 Verschieben</h3><div class="f2"><div class="f"><label for="sv_d">Neues Datum</label><input id="sv_d" type="date" value="' + esc(p.datum || '') + '"></div><div class="f"><label for="sv_u">Uhrzeit</label><input id="sv_u" type="time" value="' + esc(p.uhrzeit || '') + '"></div></div>' +
+			'<button type="button" class="btn sec" id="sv_ok">Verschieben</button><p class="small muted">Am Rechner geht es auch per Ziehen im Kalender. Eine Freigabe bleibt beim Verschieben erhalten.</p>' +
+			'<h3 style="margin:16px 0 6px">💬 Kommentare' + (KM.length ? ' (' + KM.length + ')' : '') + '</h3>' +
+			'<div class="skth">' + (KM.length ? KM.map(k => '<div class="km ' + esc(k.art) + '"><div class="wer">' + esc(name(k.von)) + ' · ' + esc(fmtDT(k.erstellt)) + (k.art === 'aenderung' ? ' · ' + (k.status === 'offen' ? '✎ Änderungswunsch, offen' : '✓ umgesetzt') : '') + (k.art === 'antwort' ? ' · Antwort' : '') + '</div>' + esc(k.text) + '</div>').join('') : '<p class="empty small">Noch keine Kommentare.</p>') + '</div>' +
+			'<div class="f"><label for="sk_t">Dein Kommentar</label><textarea id="sk_t" rows="3" maxlength="2000" placeholder="z. B. Hook kürzer, Karsten statt Kurt im Bild, lieber als Reel …"></textarea></div>' +
+			'<div class="dlgbtns"><button type="button" class="btn sec left" id="sk_open">Beitrag öffnen</button><button type="button" class="btn sec" id="sk_k">Nur kommentieren</button>' + (p.status !== 'Veröffentlicht' ? '<button type="button" class="btn" id="sk_a" title="Der Beitrag geht auf „In Arbeit“; Claude baut ihn beim nächsten Lauf neu und legt ihn wieder zur Freigabe vor.">✎ Änderung wünschen</button>' : '') + '</div>' +
+			(p.status !== 'Veröffentlicht' ? '<p class="small muted">„Änderung wünschen“: Der Beitrag geht auf „In Arbeit“ (eine Freigabe wird zurückgenommen, damit er nicht unverändert erscheint). Claude baut ihn beim nächsten Lauf nach deinem Kommentar neu und legt ihn wieder zur Freigabe vor.</p>' : '');
+		const dlg = openDlg(false);
+		$('#sv_ok').onclick = async () => { $('#sv_ok').disabled = true; if (await beitragVerschieben(p, $('#sv_d').value, $('#sv_u').value)) dlg.close(); else $('#sv_ok').disabled = false; };
+		$('#sk_open').onclick = () => { dlg.close(); postDialog(p); };
+		const senden = async (aenderung, btn) => {
+			const text = $('#sk_t').value.trim(); if (text.length < 2) { toast('Bitte einen Kommentar schreiben.'); return; }
+			btn.disabled = true;
+			try { await skApi('speichern', { post_id: p.post_id, text, aenderung }); toast(aenderung ? 'Änderung gewünscht. Claude baut den Beitrag neu.' : 'Kommentar gespeichert'); dlg.close(); await kommentareLaden(true); if (aenderung) await laden(true); else kalenderZeichnen(); }
+			catch (e) { toast(e.message); btn.disabled = false; }
+		};
+		$('#sk_k').onclick = ev => senden(false, ev.target);
+		if ($('#sk_a')) $('#sk_a').onclick = ev => senden(true, ev.target);
+	}
+	function bindKz(root) {
+		root.querySelectorAll('[data-kz]').forEach(e => e.onclick = () => {
+			const k = ((SD && SD.kennzahlen) || []).find(x => x.media_id === e.dataset.kz); if (!k) return;
+			const p = k.post_id ? D.social.find(x => x.post_id === k.post_id) : null;
+			if (p) postDialog(p); else if (k.permalink) window.open(k.permalink, '_blank', 'noopener');
+		});
+	}
+	function bindKalender() {
+		kalenderZeichnen();
+		kommentareLaden().then(() => { if (tab === 'social' && $('#sKal')) kalenderZeichnen(); });
+		$('#sK_z').onclick = () => { SANSICHT.woche -= 3; kalenderZeichnen(); };
+		$('#sK_v').onclick = () => { SANSICHT.woche += 3; kalenderZeichnen(); };
+		$('#sK_h').onclick = () => { SANSICHT.woche = 0; kalenderZeichnen(); };
+		if (SD) kalenderZahlen();
+	}
+	function kalenderZahlen() {
+		if (!SD || !$('#sKpiZ')) return;
+		kalenderZeichnen();
+		const K = SD.kennzahlen || [], T = SD.konto || [];
+		const leer = !K.length && !T.length;
+		const seit = Date.now() - 30 * 864e5;
+		const K30 = K.filter(k => k.veroeffentlicht && Date.parse(k.veroeffentlicht) >= seit);
+		const f = T.length ? T[T.length - 1] : null, f7 = T.length > 7 ? T[T.length - 8] : (T[0] || null);
+		const avg = arr => arr.length ? Math.round(arr.reduce((s, k) => s + (k.reichweite || 0), 0) / arr.length) : null;
+		const reifer = K.filter(k => k.alter_tage === null || k.alter_tage >= 2);
+		const stand = K.reduce((m, k) => k.stand && k.stand > m ? k.stand : m, '') || (f && f.datum) || '';
+		const kp = (z, l, x) => '<div><div class="z">' + z + (x || '') + '</div><div class="small muted">' + l + '</div></div>';
+		$('#sKpiZ').innerHTML = leer ? '<div class="small muted">Noch keine Instagram-Zahlen im Portal. Sobald <code>supabase/team_social_kennzahlen.sql</code> ausgeführt ist, kommen sie jede Nacht um 23:40 dazu.</div>'
+			: '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px">' +
+			kp(f ? zahl(f.follower) : '–', 'Follower', f && f7 && f.follower !== null && f7.follower !== null ? '<small style="color:var(--green)">' + (f.follower - f7.follower >= 0 ? '+' : '') + (f.follower - f7.follower) + ' / 7 T.</small>' : '') +
+			kp(K30.length, 'Beiträge (30 Tage)') +
+			kp(zahl(K30.reduce((s, k) => s + (k.reichweite || 0), 0)), 'Reichweite (30 Tage)') +
+			kp(zahl(avg(reifer.filter(k => k.typ === 'Reel'))) + ' / ' + zahl(avg(reifer.filter(k => k.typ !== 'Reel'))), 'Ø Reichweite Reel / Feed') +
+			kp(zahl(K30.reduce((s, k) => s + (k.kommentare || 0) + (k.saves || 0) + (k.shares || 0), 0)), 'Kommentare + Saves + Shares (30 T.)') +
+			'</div>' + (stand ? '<div class="small muted" style="margin-top:6px">Stand der Zahlen: ' + esc(dDate(String(stand).slice(0, 10)).toLocaleDateString('de-DE')) + ', 23:40</div>' : '');
+		// Strategie
+		const A = SD.auswertung;
+		$('#sStrat').innerHTML = '<h2>Strategie dieser Woche</h2>' + (A ? '<p class="small muted" style="margin:0 0 6px">Wochenauswertung vom ' + esc(dDate(A.woche).toLocaleDateString('de-DE')) + (A.zeitraum ? ' · ' + esc(A.zeitraum) : '') + '</p>' +
+			(A.zusammenfassung ? '<p style="margin:0 0 8px">' + esc(A.zusammenfassung) + '</p>' : '') +
+			'<div class="svgl"><div><h3>📌 Lernpunkte</h3><ol class="sliste">' + A.lernpunkte.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol></div>' +
+			'<div><h3>🧭 Regeln für die nächsten Beiträge</h3><ul class="sliste">' + A.regeln.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div></div>'
+			: '<p class="empty small">Noch keine Wochenauswertung im Portal. Sie kommt montags dazu.</p>');
+		// Gepostet
+		const max = Math.max(1, ...K.map(k => k.reichweite || 0));
+		const zeigen = SANSICHT.alle ? K : K.slice(0, 15);
+		$('#sGepostet').innerHTML = '<h2>Was wurde wann gepostet</h2>' + (K.length ? '<p class="small muted" style="margin:0 0 8px">Neueste zuerst. Klick öffnet den Beitrag im Portal oder auf Instagram. Säule und Bedenken stammen aus dem Feld „Inspiration / Quelle“.</p><div class="swrap"><table class="stab"><thead><tr><th>Datum</th><th>Format</th><th>Hook</th><th>Strategie</th><th class="n">Reichweite</th><th class="n">Aufrufe</th><th class="n">❤️</th><th class="n">💬</th><th class="n">🔖</th><th class="n">↗️</th><th class="n" title="Ø Wiedergabe bei Reels">⏱</th></tr></thead><tbody>' +
+			zeigen.map(k => '<tr data-kz="' + esc(k.media_id) + '"><td style="white-space:nowrap">' + esc(new Date(k.veroeffentlicht).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' })) + '<div class="small muted">' + esc(new Date(k.veroeffentlicht).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })) + '</div></td>' +
+				'<td>' + (FSYM[k.typ] || '') + ' ' + esc(k.typ) + (k.von_hand ? '<div class="small muted" title="Kein passender Portal-Eintrag, z. B. von Hand gepostet">ohne Portal</div>' : '') + '</td>' +
+				'<td style="min-width:200px">' + esc(k.hook.slice(0, 110)) + (k.permalink ? ' <a href="' + esc(k.permalink) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">↗</a>' : '') + '</td>' +
+				'<td><span class="chip">' + esc(k.saeule) + '</span>' + (k.bedenken ? ' <span class="chip" title="Bedenken aus dem Zielgruppen-Briefing">B' + esc(k.bedenken) + '</span>' : '') + (k.gesicht ? ' <span class="chip">👤 ' + esc(k.gesicht) + '</span>' : '') + '</td>' +
+				'<td class="n"><b>' + zahl(k.reichweite) + '</b><div class="sbar" style="width:' + Math.round((k.reichweite || 0) / max * 100) + '%"></div></td>' +
+				'<td class="n">' + zahl(k.aufrufe) + '</td><td class="n">' + zahl(k.likes) + '</td><td class="n">' + zahl(k.kommentare) + '</td><td class="n">' + zahl(k.saves) + '</td><td class="n">' + zahl(k.shares) + '</td>' +
+				'<td class="n">' + (k.wiedergabe_avg_s !== null ? String(k.wiedergabe_avg_s).replace('.', ',') + ' s' : '–') + '</td></tr>').join('') +
+			'</tbody></table></div>' + (K.length > 15 ? '<p><button class="btn sec" id="sAlle">' + (SANSICHT.alle ? 'Nur die neuesten 15' : 'Alle ' + K.length + ' anzeigen') + '</button></p>' : '')
+			: '<p class="empty small">Noch keine Zahlen. Sobald die Tabelle angelegt ist, stehen hier alle veröffentlichten Beiträge mit Reichweite, Likes, Kommentaren, Saves und Shares.</p>');
+		bindKz($('#sGepostet'));
+		if ($('#sAlle')) $('#sAlle').onclick = () => { SANSICHT.alle = !SANSICHT.alle; kalenderZahlen(); };
+		// Vergleich
+		const V = SD.vergleich;
+		const block = (titel, arr) => {
+			if (!arr || !arr.length) return '';
+			const m = Math.max(1, ...arr.map(x => x.reichweite_avg));
+			return '<div><h3>' + titel + '</h3>' + arr.map(x => '<div class="zeile" title="Bester: ' + esc(x.bester) + '"><span>' + esc(x.name) + ' <span class="muted">(' + x.anzahl + ')</span></span><span><div class="sbar" style="width:' + Math.round(x.reichweite_avg / m * 100) + '%"></div></span><span><b>' + zahl(Math.round(x.reichweite_avg)) + '</b>' + (x.mitnehm_rate ? ' <span class="small muted">· ' + String(x.mitnehm_rate).replace('.', ',') + ' %</span>' : '') + '</span></div>').join('') + '</div>';
+		};
+		$('#sVgl').innerHTML = '<h2>Was funktioniert</h2>' + (V && V.anzahl ? '<p class="small muted" style="margin:0 0 8px">Ø Reichweite je Beitrag, in Klammern die Anzahl. Prozent = (Kommentare + Saves + Shares) je Reichweite. Nur Beiträge, die mindestens 2 Tage online sind. Kleine Zahlen: nur Tendenzen.</p><div class="svgl">' +
+			block('Nach Format', V.format) + block('Gesicht oder nicht', V.gesicht) + block('Nach Säule', V.saeule) + '</div>' : '<p class="empty small">Noch keine Daten.</p>');
 	}
 	function postDialog(p) {
 		const neu = !p;
@@ -4600,13 +4891,14 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 			(!weg && (eigen || istAdmin()) ? knopf('data-updel', 'Löschen', 'color:var(--red)') : '') + '</div></div>';
 	}
 	// Video in einem Dialog abspielen. Die Adresse kommt von n8n und gilt 1 Stunde; der Bucket bleibt privat.
+	// preload="none" wie in medienVorschau: Das Video lädt erst beim Klick auf Abspielen (Firefox-Schleife, Supabase-Sperre 01.12.2026).
 	async function videoAnsehen(u, b) {
 		if (b) b.disabled = true;
 		try {
 			const r = await socialApi('upload_ansehen', { upload_id: u.upload_id });
 			const laden = r.url + (r.url.includes('?') ? '&' : '?') + 'download=' + encodeURIComponent(u.dateiname || 'video');
 			$('#dlgInner').innerHTML = '<h2>' + esc(u.thema || u.dateiname) + '</h2>' +
-				'<video id="vs_v" controls preload="metadata" playsinline style="width:100%;max-height:70vh;background:#000;border-radius:10px" src="' + esc(r.url) + '"></video>' +
+				'<video id="vs_v" controls preload="none" playsinline style="width:100%;max-height:70vh;background:#000;border-radius:10px" src="' + esc(r.url) + '"></video>' +
 				'<div id="vs_f" class="small" style="color:#8a1c1c;min-height:1.2em"></div>' +
 				'<p class="small muted">' + esc(u.dateiname) + ' · ' + fmtBytes(u.groesse || 0) + ' · ' + esc(mitglied(u.erstellt_von).name || u.erstellt_von || '') + (u.im_team ? ' · im Team freigegeben' : '') + '. Die Adresse gilt 1 Stunde.</p>' +
 				'<div class="dlgbtns"><a class="btn sec" href="' + esc(laden) + '" rel="noopener">Herunterladen</a><button type="button" class="btn" id="vs_c">Schließen</button></div>';
@@ -4630,6 +4922,7 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 			'<div>' + av(i.erstellt_von) + '</div></div>';
 	}
 	function socialListen() {
+		if (SD) kalenderZahlen();
 		if (!SD || !$('#upListe')) return;
 		const U = SD.uploads || [];
 		$('#upListe').innerHTML = U.length ? U.slice(0, 8).map(uploadRow).join('') + (U.length > 8 ? '<p class="small muted">… und ' + (U.length - 8) + ' ältere.</p>' : '') : '<p class="empty small">Noch kein Video hochgeladen.</p>';
@@ -5333,6 +5626,9 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 		const admin = istAdmin();
 		const L = (D.mitglieder || []).slice().sort((a, b) => (a.status === 'gesperrt') - (b.status === 'gesperrt') || a.name.localeCompare(b.name));
 		const offenVon = id => D.aufgaben.filter(a => istBearbeiter(a, id) && a.status !== 'Erledigt').length;
+		// Eigener Zugangslink für alle außer Agenten, aus dem eigenen gespeicherten Token gebaut (kein Server-Aufruf).
+		// Admins haben auf der eigenen Karte schon „Link kopieren“, dort bleibt alles wie bisher.
+		const meinLink = p => p.mitglied_id === D.ich.mitglied_id && p.typ !== 'agent' && !!TOKEN && !(admin && p.token);
 		$('#main').innerHTML = '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap"><div><h1>Team</h1><p class="sub">Wer bei Momentum was macht und wie ihr euch erreicht.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec" id="msgneu">✉ Nachricht schreiben</button><button class="btn sec" id="msggesendet" title="Deine gesendeten Nachrichten, bis 24 Stunden nach dem Senden bearbeitbar">📤 Gesendet</button>' + (admin ? '<button class="btn sec" id="neua">+ KI-Agent</button><button class="btn" id="neum">+ Mitglied</button>' : '') + '</div></div>' +
 			'<div class="grid">' + L.map(p => '<div class="member">' + av(p.mitglied_id) + '<div style="min-width:0;flex:1"><b>' + esc(p.name) + '</b>' + (p.mitglied_id === D.ich.mitglied_id ? ' <span class="chip">Du</span>' : '') +
 				(p.typ === 'agent' ? ' <span class="chip ki">KI-Agent</span>' : '') +
@@ -5342,7 +5638,9 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 				'<div class="act">' + (p.status !== 'gesperrt' ? '<button class="btn sec" style="padding:6px 10px" data-msgan="' + esc(p.mitglied_id) + '" title="Nachricht im Portal schicken">✉ Nachricht</button>' : '') + (p.typ === 'agent' ? '<button class="btn" style="padding:6px 10px" data-akte="' + esc(p.mitglied_id) + '">Akte öffnen</button>' : '') + (waNummer(p.telefon) && p.mitglied_id !== D.ich.mitglied_id ? '<a class="btn wa" style="padding:6px 10px" target="_blank" rel="noopener" href="https://wa.me/' + waNummer(p.telefon) + '">WhatsApp</a>' : '') +
 				(p.mitglied_id === D.ich.mitglied_id ? '<button class="btn sec" style="padding:6px 10px" data-profil>Meine Daten ändern</button>' : '') +
 				(p.typ !== 'agent' && (admin || p.mitglied_id === D.ich.mitglied_id) ? '<button class="btn sec" style="padding:6px 10px" data-vertrag="' + esc(p.mitglied_id) + '">Vertrag</button>' : '') +
-				(admin ? '<button class="btn sec" style="padding:6px 10px" data-m="' + esc(p.mitglied_id) + '">Verwalten</button>' + (p.token ? '<button class="btn sec" style="padding:6px 10px" data-link="' + esc(p.mitglied_id) + '">' + (p.typ === 'agent' ? 'Agenten-Code kopieren' : 'Link kopieren') + '</button>' : '') : '') + '</div></div></div>').join('') + '</div>' +
+				(meinLink(p) ? '<button class="btn sec" style="padding:6px 10px" id="meinlink">🔗 Mein Link kopieren</button>' : '') +
+				(admin ? '<button class="btn sec" style="padding:6px 10px" data-m="' + esc(p.mitglied_id) + '">Verwalten</button>' + (p.token ? '<button class="btn sec" style="padding:6px 10px" data-link="' + esc(p.mitglied_id) + '">' + (p.typ === 'agent' ? 'Agenten-Code kopieren' : 'Link kopieren') + '</button>' : '') : '') + '</div>' +
+				(meinLink(p) ? '<div class="small muted" style="margin-top:4px">Das ist dein persönlicher Zugang, z. B. für die Handy-App. Nicht weitergeben.</div>' : '') + '</div></div>').join('') + '</div>' +
 			(admin ? '<div class="note" style="margin-top:6px"><b>Nur für dich als Admin:</b> „Link kopieren“ kopiert den persönlichen Zugangslink. Schick ihn nur an die Person selbst. Wird ein Link weitergegeben, erzeugst du unter „Verwalten“ einen neuen. Der alte funktioniert dann nicht mehr.</div>' : '') +
 			'<div class="card" style="margin-top:14px"><h2>Abmelden</h2><p class="small muted">Entfernt die Anmeldung aus diesem Browser. Zum erneuten Anmelden brauchst du deinen persönlichen Link.</p><button class="btn sec" id="logout">Auf diesem Gerät abmelden</button></div>';
 		const pb = $('[data-profil]'); if (pb) pb.onclick = profilDialog;
@@ -5351,6 +5649,11 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 	document.querySelectorAll('[data-msgan]').forEach(b => b.onclick = () => MsgsList_Global.sendenDialog([b.dataset.msgan]));
 		document.querySelectorAll('[data-vertrag]').forEach(e => e.onclick = () => vertragDialog(e.dataset.vertrag));
 		document.querySelectorAll('[data-akte]').forEach(b => b.onclick = () => { agentAkte = b.dataset.akte; setzeHash('#/agent/' + agentAkte); vTeam(); window.scrollTo(0, 0); });
+		const ml = $('#meinlink'); if (ml) ml.onclick = async () => {
+			const url = PORTAL + '#z=' + TOKEN;
+			try { await navigator.clipboard.writeText(url); toast('Dein persönlicher Link ist kopiert'); }
+			catch (e) { window.prompt('Dein persönlicher Link (nicht weitergeben):', url); }
+		};
 		$('#logout').onclick = () => { ls.del('mt-token'); TOKEN = null; MsgsList_User.leeren(); ohneZugang('Du bist abgemeldet.'); };
 		if (admin) {
 			$('#neum').onclick = () => mitgliedDialog(null); $('#neua').onclick = () => mitgliedDialog(null, true);

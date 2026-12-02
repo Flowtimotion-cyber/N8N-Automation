@@ -130,7 +130,12 @@ const antworten = (extra = {}) => Object.assign({
 	'Bild-Adresse signieren': () => [{ url: '/object/upload/sign/social-ideen/y?token=u' }],
 	'Upload suchen': () => [{ upload_id: 'up_abcdef', bucket: 'medien-roh', pfad: '2026/09/up_abcdef_D ä.mov', status: 'hochgeladen', erstellt_von: 'm_lillien', im_team: false }],
 	'Datei löschen': () => [{}], 'Als gelöscht markieren': () => [{}], 'Freigabe setzen': () => [{}],
-	'Lese-Adresse signieren': () => [{ signedURL: '/object/sign/medien-roh/2026/09/up_abcdef_D%20%C3%A4.mov?token=s' }]
+	'Lese-Adresse signieren': () => [{ signedURL: '/object/sign/medien-roh/2026/09/up_abcdef_D%20%C3%A4.mov?token=s' }],
+	// Posting-Kalender (team/n8n/social-kalender.js)
+	'Kennzahlen laden': () => [{ media_id: '1', permalink: 'https://www.instagram.com/reel/AbC/', typ: 'Reel', veroeffentlicht: '2026-09-01T10:00:00Z', hook: 'Hook', reichweite: 100, saves: 2, shares: 3, kommentare: 5, alter_tage: 4 }],
+	'Beiträge mit Link laden': () => [{ post_id: 'p_abcdef', permalink: 'https://instagram.com/reels/AbC', thema: 'Datenschutz', hook: 'Hook', quelle: 'Säule=Datenschutz', format: 'Reel' }],
+	'Konto laden': () => [{ datum: '2026-09-02', follower: 50 }],
+	'Auswertung laden': () => [{ woche: '2026-08-31', zusammenfassung: 'gut', lernpunkte: ['a'], regeln: ['b'] }]
 }, extra);
 const WF = workflowLaden(GEN);
 const lauf = (wer, aktion, daten, extra) => ausfuehren(WF, { body: { token: TOK[wer] || 'kaputt', aktion, daten }, antworten: antworten(extra), kontext: kontext() });
@@ -153,11 +158,31 @@ test('Workflow: laden', () => {
 	const r = lauf('lilli', 'laden');
 	assert.deepEqual(ohneMitglied(r), [
 		['Ideen laden', 'GET', SUPA + 'team_social_ideen?select=*&order=geaendert.desc&limit=200', undefined],
-		['Uploads laden', 'GET', SUPA + 'team_social_uploads?select=*&status=neq.geloescht&order=erstellt.desc&limit=50', undefined]
+		['Uploads laden', 'GET', SUPA + 'team_social_uploads?select=*&status=neq.geloescht&order=erstellt.desc&limit=50', undefined],
+		['Kennzahlen laden', 'GET', SUPA + 'team_social_kennzahlen?select=*&order=veroeffentlicht.desc&limit=200', undefined],
+		['Beiträge mit Link laden', 'GET', SUPA + 'team_social?select=post_id,permalink,thema,hook,quelle,format&permalink=not.is.null&limit=500', undefined],
+		['Konto laden', 'GET', SUPA + 'team_social_konto_tag?select=*&order=datum.desc&limit=90', undefined],
+		['Auswertung laden', 'GET', SUPA + 'team_social_auswertung?select=*&order=woche.desc&limit=1', undefined]
 	]);
 	assert.equal(r.code, 200);
+	// Posting-Kalender: „Kalender anhängen“ ergänzt die Antwort
+	assert.equal(r.antwort.kennzahlen.length, 1);
+	assert.equal(r.antwort.kennzahlen[0].post_id, 'p_abcdef', 'über den Permalink verbunden');
+	assert.equal(r.antwort.kennzahlen[0].saeule, 'Datenschutz');
+	assert.equal(r.antwort.kennzahlen[0].mitnehm_rate, 10);
+	assert.equal(r.antwort.konto[0].follower, 50);
+	assert.deepEqual(r.antwort.auswertung.regeln, ['b']);
+	assert.ok(Array.isArray(r.antwort.ideen) && Array.isArray(r.antwort.uploads), 'Ideen und Uploads bleiben');
 	assert.equal(r.antwort.ideen[0].bild_url, STORAGE + 'object/public/social-ideen/ideen/2026/09/bild_abcdef_a%20b.png');
 	assert.equal(r.antwort.uploads[0].pfad, undefined, 'Teammitglied sieht keinen Pfad');
+});
+
+test('Workflow: laden ohne Kalender-Tabellen liefert leere Kalenderlisten', () => {
+	const leer = () => [{}];
+	const r = lauf('lilli', 'laden', {}, { 'Kennzahlen laden': leer, 'Beiträge mit Link laden': leer, 'Konto laden': leer, 'Auswertung laden': leer });
+	assert.equal(r.code, 200);
+	assert.deepEqual([r.antwort.kennzahlen, r.antwort.konto, r.antwort.auswertung], [[], [], null]);
+	assert.equal(r.antwort.ideen.length, 1);
 });
 
 test('Workflow: Ideen speichern und in den Papierkorb', () => {

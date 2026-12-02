@@ -107,6 +107,8 @@ function teamPortalKonfig() {
 			klassenbuch: { url: N8N_WEBHOOK_BASIS + 'team-klassenbuch', workflow: 'TEAM: Klassenbuch (Notion → Portal)',                 id: 'nej6aYHT2S7Ztip2' },
 			// Register „Social Media“ (Uploads und Ideen). → index.html: SOCIAL_API
 			social:      { url: N8N_WEBHOOK_BASIS + 'team-social',      workflow: 'TEAM: Social-Upload',                                 id: 'ZfStqgtH3IZugnv5' },
+			// Register „Social Media“ (Kommentare und Änderungswünsche im Kalender). → index.html: SKOMMENTAR_API
+			skommentare: { url: N8N_WEBHOOK_BASIS + 'team-social-kommentare', workflow: 'TEAM: Social-Kommentare (Portal)',               id: '5ycEJzTTwsxgtLYN' },
 			// Register „KI Office“. → index.html: OFFICE_API
 			office:      { url: N8N_WEBHOOK_BASIS + 'office-api',       workflow: 'TEAM: Office-API',                                    id: 'NuK6m10yIGKMRWxC' }
 		}

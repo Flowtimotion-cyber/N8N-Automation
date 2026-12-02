@@ -2663,7 +2663,7 @@ details.pdtr{padding:12px 0;border-top:1px solid var(--line,#E6E3EE)}details.pdt
     if (!liste.length) return '';
     const h = gross ? 140 : 44;
     return '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">' + liste.slice(0, gross ? 10 : 3).map(u => istVideoUrl(u)
-      ? '<video src="' + esc(u) + '" muted playsinline preload="metadata"' + (gross ? ' controls' : '') + ' style="height:' + h + 'px;border-radius:8px;background:#000"></video>'
+      ? (gross ? '<video src="' + esc(u) + '" playsinline preload="none" controls style="height:' + h + 'px;border-radius:8px;background:#000"></video>' : '<span title="Video" style="display:inline-flex;align-items:center;justify-content:center;height:' + h + 'px;width:' + Math.round(h * 0.6) + 'px;border-radius:8px;background:#1f1d2b;color:#fff;font-size:16px">▶</span>') /* Videos nie vorladen, siehe docs/team/index.html (02.12.2026) */
       : '<img src="' + esc(u) + '" alt="" loading="lazy" style="height:' + h + 'px;border-radius:8px;object-fit:cover">').join('') + '</div>';
   }
   function postRow(p) {
