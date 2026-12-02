@@ -60,11 +60,20 @@ function teamPortalKonfig() {
 
 	// Datenbank hinter der Portal-API und den schon umgestellten Bereichen (Social): 'supabase' oder 'postgre'.
 	// Für jede Variante gibt es einen eigenen n8n-Workflow (gebaut von team/n8n/bauen.mjs bzw. bauen-social.mjs); das Portal spricht nur
-	// den hier gewählten an. Zur Variante 'postgre' gehört beim Social-Bereich der eigene Medienspeicher (S3) statt Supabase-Storage. Ist dessen Workflow in n8n nicht eingerichtet, zeigt das Portal eine Fehlermeldung und stoppt.
+	// den hier gewählten an. Zur Variante 'postgre' gehört beim Social-Bereich der eigene Medienspeicher (S3) statt Supabase-Storage.
+	// Ist dessen Workflow in n8n nicht eingerichtet, zeigt das Portal eine Fehlermeldung und stoppt.
 	const DATENBANK = 'supabase'; // 'postgre';
+	// Eigene PostgreSQL-Datenbank (Variante 'postgre'): welche Datenbank auf dem Server und welches n8n-Credential auf sie zeigt.
+	// Die Verbindung selbst (Host, Benutzer, Passwort, Datenbank) steht nur im Credential in n8n, nie hier (diese Datei ist öffentlich).
+	// Die Generatoren (team/n8n/bauen.mjs, bauen-social.mjs, C_DataBaseKnoten.mjs) tragen das Credential in die Postgres-Knoten ein.
+	// Umschalten: beide Namen ändern, Workflows neu bauen (npm run team:bauen und npm run team:bauen-social) und in n8n importieren.
+	//   portal_test  Testdatenbank vom 23.11.2026 (Pilot-Schema, Musterfirma)    Credential „Postgres account“
+	//   portal_dev   Testdatenbank mit dem ganzen Team-Schema (team/server/)       Credential „Postgres portal_dev“
+	//   portal       Echtbetrieb (nach dem Umzug der Daten aus Supabase)          Credential „Postgres portal“
+	const POSTGRE = { datenbank: 'portal_dev', zugang: 'Postgres portal_dev' };
 	const PORTAL_API = {
 		supabase: { name: 'Supabase',   url: N8N_WEBHOOK_BASIS + 'team-api-v2',    workflow: 'TEAM: Portal-API v2 (Supabase, Agenten)',   id: 'kMuDaDmT9rCN5Vs2' },
-		postgre:  { name: 'PostgreSQL', url: N8N_WEBHOOK_BASIS + 'team-api-v2-pg', workflow: 'TEAM: Portal-API v2 (PostgreSQL, Agenten)', id: '' }
+		postgre:  { name: 'PostgreSQL (' + POSTGRE.datenbank + ')', url: N8N_WEBHOOK_BASIS + 'team-api-v2-pg', workflow: 'TEAM: Portal-API v2 (PostgreSQL, Agenten)', id: '' }
 	};
 	// Register „Social Media“ (Uploads und Ideen) je Variante (team/n8n/bauen-social.mjs)
 	const SOCIAL_API = {
@@ -77,6 +86,8 @@ function teamPortalKonfig() {
 		webhookBasis:  N8N_WEBHOOK_BASIS,
 		// Gewählte Datenbank-Variante und alle bekannten Varianten (für die Fehlermeldung im Portal)
 		datenbank:     DATENBANK,
+		// Eigene PostgreSQL-Datenbank und n8n-Credential dazu (siehe POSTGRE oben)
+		postgre:       POSTGRE,
 		portalApis:    PORTAL_API,
 		// Fehler-Workflow, den alle TEAM-Workflows in ihren Einstellungen eingetragen haben
 		fehlerWorkflowId: 'pka7MaqDJwuhjHpY',

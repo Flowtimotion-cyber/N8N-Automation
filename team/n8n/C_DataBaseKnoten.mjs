@@ -9,7 +9,16 @@
 // Ergebnis jeder Funktion: SDK-Code (Text) für @n8n/workflow-sdk, wie ihn die Generatoren in *.workflow.gen.js schreiben.
 // Wird mehr als ein Knoten gebraucht (S3: signieren, dann ggf. abrufen), liefert die Funktion den Anfang und das Ende einer
 // Kette: { kopf: 'const a = …;', kette: 'a.to(b)' } – siehe speicher().
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+
+// Konfiguration des Team-Portals (docs/team/konfig.js, klassisches Browser-Skript): daraus kommt u. a. das Postgres-Credential
+const KONFIG = runInNewContext(readFileSync(new URL('../../docs/team/konfig.js', import.meta.url), 'utf8') + '\n;teamPortalKonfig()');
+
 export class C_DataBaseKnoten {
+	// Eigene PostgreSQL-Datenbank laut konfig.js: { datenbank, zugang } (zugang = Name des n8n-Credentials)
+	static POSTGRE = KONFIG.n8n.postgre;
+
 	// Datenbank-Varianten: Klasse und Zugangsdaten in n8n
 	static DATENBANKEN = {
 		supabase: {
@@ -22,9 +31,8 @@ export class C_DataBaseKnoten {
 		postgre: {
 			klasse:  'C_DataBase_Postgre',
 			anbieter: 'PostgreSQL',
-			// Postgres-Credential in n8n. „Postgres account“ = Testdatenbank portal_test auf dem Hetzner-Server (23.11.2026);
-			// für den Echtbetrieb ein eigenes Credential auf die Datenbank „portal“ anlegen und hier eintragen.
-			zugang:  "{ postgres: newCredential('Postgres account') }"
+			// Postgres-Credential in n8n: Name aus docs/team/konfig.js (POSTGRE.zugang), dort wird auch die Datenbank umgeschaltet
+			zugang:  "{ postgres: newCredential(" + JSON.stringify(KONFIG.n8n.postgre.zugang) + ") }"
 		}
 	};
 

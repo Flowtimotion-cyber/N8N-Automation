@@ -8,7 +8,8 @@
 //   Schreibaufträge    macht aus den Beschreibungen von C_DataBase_Postgre jetzt { sql, params }
 //   In Supabase …      HTTP-Knoten  →  Postgres-Knoten „In Datenbank schreiben“ (Execute Query)
 //   Ergebnis prüfen    Fehler kommen als { error } statt als HTTP-Status
-// Zugangsdaten: Postgres-Credential muss nach dem Import in beiden Postgres-Knoten gewählt werden.
+// Zugangsdaten: Die Postgres-Knoten bekommen das Credential aus docs/team/konfig.js (POSTGRE.zugang) mit Namen eingetragen;
+// nach dem Import in n8n prüfen, dass es in beiden Postgres-Knoten ausgewählt ist (n8n ordnet beim Import nicht immer zu).
 import { createHash } from 'node:crypto';
 
 export const NAME = 'TEAM: Portal-API v2 (PostgreSQL, Agenten)';
@@ -20,9 +21,12 @@ const uuid = text => {
 	return h.slice(0, 8) + '-' + h.slice(8, 12) + '-4' + h.slice(13, 16) + '-a' + h.slice(17, 20) + '-' + h.slice(20, 32);
 };
 
+import { C_DataBaseKnoten } from './C_DataBaseKnoten.mjs';
 const postgres = (name, query, position, extra) => Object.assign({
 	parameters: { operation: 'executeQuery', query, options: extra && extra.options || {} },
-	name, type: 'n8n-nodes-base.postgres', typeVersion: 2.7, position, id: uuid(name)
+	name, type: 'n8n-nodes-base.postgres', typeVersion: 2.7, position, id: uuid(name),
+	credentials: { postgres: { id: '', name: C_DataBaseKnoten.POSTGRE.zugang } },
+	notes: 'Datenbank: ' + C_DataBaseKnoten.POSTGRE.datenbank + ' (docs/team/konfig.js)'
 }, extra && extra.onError ? { onError: extra.onError } : {});
 
 const code = (name, jsCode, position) => ({

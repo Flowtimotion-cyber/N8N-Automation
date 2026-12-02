@@ -19,6 +19,13 @@ import { workflowLaden } from '../test/n8n-simulator.mjs';
 
 const hier = dirname(fileURLToPath(import.meta.url));
 const SUPABASE = { supabaseApi: { id: 'NpKrSLYxAsarf8ar', name: 'Supabase account' } };
+// Bekannte Credentials in n8n (Name → ID). Unbekannte (z. B. neu angelegte) bekommen nur den Namen; nach dem Import in n8n prüfen.
+const ZUGANG_IDS = { 'Supabase account': 'NpKrSLYxAsarf8ar', 'Postgres account': 'QCSqlmUINIjfOuvI' };
+// newCredential('Name') je Credential-Typ → { typ: { id, name } }
+const zugaenge = c => Object.fromEntries(Object.entries(c).map(([typ, v]) => {
+	const name = v && v.neu !== undefined ? v.neu : (v && v.name) || '';
+	return [typ, { id: ZUGANG_IDS[name] || (v && v.id) || '', name }];
+}));
 
 // SDK-Wert → n8n-Parameter: expr('…') wird zum Ausdruck „=…“, newCredential('X') zu den bekannten Zugangsdaten
 const wert = v => {
@@ -36,7 +43,7 @@ export function sdkNachJson(datei, einstellungen) {
 		const { name, parameters = {}, credentials, ...rest } = n.config;
 		const k = { id: randomUUID(), name, type: n.type, typeVersion: n.version, position: [250 * (i % 8), 200 * Math.floor(i / 8)], parameters: wert(parameters) };
 		for (const f of ['executeOnce', 'alwaysOutputData', 'onError', 'retryOnFail', 'maxTries', 'waitBetweenTries']) if (rest[f] !== undefined) k[f] = rest[f];
-		if (credentials) k.credentials = SUPABASE;
+		if (credentials) k.credentials = zugaenge(credentials);
 		return k;
 	});
 	const connections = {};
