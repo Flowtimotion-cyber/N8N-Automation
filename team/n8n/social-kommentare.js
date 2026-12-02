@@ -1,5 +1,5 @@
 // Kommentare und Änderungswünsche zu Social-Beiträgen im Portal-Kalender (30.11.2026).
-// Läuft im n8n-Code-Knoten von „TEAM: Social-Kommentare (Portal)“ (eingebettet von social/n8n/bauen-kommentare.mjs)
+// Läuft im n8n-Code-Knoten von „TEAM: Social-Kommentare (Portal)“ (eingebettet von team/n8n/bauen-social-kommentare.mjs)
 // und in Node (Tests). Kein Netzwerk, kein require, kein URL.
 
 const KOMMENTAR_AKTIONEN = ['liste', 'speichern'];

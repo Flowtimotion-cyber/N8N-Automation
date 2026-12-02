@@ -23,17 +23,17 @@ Am Handy wird der Kalender zur Liste der Tage mit Beiträgen; die Tabelle scroll
 | Follower und Tageswerte | `team_social_konto_tag` | dieselbe Momentaufnahme, neu |
 | Lernpunkte und Regeln der Woche | `team_social_auswertung` | Wochenauswertung (montags), neu |
 
-Zahlen und Beiträge werden über den Permalink verbunden. **Säule, Bedenken, Gesicht** liest `social/lib/social.js` aus dem Feld „Inspiration / Quelle“ (`Säule=…`, `Bedenken=…`, `Gesicht <Name>`), sonst aus Stichwörtern in Thema und Hook. Für Beiträge ohne Portal-Eintrag kann man `saeule`, `gesicht`, `bedenken` direkt in `team_social_kennzahlen` setzen; die Momentaufnahme überschreibt diese Spalten nicht.
+Zahlen und Beiträge werden über den Permalink verbunden. **Säule, Bedenken, Gesicht** liest `team/n8n/social-kalender.js` (merkmale) aus dem Feld „Inspiration / Quelle“ (`Säule=…`, `Bedenken=…`, `Gesicht <Name>`), sonst aus Stichwörtern in Thema und Hook. Für Beiträge ohne Portal-Eintrag kann man `saeule`, `gesicht`, `bedenken` direkt in `team_social_kennzahlen` setzen; die Momentaufnahme überschreibt diese Spalten nicht.
 
 ## Einspielen (Reihenfolge)
 
 **Stand 30.11.2026, abends: Schritte 1–4 erledigt.** SQL von Timo ausgeführt, beide Workflows per MCP geändert und veröffentlicht, Testlauf der Momentaufnahme (Ausführung 175472) hat beide Portal-Tabellen geschrieben (HTTP 201). Offen: Schritt 6.
 
-Hinweis: Der Live-Workflow „TEAM: Social-Upload“ hat Knoten, die nicht in `social.workflow.gen.js` stehen (Lese-Adresse, Freigabe setzen, Upload prüfen). Die Gesamtfassung aus dem Repo deshalb **nicht** neu importieren, sondern nur mit Patches arbeiten.
+Hinweis (Stand 02.12.2026, nach dem Zusammenführen mit dem Branch Mediendatenbasis): Die Gesamtfassung von „TEAM: Social-Upload“ baut jetzt `team/n8n/bauen-social.mjs` (`npm run team:bauen-social`), einschließlich Kalender. Sie stimmt mit dem Live-Stand vom 30.11. überein (Knoten, Parameter, Verbindungen) und kann über `team/n8n/out/social.supabase.workflow.json` eingespielt werden. Der Patch in Schritt 2 ist eingespielt und wird nicht mehr erzeugt.
 
 1. **SQL:** `supabase/team_social_kennzahlen.sql` im Supabase-SQL-Editor ausführen. Legt die drei Tabellen an (nur service_role) und füllt sie mit der Momentaufnahme vom 29.11.2026 und der Wochenauswertung vom 30.11. Mehrfach ausführbar, überschreibt keine neueren Zahlen.
-2. **Social-API:** `social/n8n/social-upload-kalender.patch.json` per n8n-MCP `update_workflow` auf „TEAM: Social-Upload“ (`ZfStqgtH3IZugnv5`) anwenden, dann `publish_workflow`. Fügt 4 Lese-Knoten vor „Laden bauen“ ein und hängt danach den Knoten „Kalender anhängen“ an (Logik `social/lib/kalender.js`); „Laden bauen“ bleibt unverändert. Vorher prüfen, dass der Live-Workflow die Knoten „Uploads laden“ und „Laden bauen“ hat (Stand des Repos). Die Gesamtfassung steht in `social/n8n/social.workflow.gen.js`.
-3. **Momentaufnahme:** `social/n8n/momentaufnahme-portal.patch.json` per `update_workflow` auf `AocTzMhjKY7hClg3`, dann `publish_workflow`. Hängt 3 Knoten hinten an (Zeilen bauen, Kennzahlen speichern, Konto speichern). Schreibfehler brechen die Momentaufnahme nicht ab. Zeilen mit Insights-Fehler werden ausgelassen, damit gute Werte nicht mit leeren überschrieben werden.
+2. **Social-API:** `team/n8n/social-upload-kalender.patch.json` per n8n-MCP `update_workflow` auf „TEAM: Social-Upload“ (`ZfStqgtH3IZugnv5`) anwenden, dann `publish_workflow`. Fügt 4 Lese-Knoten vor „Laden bauen“ ein und hängt danach den Knoten „Kalender anhängen“ an (Logik `team/n8n/social-kalender.js`); „Laden bauen“ bleibt unverändert. Vorher prüfen, dass der Live-Workflow die Knoten „Uploads laden“ und „Laden bauen“ hat (Stand des Repos). Die Gesamtfassung steht in `team/n8n/social.workflow.gen.js`.
+3. **Momentaufnahme:** `team/n8n/social-momentaufnahme-portal.patch.json` per `update_workflow` auf `AocTzMhjKY7hClg3`, dann `publish_workflow`. Hängt 3 Knoten hinten an (Zeilen bauen, Kennzahlen speichern, Konto speichern). Schreibfehler brechen die Momentaufnahme nicht ab. Zeilen mit Insights-Fehler werden ausgelassen, damit gute Werte nicht mit leeren überschrieben werden.
 4. **PR mergen** (Portal auf GitHub Pages).
 5. **Prüfen:** Portal → Social Media → „Kalender & Zahlen“. Ohne Schritt 1–2 zeigt das Portal einen Hinweis statt Zahlen, der Kalender funktioniert trotzdem.
 6. **Wochenauswertung** (geplante Montags-Aufgabe) ergänzen: am Ende Lernpunkte und Regeln als Zeile in `team_social_auswertung` schreiben (`woche` = Montag, `lernpunkte`/`regeln` als JSON-Liste kurzer Sätze). Bis dahin pflegt man die Zeile im SQL-Editor.
@@ -42,7 +42,7 @@ Für neue Beiträge hilft es, wenn die tägliche Content-Aufgabe `Säule=<Name>`
 
 ## Tests
 
-- `node --test social/test/social.test.mjs` (Logik in `social/lib/kalender.js`) – Verbinden über Permalink, Merkmale, Vergleich, Zeilen der Momentaufnahme.
+- `node --test team/test/social-kalender.test.mjs` (Logik in `team/n8n/social-kalender.js`) – Verbinden über Permalink, Merkmale, Vergleich, Zeilen der Momentaufnahme.
 - `NODE_PATH=<npm root -g> node --test team/test/social-kalender.browser.test.mjs` – Kalender, Zahlen, Strategie, Handy-Breite, Hinweis ohne Tabellen.
 - SQL: gegen PGlite zweimal ausgeführt (Tabellen, Startdaten, Handpflege bleibt beim Upsert erhalten).
 
@@ -53,8 +53,8 @@ Wunsch Timo: Es sind immer die nächsten 2 Wochen geplant und eingetragen. Er gi
 | Teil | Wo | Was |
 |---|---|---|
 | SQL | `supabase/team_social_freigabe.sql` | Spalte `team_social.freigabe_erinnert`, Funktionen `social_plan_luecken(14, 2)` und `social_freigabe_erinnern(3)` |
-| Plan-Lücken | n8n `rV6mADVJkLNhdFh1` „SOCIAL: Plan-Lücken lesen (intern, Claude)“, inaktiv, nur MCP | freie Plätze der nächsten 14 Tage im Takt „jeden 2. Tag“, Format etwa 2 Reels : 1 Feed. Quelle `social/n8n/plan-luecken.workflow.js` |
-| Erinnerung | n8n `gV3KGEK2oQwO32x2` „SOCIAL: Freigabe-Erinnerung täglich (Momentum)“, 08:31 | Beiträge „Zur Freigabe“ mit Termin in ≤ 3 Tagen → Portal-Aufgabe „Social Media freigeben: N Beiträge bis …“ (Prio 1) an die Admins. Die WhatsApp kommt über den bestehenden Weg (Aufgabe → `kom_benachrichtigungen` → Vorlage „neue_aufgabe“). Zweite Erinnerung am Tag vor dem Termin. Die Aufgabe schließt sich selbst, sobald alles freigegeben ist. Quelle `social/n8n/freigabe-erinnerung.workflow.js` |
+| Plan-Lücken | n8n `rV6mADVJkLNhdFh1` „SOCIAL: Plan-Lücken lesen (intern, Claude)“, inaktiv, nur MCP | freie Plätze der nächsten 14 Tage im Takt „jeden 2. Tag“, Format etwa 2 Reels : 1 Feed. Quelle `team/n8n/social-plan-luecken.workflow.js` |
+| Erinnerung | n8n `gV3KGEK2oQwO32x2` „SOCIAL: Freigabe-Erinnerung täglich (Momentum)“, 08:31 | Beiträge „Zur Freigabe“ mit Termin in ≤ 3 Tagen → Portal-Aufgabe „Social Media freigeben: N Beiträge bis …“ (Prio 1) an die Admins. Die WhatsApp kommt über den bestehenden Weg (Aufgabe → `kom_benachrichtigungen` → Vorlage „neue_aufgabe“). Zweite Erinnerung am Tag vor dem Termin. Die Aufgabe schließt sich selbst, sobald alles freigegeben ist. Quelle `team/n8n/social-freigabe-erinnerung.workflow.js` |
 | Tägliche Content-Aufgabe | Trigger „Momentum: Social-Plan 14 Tage füllen“ (`trig_01UEA664UtHwFGThDYn4nGZz`, 10:04) | liest die Lücken, baut höchstens 2 Beiträge pro Lauf mit festem Datum, legt sie „Zur Freigabe“ an |
 | Portal | `docs/team/index.html` (Kalender) | Status sichtbar am Beitrag: „✓ freigegeben“, „⏳ Freigabe nötig“, rot „⚠ jetzt freigeben“ (≤ 3 Tage); Knopf „✓ Freigeben“ für Admins (zweimal tippen); gestrichelte freie Plätze (Klick legt einen Beitrag mit Datum/Uhrzeit an); Banner oben; Kopfzahl „Plätze in 14 Tagen belegt“ |
 
@@ -69,7 +69,7 @@ Wunsch Timo: direkt im Kalender kommentieren, wenn er etwas anders haben möchte
 | Teil | Wo | Was |
 |---|---|---|
 | SQL | `supabase/team_social_kommentare.sql` | Tabelle `team_social_kommentare`, Funktionen `social_kommentar_speichern`, `social_kommentare_liste`, `social_aenderungen_offen`, `social_aenderung_umsetzen` |
-| Portal-API | n8n `5ycEJzTTwsxgtLYN` „TEAM: Social-Kommentare (Portal)“, Webhook `team-social-kommentare` | Aktionen `liste`, `speichern` (nur Menschen). Logik `social/lib/kommentare.js`, Quelle `social/n8n/bauen-kommentare.mjs` |
+| Portal-API | n8n `5ycEJzTTwsxgtLYN` „TEAM: Social-Kommentare (Portal)“, Webhook `team-social-kommentare` | Aktionen `liste`, `speichern` (nur Menschen). Logik `team/n8n/social-kommentare.js`, Quelle `team/n8n/bauen-social-kommentare.mjs` |
 | Intern (Claude) | n8n `rV6mADVJkLNhdFh1` „SOCIAL: Plan & Änderungen (intern, Claude)“ | `{aktion:"luecken"}`, `{aktion:"aenderungen"}` (offene Wünsche mit Beitrag), `{aktion:"umsetzen", post_id, felder, antwort}` → Status „Zur Freigabe“, nie „Geplant“ |
 | Portal | `docs/team/index.html` | Beitrag antippen oder „✎“: Dialog mit „📅 Verschieben“ (Datum/Uhrzeit), Kommentar-Verlauf, „Nur kommentieren“ und „✎ Änderung wünschen“. Ziehen & Ablegen auf einen anderen Tag verschiebt ebenfalls (nicht in die Vergangenheit, Rückfrage bei schon belegtem Tag). Abzeichen „✎ Änderung gewünscht“ und „💬 n“ |
 

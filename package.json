@@ -25,6 +25,18 @@
     "nachrichten:bauen": "node nachrichten/n8n/bauen-nachrichten.mjs",
     "werbung:bauen": "node werbung/n8n/bauen-werbung.mjs",
     "vertrieb:bauen": "node vertrieb/n8n/bauen-diktat.mjs",
+    "team:bauen": "node team/n8n/bauen.mjs",
+    "test:team": "node --test team/test/portal-api.test.mjs",
+    "test:team:pg": "node --test team/test/portal-api.pg.test.mjs",
+    "test:team:social": "node --test team/test/social.test.mjs team/test/social.workflow.test.mjs team/test/social.pg.workflow.test.mjs team/test/social-kalender.test.mjs team/test/social-kommentare.test.mjs",
+    "test:team:speicher": "node --test team/test/medienspeicher-s3.test.mjs",
+    "test:team:db": "node --test team/test/datenbank.test.mjs",
+    "team:pg-schema": "node team/server/pg-schema.mjs",
+    "team:bauen-social": "node team/n8n/bauen-social.mjs",
+    "team:bauen-social-kommentare": "node team/n8n/bauen-social-kommentare.mjs",
     "test:chat": "node --test \"chat/test/*.test.mjs\""
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.3.16"
   }
 }

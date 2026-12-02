@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "description": "Eigene n8n-Knoten (CommonJS, wie n8n sie lädt); installieren mit installieren.sh",
+  "type": "commonjs"
+}

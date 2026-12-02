@@ -1,5 +1,5 @@
 // Posting-Kalender im Team-Portal (Register „Social Media“): Kennzahlen, Strategie-Merkmale, Vergleich (30.11.2026).
-// Läuft in Node (Tests) und eingebettet in zwei n8n-Code-Knoten (von social/n8n/bauen-social.mjs):
+// Läuft in Node (Tests) und eingebettet in zwei n8n-Code-Knoten (von team/n8n/bauen-social.mjs):
 //   „Kalender anhängen“ in TEAM: Social-Upload (ZfStqgtH3IZugnv5) und „Portal: Zeilen bauen“ in der Momentaufnahme (AocTzMhjKY7hClg3).
 // Kein Netzwerk, kein require, kein URL.
 // Die tägliche Instagram-Momentaufnahme (n8n AocTzMhjKY7hClg3) schreibt je Beitrag den neuesten Stand nach

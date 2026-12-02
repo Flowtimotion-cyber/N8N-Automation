@@ -3,7 +3,7 @@
 --
 -- team_social_kennzahlen  je Instagram-Beitrag der neueste Stand (Reichweite, Aufrufe, Likes, Kommentare, Saves, Shares …).
 --                         Schreibt künftig die tägliche Momentaufnahme (n8n AocTzMhjKY7hClg3, 23:40), siehe
---                         social/n8n/momentaufnahme-portal.patch.json. Spalten saeule/gesicht/bedenken pflegt man von Hand
+--                         team/n8n/social-momentaufnahme-portal.patch.json. Spalten saeule/gesicht/bedenken pflegt man von Hand
 --                         (z. B. für von Hand gepostete Team-Videos), die Momentaufnahme überschreibt sie nicht.
 -- team_social_konto_tag   Follower und Tageswerte des Kontos je Tag.
 -- team_social_auswertung  Wochenauswertung (Lernpunkte, Regeln) – schreibt die Montags-Auswertung.

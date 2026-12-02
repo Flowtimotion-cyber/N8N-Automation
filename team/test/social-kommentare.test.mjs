@@ -1,7 +1,7 @@
-// Tests für social/lib/kommentare.js. Start: node --test social/test/kommentare.test.mjs
+// Tests für team/n8n/social-kommentare.js. Start: node --test team/test/social-kommentare.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { kommentarAnfrage, kommentarAntwort } from '../lib/kommentare.js';
+import { kommentarAnfrage, kommentarAntwort } from '../n8n/social-kommentare.js';
 
 const timo = { mitglied_id: 'm_timo', rolle: 'admin', status: 'aktiv', typ: 'mensch' };
 const claude = { mitglied_id: 'agent-claude', rolle: 'agent', status: 'aktiv', typ: 'agent' };

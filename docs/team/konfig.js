@@ -33,8 +33,8 @@
 // Server-Seite:
 //	- n8n (Adresse siehe N8N_INSTANZ unten): Jede Funktion des Portals ist ein eigener Webhook-Workflow.
 //	  Das Portal schickt nur den persönlichen Mitglieds-Token mit; n8n prüft Token und Rolle.
-//	- Supabase: Datenbank hinter n8n. Das Portal spricht Supabase NIE direkt an (kein Schlüssel im
-//	  Browser); die Angaben unten dienen nur der Orientierung.
+//	- Datenbank hinter n8n: Supabase oder eigenes PostgreSQL (Wahl: DATENBANK unten). Das Portal spricht
+//	  die Datenbank NIE direkt an (kein Schlüssel im Browser); die Supabase-Angaben unten dienen nur der Orientierung.
 //
 // -----------------------------------------------------------------------------------------------------
 // Konventionen
@@ -58,17 +58,48 @@ function teamPortalKonfig() {
 	// Gemeinsame Basis aller Portal-Webhooks
 	const N8N_WEBHOOK_BASIS = N8N_INSTANZ + '/webhook/';
 
+	// Datenbank hinter der Portal-API und den schon umgestellten Bereichen (Social): 'supabase' oder 'postgre'.
+	// Für jede Variante gibt es einen eigenen n8n-Workflow (gebaut von team/n8n/bauen.mjs bzw. bauen-social.mjs); das Portal spricht nur
+	// den hier gewählten an. Zur Variante 'postgre' gehört beim Social-Bereich der eigene Medienspeicher (S3) statt Supabase-Storage.
+	// Ist dessen Workflow in n8n nicht eingerichtet, zeigt das Portal eine Fehlermeldung und stoppt.
+	const DATENBANK = 'supabase'; // 'postgre';
+	// Eigene PostgreSQL-Datenbank (Variante 'postgre'). Alle Postgres-Knoten aller Workflows benutzen EIN n8n-Credential (zugang);
+	// die Generatoren (team/n8n/bauen.mjs, bauen-social.mjs, C_DataBaseKnoten.mjs) tragen es ein.
+	// Umschalten auf eine andere Datenbank: in n8n im Credential „Postgres account“ das Feld Database ändern (gilt sofort für alle
+	// Workflows, ohne Neubau) und hier „datenbank“ nachziehen (nur Anzeige im Portal und in den Knoten-Notizen).
+	// Die Verbindung selbst (Host, Benutzer, Passwort) steht nur im Credential, nie hier (diese Datei ist öffentlich).
+	//   portal_test  Testdatenbank vom 23.11.2026 (Pilot-Schema, Musterfirma)
+	//   portal_dev   Testdatenbank mit dem ganzen Team-Schema (team/server/PG-DATENBANK-EINRICHTEN.md)
+	//   portal       Echtbetrieb (nach dem Umzug der Daten aus Supabase)
+	// Sollen später zwei Datenbanken gleichzeitig laufen (Echtbetrieb und Test), braucht es ein zweites Credential und eigene Testkopien
+	// der Workflows; dann hier „zugang“ je Bau angeben.
+	const POSTGRE = { datenbank: 'portal_dev', zugang: 'Postgres account' };
+	const PORTAL_API = {
+		supabase: { name: 'Supabase',   url: N8N_WEBHOOK_BASIS + 'team-api-v2',    workflow: 'TEAM: Portal-API v2 (Supabase, Agenten)',   id: 'kMuDaDmT9rCN5Vs2' },
+		postgre:  { name: 'PostgreSQL (' + POSTGRE.datenbank + ')', url: N8N_WEBHOOK_BASIS + 'team-api-v2-pg', workflow: 'TEAM: Portal-API v2 (PostgreSQL, Agenten)', id: '' }
+	};
+	// Register „Social Media“ (Uploads und Ideen) je Variante (team/n8n/bauen-social.mjs)
+	const SOCIAL_API = {
+		supabase: { url: N8N_WEBHOOK_BASIS + 'team-social',    workflow: 'TEAM: Social-Upload',                   id: 'ZfStqgtH3IZugnv5' },
+		postgre:  { url: N8N_WEBHOOK_BASIS + 'team-social-pg', workflow: 'TEAM: Social-Upload (PostgreSQL, S3)', id: '' }
+	};
+
 	const n8n = {
 		instanz:       N8N_INSTANZ,
 		webhookBasis:  N8N_WEBHOOK_BASIS,
+		// Gewählte Datenbank-Variante und alle bekannten Varianten (für die Fehlermeldung im Portal)
+		datenbank:     DATENBANK,
+		// Eigene PostgreSQL-Datenbank und n8n-Credential dazu (siehe POSTGRE oben)
+		postgre:       POSTGRE,
+		portalApis:    PORTAL_API,
 		// Fehler-Workflow, den alle TEAM-Workflows in ihren Einstellungen eingetragen haben
 		fehlerWorkflowId: 'pka7MaqDJwuhjHpY',
 
 		// Endpunkte des Portals. Je Eintrag: url, Workflow-Name in n8n, Workflow-ID, Konstante in index.html.
 		webhooks: {
 			// Hauptschnittstelle: Anmeldung, Aufgaben, Projekte, Notizen, Arbeitszeit, Team …
-			// → index.html: API
-			portal:      { url: N8N_WEBHOOK_BASIS + 'team-api-v2',      workflow: 'TEAM: Portal-API v2 (Supabase, Agenten)',            id: 'kMuDaDmT9rCN5Vs2' },
+			// Workflow je nach DATENBANK (oben); null bei unbekannter Variante. → index.html: API
+			portal:      Object.prototype.hasOwnProperty.call(PORTAL_API, DATENBANK) ? PORTAL_API[DATENBANK] : null,
 			// Chat-Assistent (Knopf unten rechts). → index.html: KI_API
 			assistent:   { url: N8N_WEBHOOK_BASIS + 'team-assistent',   workflow: 'TEAM: Portal-Assistent (Fragen zu Firma und Portal)', id: 'TJ5E1KT5MvzxvoD9' },
 			// Nachrichtendienst (@-Markierungen). → index.html: MSGS_API
@@ -94,7 +125,8 @@ function teamPortalKonfig() {
 			// Register „Kurs & Teilnehmer“ (Klassenbuch aus Notion). → index.html: KB_API
 			klassenbuch: { url: N8N_WEBHOOK_BASIS + 'team-klassenbuch', workflow: 'TEAM: Klassenbuch (Notion → Portal)',                 id: 'nej6aYHT2S7Ztip2' },
 			// Register „Social Media“ (Uploads und Ideen). → index.html: SOCIAL_API
-			social:      { url: N8N_WEBHOOK_BASIS + 'team-social',      workflow: 'TEAM: Social-Upload',                                 id: 'ZfStqgtH3IZugnv5' },
+			// Workflow je nach DATENBANK (oben). → index.html: SOCIAL_API
+			social:      Object.prototype.hasOwnProperty.call(SOCIAL_API, DATENBANK) ? SOCIAL_API[DATENBANK] : SOCIAL_API.supabase,
 			// Register „Social Media“ (Kommentare und Änderungswünsche im Kalender). → index.html: SKOMMENTAR_API
 			skommentare: { url: N8N_WEBHOOK_BASIS + 'team-social-kommentare', workflow: 'TEAM: Social-Kommentare (Portal)',               id: '5ycEJzTTwsxgtLYN' },
 			// Register „KI Office“. → index.html: OFFICE_API
@@ -123,6 +155,12 @@ function teamPortalKonfig() {
 		office:       '../office/',
 		// Twenty CRM (Vertrieb). → index.html: TWENTY
 		twenty:       'https://twenty.hm-storage.de',
+		// Medienspeicher (S3-Variante, rclone auf dem Hetzner-Server, siehe team/server/). Der Browser lädt dorthin
+		// nur über Adressen, die n8n signiert hat; den Schlüssel kennt nur n8n.
+		speicher:     'https://speicher.hm-storage.de',
+		// Öffentliche Medien: feste Adresse des öffentlichen Bereichs (Ordner-Adresse, mit Schrägstrich).
+		// Liegt bei All-Inkl im Webspace von hm-storage.de, Ordner TeamPortalDB.
+		medienOeffentlich: 'https://hm-storage.de/TeamPortalDB/',
 		// Repo-Ansicht für Verweise auf Dateien (Ordner-Adresse, mit Schrägstrich). → index.html: REPO
 		repo:         'https://github.com/Flowtimotion-cyber/N8N-Automation/blob/main/',
 		// PDF-Erzeugung (wird erst bei Bedarf nachgeladen)

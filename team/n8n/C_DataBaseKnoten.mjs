@@ -1,0 +1,131 @@
+// Bauteile für die Workflow-Generatoren (team/n8n/bauen*.mjs, chat/n8n/…): die Ausführungsknoten für Aufträge von
+// C_DataBase und C_MedienSpeicher, je Variante. Läuft nur beim Bauen (Node), nicht in n8n.
+//
+// Die Bereichslogik legt in einem Code-Knoten Aufträge fest (dataBase.lesen(…), medienSpeicher.loeschen(…)), ein
+// Ausführungsknoten von hier führt sie aus, ein Code-Knoten liest das Ergebnis mit dataBase.ergebnis(items, auftrag)
+// bzw. medienSpeicher.ergebnis(items, auftrag). Welche Datenbank und welcher Speicher dahinterstehen, steht nur hier
+// und in den Klassen C_DataBase_* / C_MedienSpeicher_*.
+//
+// Ergebnis jeder Funktion: SDK-Code (Text) für @n8n/workflow-sdk, wie ihn die Generatoren in *.workflow.gen.js schreiben.
+// Wird mehr als ein Knoten gebraucht (S3: signieren, dann ggf. abrufen), liefert die Funktion den Anfang und das Ende einer
+// Kette: { kopf: 'const a = …;', kette: 'a.to(b)' } – siehe speicher().
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+
+// Konfiguration des Team-Portals (docs/team/konfig.js, klassisches Browser-Skript): daraus kommt u. a. das Postgres-Credential
+const KONFIG = runInNewContext(readFileSync(new URL('../../docs/team/konfig.js', import.meta.url), 'utf8') + '\n;teamPortalKonfig()');
+
+export class C_DataBaseKnoten {
+	// Eigene PostgreSQL-Datenbank laut konfig.js: { datenbank, zugang } (zugang = Name des n8n-Credentials)
+	static POSTGRE = KONFIG.n8n.postgre;
+
+	// Bekannte Credentials in n8n (Name → ID) für Workflow-JSON zum Import; unbekannte bekommen nur den Namen (nach dem Import prüfen)
+	static ZUGANG_IDS = { 'Supabase account': 'NpKrSLYxAsarf8ar', 'Postgres account': 'QCSqlmUINIjfOuvI' };
+
+	// Datenbank-Varianten: Klasse und Zugangsdaten in n8n
+	static DATENBANKEN = {
+		supabase: {
+			klasse:  'C_DataBase_Supabase',
+			anbieter: 'Supabase',
+			rest:    'https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/',
+			// newCredential('Name'): Der n8n-MCP-Import hängt das bestehende Credential gleichen Namens an (Befund 28.10.2026)
+			zugang:  "{ supabaseApi: newCredential('Supabase account') }"
+		},
+		postgre: {
+			klasse:  'C_DataBase_Postgre',
+			anbieter: 'PostgreSQL',
+			// Postgres-Credential in n8n: Name aus docs/team/konfig.js (POSTGRE.zugang), dort wird auch die Datenbank umgeschaltet
+			zugang:  "{ postgres: newCredential(" + JSON.stringify(KONFIG.n8n.postgre.zugang) + ") }"
+		}
+	};
+
+	// Speicher-Varianten: Klasse, Konstruktor-Argumente (als Code) und Zugangsdaten in n8n
+	static SPEICHER = {
+		supabase: {
+			klasse:  'C_MedienSpeicher_Supabase',
+			basis:   'https://llhwmzhvhluamxwemaqx.supabase.co/storage/v1/',
+			zugang:  "{ supabaseApi: newCredential('Supabase account') }"
+		},
+		s3: {
+			klasse:  'C_MedienSpeicher_S3',
+			// Adresse, unter der der Browser den Speicher erreicht (Traefik → rclone serve s3, siehe team/server/)
+			extern:  'https://speicher.hm-storage.de',
+			// eigener Knoten aus team/n8n-knoten/ (signiert mit dem Credential „S3“, Schlüssel bleibt im Knoten)
+			knoten:  'CUSTOM.medienSpeicherS3',
+			zugang:  "{ s3: newCredential('S3') }"
+		}
+	};
+
+	static datenbank(kennung) {
+		const d = C_DataBaseKnoten.DATENBANKEN[kennung];
+		if (!d) throw new Error('C_DataBaseKnoten: unbekannte Datenbank „' + kennung + '“ (bekannt: ' + Object.keys(C_DataBaseKnoten.DATENBANKEN).join(', ') + ')');
+		return d;
+	}
+
+	static speicherVariante(kennung) {
+		const s = C_DataBaseKnoten.SPEICHER[kennung];
+		if (!s) throw new Error('C_DataBaseKnoten: unbekannter Speicher „' + kennung + '“ (bekannt: ' + Object.keys(C_DataBaseKnoten.SPEICHER).join(', ') + ')');
+		return s;
+	}
+
+	static ausdruck(s) {
+		return 'expr(' + JSON.stringify(s) + ')';
+	}
+
+	// Ausführungsknoten für einen Datenbank-Auftrag.
+	//   kennung: 'supabase' | 'postgre'
+	//   name:    Knotenname
+	//   auftrag: JavaScript-Ausdruck, der in n8n den Auftrag liefert, z. B. "$('Anfrage prüfen').first().json.db"
+	// Der Knoten läuft einmal (executeOnce), gibt auch ohne Zeilen ein Item weiter und bricht bei einem Fehler der Datenbank
+	// nicht ab: Das wertet dataBase.ergebnis() aus (ok: false, fehler). Ergebnis lesen also immer mit dataBase.ergebnis.
+	static db(kennung, name, auftrag) {
+		const d = C_DataBaseKnoten.datenbank(kennung);
+		const x = C_DataBaseKnoten.ausdruck;
+		const A = '(' + auftrag + ')';
+		if (kennung === 'supabase') {
+			// PostgREST: Methode, Pfad, Body und Prefer aus dem Auftrag. Ganze Antwort als Text (fullResponse, neverError),
+			// damit ergebnis() Status und Fehlermeldung sieht und auch Funktionen mit Text-Rückgabe gelesen werden.
+			return `node({ type: 'n8n-nodes-base.httpRequest', version: 4.5, config: { name: ${JSON.stringify(name)}, executeOnce: true, alwaysOutputData: true, ` +
+				`parameters: { method: ${x('{{ ' + A + '.methode }}')}, url: ${x(d.rest + '{{ ' + A + '.pfad }}')}, authentication: 'predefinedCredentialType', nodeCredentialType: 'supabaseApi', ` +
+				`sendHeaders: true, headerParameters: { parameters: [{ name: 'Prefer', value: ${x("{{ (" + A + ".kopf && " + A + ".kopf.Prefer) || 'return=minimal' }}")} }] }, ` +
+				`sendBody: true, contentType: 'json', specifyBody: 'json', jsonBody: ${x('{{ JSON.stringify(' + A + '.body === undefined ? {} : ' + A + '.body) }}')}, ` +
+				`options: { timeout: 20000, response: { response: { fullResponse: true, neverError: true, responseFormat: 'text' } } } }, ` +
+				`credentials: ${d.zugang}, retryOnFail: true, maxTries: 3, waitBetweenTries: 1000 } })`;
+		}
+		// PostgreSQL: SQL und Parameter stehen fertig im Auftrag (C_DataBase_Postgre). Fehler gehen als { error } weiter.
+		return `node({ type: 'n8n-nodes-base.postgres', version: 2.6, config: { name: ${JSON.stringify(name)}, executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput', ` +
+			`parameters: { operation: 'executeQuery', query: ${x('{{ ' + A + '.sql }}')}, options: { queryReplacement: ${x('{{ ' + A + '.params }}')} } }, ` +
+			`credentials: ${d.zugang} } })`;
+	}
+
+	// Ausführung eines Speicher-Auftrags (C_MedienSpeicher). Der Auftrag muss im Eingangs-Item unter $json.<feld> stehen
+	// (so liest ihn der S3-Knoten). Ergebnis: { kopf, kette } mit
+	//   kopf:  Deklarationen (const <id>… = node(…);)
+	//   kette: Ausdruck für die Kette bis zum letzten Knoten, an den man mit .to(…) weiterhängt
+	// id:    Grundname für die Konstanten im SDK-Code (muss im Workflow eindeutig sein)
+	// abruf: false für Aufträge, die nur eine Adresse liefern (uploadAdresseHolen, leseAdresseHolen),
+	//        true für Aufträge, bei denen der Speicher selbst etwas tun muss (loeschen)
+	// Ergebnis danach immer mit medienSpeicher.ergebnis(items, auftrag) lesen.
+	static speicher(kennung, name, id, { feld = 'speicher', abruf = false } = {}) {
+		const s = C_DataBaseKnoten.speicherVariante(kennung);
+		const x = C_DataBaseKnoten.ausdruck;
+		const A = '$json.' + feld;
+		if (kennung === 'supabase') {
+			const k = `const ${id} = node({ type: 'n8n-nodes-base.httpRequest', version: 4.5, config: { name: ${JSON.stringify(name)}, executeOnce: true, alwaysOutputData: true, ` +
+				`parameters: { method: ${x('{{ ' + A + '.methode }}')}, url: ${x(s.basis + '{{ ' + A + '.pfad }}')}, authentication: 'predefinedCredentialType', nodeCredentialType: 'supabaseApi', ` +
+				`sendBody: true, contentType: 'json', specifyBody: 'json', jsonBody: ${x('{{ JSON.stringify(' + A + '.body || {}) }}')}, ` +
+				`options: { timeout: 20000, response: { response: { fullResponse: true, neverError: true, responseFormat: 'text' } } } }, ` +
+				`credentials: ${s.zugang}, retryOnFail: true, maxTries: 3, waitBetweenTries: 1000 } });`;
+			return { kopf: k, kette: id };
+		}
+		// S3: signieren (eigener Knoten; Upload- und Lese-Adressen sind damit fertig). Bei abruf zusätzlich die signierte
+		// Adresse abrufen (z. B. DELETE), ohne Zugangsdaten: Die Signatur steckt in der Adresse.
+		const signieren = `const ${id}${abruf ? 'Signieren' : ''} = node({ type: '${s.knoten}', version: 1, config: { name: ${JSON.stringify(abruf ? name + ': signieren' : name)}, onError: 'continueRegularOutput', ` +
+			`parameters: { feld: ${JSON.stringify(feld)}, extern: ${JSON.stringify(s.extern)} }, credentials: ${s.zugang} } });`;
+		if (!abruf) return { kopf: signieren, kette: id };
+		const abrufen = `const ${id}Abrufen = node({ type: 'n8n-nodes-base.httpRequest', version: 4.5, config: { name: ${JSON.stringify(name + ': abrufen')}, executeOnce: true, alwaysOutputData: true, ` +
+			`parameters: { method: ${x('{{ ' + A + '.methode }}')}, url: ${x('{{ ' + A + '.url }}')}, ` +
+			`options: { timeout: 20000, response: { response: { fullResponse: true, neverError: true, responseFormat: 'text' } } } } } });`;
+		return { kopf: signieren + '\n' + abrufen, kette: id + 'Signieren.to(' + id + 'Abrufen)' };
+	}
+}

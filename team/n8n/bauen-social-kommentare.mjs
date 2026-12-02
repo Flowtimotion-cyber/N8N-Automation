@@ -1,12 +1,12 @@
 // Baut die n8n-SDK-Datei für „TEAM: Social-Kommentare (Portal)“ (Webhook team-social-kommentare).
-// Start: node social/n8n/bauen-kommentare.mjs → social/n8n/kommentare.workflow.gen.js
-// Logik: social/lib/kommentare.js (getestet), SQL: supabase/team_social_kommentare.sql.
+// Start: node team/n8n/bauen-social-kommentare.mjs → team/n8n/social-kommentare.workflow.gen.js
+// Logik: team/n8n/social-kommentare.js (getestet), SQL: supabase/team_social_kommentare.sql.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const hier = dirname(fileURLToPath(import.meta.url));
-const LIB = readFileSync(join(hier, '..', 'lib/kommentare.js'), 'utf8').replace(/^export /gm, '');
+const LIB = readFileSync(join(hier, 'social-kommentare.js'), 'utf8').replace(/^export /gm, '');
 const SUPA = 'https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/';
 
 const JS_EINGANG = `let b = $('Kommentar-API').first().json.body || {};
@@ -25,7 +25,7 @@ return [{ json: kommentarAntwort('liste', r) }];`;
 const JS_GESPEICHERT = `${LIB}
 return [{ json: kommentarAntwort('speichern', $input.first().json) }];`;
 
-const sdk = `// GENERIERT von social/n8n/bauen-kommentare.mjs – nicht von Hand ändern.
+const sdk = `// GENERIERT von team/n8n/bauen-social-kommentare.mjs – nicht von Hand ändern.
 // TEAM: Social-Kommentare (Portal). Webhook team-social-kommentare, aufgerufen vom Team-Portal (Social Media → Kalender).
 // Aktionen: liste (alle), speichern (Menschen; mit aenderung=true geht der Beitrag auf „In Arbeit“).
 import { workflow, node, trigger, switchCase, expr } from '@n8n/workflow-sdk';
@@ -51,5 +51,5 @@ export default workflow('team-social-kommentare', 'TEAM: Social-Kommentare (Port
     .onCase(1, speichern.to(gespeichert).to(antwort))
     .onCase(2, antwort));
 `;
-writeFileSync(join(hier, 'kommentare.workflow.gen.js'), sdk);
-console.log('geschrieben: social/n8n/kommentare.workflow.gen.js', sdk.length, 'Zeichen');
+writeFileSync(join(hier, 'social-kommentare.workflow.gen.js'), sdk);
+console.log('geschrieben: team/n8n/social-kommentare.workflow.gen.js', sdk.length, 'Zeichen');
