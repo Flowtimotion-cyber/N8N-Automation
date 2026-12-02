@@ -1,21 +1,25 @@
-// Tests für C_MedienSpeicher_S3 (team/n8n/C_MedienSpeicher_S3.js). Start: npm run test:team:speicher
+// Tests für C_MedienSpeicher_S3 (team/n8n/C_MedienSpeicher_S3.js) und den eigenen n8n-Knoten
+// „Medienspeicher: Adresse signieren“ (team/n8n-knoten/MedienSpeicherS3.node.js). Start: npm run test:team:speicher
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
+import { createRequire } from 'node:module';
 import vm from 'node:vm';
 
 // Klassen wie im Workflow laden (ohne export, ohne require; im Kontext gibt es nur encodeURIComponent)
 const N8N = new URL('../n8n/', import.meta.url);
 const S3 = vm.runInNewContext(['C_MedienSpeicher.js', 'C_MedienSpeicher_S3.js'].map(d => readFileSync(new URL(d, N8N), 'utf8')).join('\n') + '\nC_MedienSpeicher_S3', { encodeURIComponent });
+const { MedienSpeicherS3 } = createRequire(import.meta.url)('../n8n-knoten/MedienSpeicherS3.node.js');
 
 const JETZT = new Date('2026-12-01T12:00:00Z');
-const EINSTELLUNGEN = { intern: 'http://127.0.0.1:8333', extern: 'https://speicher.hm-storage.de', zugang: 'zugang01', geheim: 'geheim0123456789' };
+const ZUGANG = { intern: 'http://127.0.0.1:8333', extern: 'https://speicher.hm-storage.de', region: 'us-east-1', zugang: 'zugang01', geheim: 'geheim0123456789' };
 const BEREICHE = {
 	'medien-roh': { oeffentlich: false, bucket: 'privat' },
-	'social-ideen': { oeffentlich: true, bucket: 'oeffentlich', adresse: 'https://hm-storage.de/medien/' },
+	'social-ideen': { oeffentlich: true, bucket: 'oeffentlich', adresse: 'https://hm-storage.de/TeamPortalDB/' },
 };
-const speicher = (e = {}, b = BEREICHE) => new S3({ ...EINSTELLUNGEN, ...e }, b, () => JETZT);
+const speicher = (b = BEREICHE) => new S3(b);
+const signiert = auftrag => S3.signierteAdresse(auftrag.signieren, ZUGANG, JETZT);
 const bytes = b => Array.from(b);
 
 // Vergleichsfassung mit Node-crypto, wie in team/server/presign-test.mjs (dort gegen den echten Server geprüft)
@@ -33,6 +37,19 @@ function referenz({ methode, basis, bucket, schluessel, sekunden, zugang, geheim
 	let k = createHmac('sha256', 'AWS4' + geheim).update(tag).digest();
 	for (const t of ['us-east-1', 's3', 'aws4_request']) k = createHmac('sha256', k).update(t).digest();
 	return `${url.origin}${uri}?${abfrage}&X-Amz-Signature=${createHmac('sha256', k).update(zuSignieren).digest('hex')}`;
+}
+
+// n8n-Umgebung für den Knoten nachbilden
+function knotenAusfuehren(items, { parameter = {}, cred = {}, weiterBeiFehler = false } = {}) {
+	const p = { feld: 'speicher', extern: ZUGANG.extern, ...parameter };
+	const c = { endpoint: ZUGANG.intern, region: 'us-east-1', accessKeyId: ZUGANG.zugang, secretAccessKey: ZUGANG.geheim, forcePathStyle: true, ...cred };
+	const kontext = {
+		getInputData: () => items,
+		getNodeParameter: name => p[name],
+		getCredentials: async name => { assert.equal(name, 's3'); return c; },
+		continueOnFail: () => weiterBeiFehler,
+	};
+	return new MedienSpeicherS3().execute.call(kontext);
 }
 
 test('SHA-256 gleich wie Node-crypto (alle Längen um die Blockgrenzen, zufällige Bytes)', () => {
@@ -70,37 +87,38 @@ test('Beispiel aus der AWS-Dokumentation (presigned GET, examplebucket/test.txt)
 test('Gleiche Adressen wie presign-test.mjs (Umlaute, Leerzeichen, Sonderzeichen)', () => {
 	const s = speicher();
 	for (const pfad of ['2026/12/up_abc_video.mp4', 'ordner mit leer/Größe (1)!.mp4', "a'b*c/d~e_f.g-h"]) {
-		const erwartet = m => referenz({ methode: m, basis: EINSTELLUNGEN.extern, bucket: 'privat', schluessel: 'medien-roh/' + pfad, sekunden: m === 'PUT' ? 7200 : 3600, ...EINSTELLUNGEN, jetzt: JETZT });
-		assert.equal(s.uploadAdresseHolen('medien-roh', pfad).antwort.url, erwartet('PUT'), 'PUT ' + pfad);
-		assert.equal(s.leseAdresseHolen('medien-roh', pfad, 3600).antwort.url, erwartet('GET'), 'GET ' + pfad);
+		const erwartet = (m, basis, sek) => referenz({ methode: m, basis, bucket: 'privat', schluessel: 'medien-roh/' + pfad, sekunden: sek, ...ZUGANG, jetzt: JETZT });
+		assert.equal(signiert(s.uploadAdresseHolen('medien-roh', pfad)), erwartet('PUT', ZUGANG.extern, 7200), 'PUT ' + pfad);
+		assert.equal(signiert(s.leseAdresseHolen('medien-roh', pfad, 3600)), erwartet('GET', ZUGANG.extern, 3600), 'GET ' + pfad);
+		assert.equal(signiert(s.loeschen('medien-roh', pfad)), erwartet('DELETE', ZUGANG.intern, 300), 'DELETE ' + pfad);
 	}
 });
 
-test('Upload- und Lese-Adresse: ohne Abruf, Bucket und Ordner aus dem Bereich', () => {
+test('Aufträge: kein Geheimnis nötig, Bucket und Ordner aus dem Bereich', () => {
 	const s = speicher();
-	const auftrag = s.uploadAdresseHolen('medien-roh', '2026/12/a.mp4');
-	assert.equal(auftrag.methode, null, 'kein HTTP-Knoten nötig');
-	const url = s.uploadAdresse(auftrag.antwort);
+	const hoch = s.uploadAdresseHolen('medien-roh', '2026/12/a.mp4');
+	assert.equal(hoch.methode, null, 'nach dem Signieren nichts mehr abzurufen');
+	assert.deepEqual({ ...hoch.signieren }, { methode: 'PUT', wo: 'extern', uri: '/privat/medien-roh/2026/12/a.mp4', sekunden: 7200 });
+	assert.deepEqual({ ...s.leseAdresseHolen('social-ideen', 'ideen/b.png', 60).signieren }, { methode: 'GET', wo: 'extern', uri: '/oeffentlich/social-ideen/ideen/b.png', sekunden: 60 });
+	const weg = s.loeschen('medien-roh', '2026/12/a.mp4');
+	assert.equal(weg.methode, 'DELETE', 'HTTP-Knoten schickt die Anfrage');
+	assert.equal(weg.signieren.wo, 'intern');
+
+	const url = signiert(hoch);
 	assert.ok(url.startsWith('https://speicher.hm-storage.de/privat/medien-roh/2026/12/a.mp4?'));
-	assert.match(url, /X-Amz-Expires=7200&/);
 	assert.match(url, /X-Amz-Credential=zugang01%2F20261201%2Fus-east-1%2Fs3%2Faws4_request&/);
-	assert.ok(!url.includes(EINSTELLUNGEN.geheim), 'Geheimnis steht nicht in der Adresse');
+	assert.ok(!url.includes(ZUGANG.geheim), 'Geheimnis steht nicht in der Adresse');
+	assert.ok(signiert(weg).startsWith('http://127.0.0.1:8333/privat/'), 'Löschen über die interne Adresse');
 
-	const lesen = s.leseAdresse(s.leseAdresseHolen('social-ideen', 'ideen/b.png', 60).antwort);
-	assert.ok(lesen.startsWith('https://speicher.hm-storage.de/oeffentlich/social-ideen/ideen/b.png?'));
-	assert.notEqual(lesen.split('Signature=')[1], s.uploadAdresseHolen('social-ideen', 'ideen/b.png').antwort.url.split('Signature=')[1], 'PUT und GET unterschiedlich signiert');
-
-	// Ordner abschalten
-	const ohne = speicher({}, { roh: { oeffentlich: false, bucket: 'privat', praefix: '' } });
-	assert.ok(ohne.uploadAdresseHolen('roh', 'x.mp4').antwort.url.startsWith('https://speicher.hm-storage.de/privat/x.mp4?'));
+	const ohne = speicher({ roh: { oeffentlich: false, bucket: 'privat', praefix: '' } });
+	assert.equal(ohne.uploadAdresseHolen('roh', 'x.mp4').signieren.uri, '/privat/x.mp4', 'ohne Ordner');
 });
 
-test('Antworten: nur Adressen dieses Speichers', () => {
+test('Antworten des Knotens auswerten', () => {
 	const s = speicher();
 	assert.equal(s.uploadAdresse(null), null);
 	assert.equal(s.uploadAdresse({}), null);
-	assert.equal(s.uploadAdresse({ url: 'https://boese.example/privat/x' }), null);
-	assert.equal(s.leseAdresse({ url: 'https://speicher.hm-storage.de.boese.example/x' }), null, 'Host-Präfix reicht nicht');
+	assert.equal(s.uploadAdresse({ url: 'javascript:alert(1)' }), null);
 	assert.equal(s.leseAdresse({ url: 'https://speicher.hm-storage.de/privat/x?a=1' }), 'https://speicher.hm-storage.de/privat/x?a=1');
 });
 
@@ -109,40 +127,93 @@ test('Gültigkeit der Lese-Adresse: 60 bis 86400 Sekunden', () => {
 	assert.throws(() => s.leseAdresseHolen('medien-roh', 'a.mp4', 59), /ungültige Gültigkeit/);
 	assert.throws(() => s.leseAdresseHolen('medien-roh', 'a.mp4', 86401), /ungültige Gültigkeit/);
 	assert.throws(() => s.leseAdresseHolen('medien-roh', 'a.mp4', 'x'), /ungültige Gültigkeit/);
-	assert.match(s.leseAdresseHolen('medien-roh', 'a.mp4', 86400).antwort.url, /X-Amz-Expires=86400&/);
+	assert.match(signiert(s.leseAdresseHolen('medien-roh', 'a.mp4', 86400)), /X-Amz-Expires=86400&/);
 });
 
 test('Öffentliche Adresse', () => {
 	const s = speicher();
-	assert.equal(s.oeffentlicheAdresse('social-ideen', 'ideen/2026/12/bild_1_Größe.png'), 'https://hm-storage.de/medien/social-ideen/ideen/2026/12/bild_1_Gr%C3%B6%C3%9Fe.png');
+	assert.equal(s.oeffentlicheAdresse('social-ideen', 'ideen/2026/12/bild_1_Größe.png'), 'https://hm-storage.de/TeamPortalDB/social-ideen/ideen/2026/12/bild_1_Gr%C3%B6%C3%9Fe.png');
 	assert.equal(s.oeffentlicheAdresse('social-ideen', ''), null, 'ohne Pfad');
 	assert.throws(() => s.oeffentlicheAdresse('medien-roh', 'a.mp4'), /privat/);
 });
 
-test('Löschen: Auftrag an die interne Adresse, dort signiert', () => {
-	const s = speicher();
-	const a = s.loeschen('medien-roh', '2026/12/a.mp4');
-	assert.equal(a.methode, 'DELETE');
-	assert.ok(a.pfad.startsWith('privat/medien-roh/2026/12/a.mp4?'), 'relativ zu intern');
-	const erwartet = referenz({ methode: 'DELETE', basis: EINSTELLUNGEN.intern, bucket: 'privat', schluessel: 'medien-roh/2026/12/a.mp4', sekunden: 300, ...EINSTELLUNGEN, jetzt: JETZT });
-	assert.equal(EINSTELLUNGEN.intern + '/' + a.pfad, erwartet, 'Host mit Port signiert');
-});
-
-test('Ungültige Pfade und Bereiche', () => {
+test('Ungültige Pfade, Bereiche und Einstellungen', () => {
 	const s = speicher();
 	for (const p of ['', '/a.mp4', 'a//b.mp4', '../a.mp4', 'a/./b.mp4', 'a/']) {
 		assert.throws(() => s.uploadAdresseHolen('medien-roh', p), /ungültiger Pfad/, JSON.stringify(p));
 		assert.throws(() => s.loeschen('medien-roh', p), /ungültiger Pfad/, JSON.stringify(p));
 	}
 	assert.throws(() => s.uploadAdresseHolen('gibts-nicht', 'a.mp4'), /unbekannter Bereich/);
+	assert.throws(() => speicher({ aa: { oeffentlich: false, bucket: 'A_B' } }), /keinen gültigen Bucket/);
+	assert.throws(() => speicher({ aa: { oeffentlich: true, bucket: 'oeffentlich' } }), /ungültige Adresse für adresse von „aa“/);
+	assert.throws(() => speicher({ aa: { oeffentlich: false, bucket: 'privat', praefix: '../x' } }), /ungültiger Pfad/);
 });
 
-test('Einstellungen werden geprüft', () => {
-	assert.throws(() => speicher({ geheim: '' }), /Geheimnis fehlt/);
-	assert.throws(() => speicher({ extern: 'https://speicher.hm-storage.de/pfad' }), /ungültige Adresse für extern/);
-	assert.throws(() => speicher({ intern: 'ftp://x' }), /ungültige Adresse für intern/);
-	assert.throws(() => speicher({}, { aa: { oeffentlich: false, bucket: 'A_B' } }), /keinen gültigen Bucket/);
-	assert.throws(() => speicher({}, { aa: { oeffentlich: true, bucket: 'oeffentlich' } }), /ungültige Adresse für adresse von „aa“/);
-	assert.throws(() => speicher({}, { aa: { oeffentlich: false, bucket: 'privat', praefix: '../x' } }), /ungültiger Pfad/);
-	assert.equal(speicher({ extern: 'https://speicher.hm-storage.de/' }).extern, 'https://speicher.hm-storage.de', 'Schrägstrich am Ende wird entfernt');
+test('Signieren prüft den Auftrag (der Knoten signiert nichts Beliebiges)', () => {
+	const gut = { methode: 'PUT', wo: 'extern', uri: '/privat/a.mp4', sekunden: 60 };
+	assert.ok(S3.signierteAdresse(gut, ZUGANG, JETZT));
+	const falsch = [
+		[{ ...gut, methode: 'POST' }, /ungültige Methode/],
+		[{ ...gut, wo: 'woanders' }, /intern oder extern/],
+		[{ ...gut, uri: '/privat' }, /ungültiger Pfad/],
+		[{ ...gut, uri: '/privat/a b.mp4' }, /ungültiger Pfad/],
+		[{ ...gut, uri: '/privat/../x' }, /ungültiger Pfad/],
+		[{ ...gut, uri: '/privat/a?x=1' }, /ungültiger Pfad/],
+		[{ ...gut, sekunden: 0 }, /ungültige Gültigkeit/],
+		[{ ...gut, sekunden: 604801 }, /ungültige Gültigkeit/],
+		[null, /ungültige Methode/],
+	];
+	for (const [a, fehler] of falsch) assert.throws(() => S3.signierteAdresse(a, ZUGANG, JETZT), fehler, JSON.stringify(a));
+	assert.throws(() => S3.signierteAdresse(gut, { ...ZUGANG, geheim: '' }, JETZT), /Geheimnis fehlt/);
+	assert.throws(() => S3.signierteAdresse(gut, { ...ZUGANG, extern: 'https://speicher.hm-storage.de/pfad' }, JETZT), /ungültige Adresse für extern/);
+	assert.throws(() => S3.signierteAdresse({ ...gut, wo: 'intern' }, { ...ZUGANG, intern: '' }, JETZT), /ungültige Adresse für intern/);
+});
+
+test('Knoten: Beschreibung für n8n', () => {
+	const d = new MedienSpeicherS3().description;
+	assert.equal(d.name, 'medienSpeicherS3');
+	assert.deepEqual(d.credentials, [{ name: 's3', required: true }]);
+	assert.deepEqual(d.properties.map(p => p.name), ['feld', 'extern']);
+	assert.deepEqual(d.inputs, ['main']);
+	assert.deepEqual(d.outputs, ['main']);
+});
+
+test('Knoten: signiert Aufträge, lässt andere Items durch, gibt den Schlüssel nicht aus', async () => {
+	const s = speicher();
+	const items = [
+		{ json: { aktion: 'upload_url', speicher: s.uploadAdresseHolen('medien-roh', '2026/12/a.mp4') } },
+		{ json: { aktion: 'laden' } },
+		{ json: { aktion: 'upload_loeschen', speicher: s.loeschen('medien-roh', '2026/12/a.mp4') } },
+	];
+	const [aus] = await knotenAusfuehren(items);
+	assert.equal(aus.length, 3);
+	assert.deepEqual(aus.map(x => x.pairedItem.item), [0, 1, 2]);
+	const url = aus[0].json.speicher.url;
+	assert.ok(url.startsWith('https://speicher.hm-storage.de/privat/medien-roh/2026/12/a.mp4?X-Amz-Algorithm=AWS4-HMAC-SHA256&'));
+	assert.equal(aus[0].json.speicher.antwort.url, url);
+	assert.equal(s.uploadAdresse(aus[0].json.speicher.antwort), url, 'passt zu uploadAdresse');
+	assert.equal(aus[0].json.aktion, 'upload_url', 'übrige Felder bleiben');
+	assert.deepEqual(aus[1].json, { aktion: 'laden' }, 'ohne Auftrag unverändert');
+	assert.ok(aus[2].json.speicher.url.startsWith('http://127.0.0.1:8333/privat/medien-roh/'), 'Löschen intern');
+	const alles = JSON.stringify(aus);
+	assert.ok(!alles.includes(ZUGANG.geheim), 'Geheimnis nicht in der Ausgabe');
+	assert.ok(!items[0].json.speicher.url, 'Eingabe wird nicht verändert');
+});
+
+test('Knoten: gleiche Signatur wie presign-test.mjs (Zeit bis auf die Sekunde)', async () => {
+	const s = speicher();
+	const [[x]] = await knotenAusfuehren([{ json: { speicher: s.leseAdresseHolen('medien-roh', 'v.mp4', 600) } }]);
+	const datum = x.json.speicher.url.match(/X-Amz-Date=(\d{8}T\d{6}Z)/)[1];
+	const jetzt = new Date(datum.replace(/(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z/, '$1-$2-$3T$4:$5:$6Z'));
+	assert.equal(x.json.speicher.url, referenz({ methode: 'GET', basis: ZUGANG.extern, bucket: 'privat', schluessel: 'medien-roh/v.mp4', sekunden: 600, ...ZUGANG, jetzt }));
+});
+
+test('Knoten: Fehler (mit und ohne „Bei Fehler weitermachen“)', async () => {
+	const kaputt = [{ json: { speicher: { signieren: { methode: 'POST', wo: 'extern', uri: '/privat/a', sekunden: 60 } } } }];
+	await assert.rejects(knotenAusfuehren(kaputt), /ungültige Methode/);
+	const [[x]] = await knotenAusfuehren(kaputt, { weiterBeiFehler: true });
+	assert.match(x.json.fehler, /ungültige Methode/);
+	await assert.rejects(knotenAusfuehren([{ json: { speicher: speicher().uploadAdresseHolen('medien-roh', 'a.mp4') } }], { cred: { secretAccessKey: '' } }), /Geheimnis fehlt/);
+	const [[y]] = await knotenAusfuehren([{ json: { auftrag: speicher().uploadAdresseHolen('medien-roh', 'a.mp4') } }], { parameter: { feld: 'auftrag' } });
+	assert.ok(y.json.auftrag.url, 'anderes Feld');
 });

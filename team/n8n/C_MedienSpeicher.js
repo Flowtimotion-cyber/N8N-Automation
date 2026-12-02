@@ -37,6 +37,12 @@ class C_MedienSpeicher {
 	// Auftrag: Datei löschen
 	loeschen(bereich, pfad) { this.fehlt('loeschen'); }
 
+	// Antwort der Ausführungsknoten (C_DataBaseKnoten.speicher; alle Items als json) in die gemeinsame Form:
+	//   { ok: true, url }            Upload- bzw. Lese-Adresse (bei loeschen: url null)
+	//   { ok: false, url: null, fehler, status }
+	// auftrag: der ausgeführte Auftrag (daran erkennt die Variante, was es war); feld: wo der Auftrag im Item stand
+	ergebnis(items, auftrag, feld) { this.fehlt('ergebnis'); }
+
 	// Bereich nachschlagen; unbekannt → Fehler
 	bereich(name) {
 		const b = Object.prototype.hasOwnProperty.call(this.bereiche, name) ? this.bereiche[name] : null;
@@ -56,7 +62,25 @@ class C_MedienSpeicher {
 		return String(pfad).split('/').map(encodeURIComponent).join('/');
 	}
 
+	// Antwort eines HTTP-Knotens mit fullResponse und Text: { status, daten } (daten als JSON, wenn möglich)
+	static httpAntwort(item) {
+		const r = item || {};
+		let daten = null;
+		if (typeof r.body === 'string' && r.body.trim()) { try { daten = JSON.parse(r.body); } catch (e) { daten = r.body; } }
+		else if (r.body !== undefined && typeof r.body !== 'string') daten = r.body;
+		const status = Number(r.statusCode) || 0;
+		const fehler = !status || status >= 300 ? String((daten && typeof daten === 'object' ? (daten.message || daten.error || JSON.stringify(daten)) : daten) || r.error || 'keine Antwort').slice(0, 500) : null;
+		return { status, daten, fehler };
+	}
+
 	fehlt(methode) {
 		throw new Error(this.constructor.name + ' implementiert ' + methode + '() nicht.');
+	}
+
+	// Sperre für noch nicht getestete Funktionen einer Variante (wie C_DataBase.vorlaeufig, Liste UNGETESTET der Variante)
+	vorlaeufig(methode) {
+		const liste = this.constructor.UNGETESTET || {};
+		if (!Object.prototype.hasOwnProperty.call(liste, methode)) return;
+		throw new Error('VORLÄUFIG gesperrt: ' + this.constructor.name + '.' + methode + ' ist noch nicht getestet (' + liste[methode] + '). Nach dem Test aus ' + this.constructor.name + '.UNGETESTET entfernen.');
 	}
 }

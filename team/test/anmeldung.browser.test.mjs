@@ -38,6 +38,7 @@ async function seite(ablehnen) {
 	let n = 0;
 	await p.route(/webhook\/team-api-v2/, async r => {
 		const body = r.request().postDataJSON ? r.request().postDataJSON() : JSON.parse(r.request().postData() || '{}');
+		if (body && body.aktion === 'laden' && ablehnen.antwort) return r.fulfill(ablehnen.antwort);
 		if (body && body.aktion === 'laden' && n++ < ablehnen.zahl) return r.fulfill({ status: 401, contentType: 'application/json', body: '{"ok":false,"fehler":"Dein Zugang ist ungültig."}' });
 		const res = await fetch(S.base + '/api/team', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: r.request().postDataBuffer() });
 		r.fulfill({ status: res.status, contentType: 'application/json', body: await res.text() });
@@ -86,4 +87,30 @@ test('Pilot und Office nutzen den Speicher so, dass die echte Anmeldung bleibt',
 	for (const s of [pilot, quelle]) { assert.ok(!s.includes("'mt-token'"), 'Pilot nutzt nicht den Schlüssel des Team-Portals'); assert.ok(s.includes("'mt-pilot-token'")); }
 	const office = readFileSync(join(REPO, 'docs', 'office', 'js', 'app.js'), 'utf8');
 	assert.ok(!/status === 401\)\s*\{\s*tokenSetzen\(null\)/.test(office), 'Office löscht den Code bei 401 nicht mehr');
+});
+
+// Supabase-Sperre 01.12.2026: Die Portal-API meldet einen Datenbankfehler mit grund (C_DataBase.fehlerAntwort, HTTP 503).
+// Das Portal zeigt dann nicht „Keine Verbindung“, sondern was los ist, und meldet niemanden ab.
+test('Datenbank gesperrt: eigene Überschrift und Text von n8n, Code bleibt', async t => {
+	if (!B) return t.skip();
+	const text = 'Datenbank: Der Anbieter (Supabase) hat den Zugang zur Datenbank gesperrt (exceed_cached_egress_quota). Das Portal kann gerade nichts laden oder speichern. Bitte Timo Bescheid geben.';
+	const { p } = await seite({ zahl: 0, antwort: { status: 503, contentType: 'application/json', body: JSON.stringify({ ok: false, grund: 'datenbank_gesperrt', fehler: text }) } });
+	await p.goto(S.base + '/team/?z=' + TOKENS.m_timo, { waitUntil: 'networkidle' });
+	await p.waitForTimeout(800);
+	assert.equal(await p.locator('#app h2').innerText(), 'Datenbank gesperrt');
+	assert.equal(await p.locator('#app p.muted').innerText(), text);
+	assert.equal(await p.locator('#codef').count(), 0, 'keine Anmeldeseite');
+	assert.equal(await p.evaluate(() => localStorage.getItem('mt-token')), TOKENS.m_timo);
+	await p.close();
+	assert.deepEqual(fehler, []);
+});
+
+test('Anderer Serverfehler (n8n „Error in workflow“): weiter „Keine Verbindung“', async t => {
+	if (!B) return t.skip();
+	const { p } = await seite({ zahl: 0, antwort: { status: 500, contentType: 'application/json', body: '{"message":"Error in workflow"}' } });
+	await p.goto(S.base + '/team/?z=' + TOKENS.m_timo, { waitUntil: 'networkidle' });
+	await p.waitForTimeout(800);
+	assert.equal(await p.locator('#app h2').innerText(), 'Keine Verbindung');
+	await p.close();
+	assert.deepEqual(fehler, []);
 });

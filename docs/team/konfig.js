@@ -135,6 +135,12 @@ function teamPortalKonfig() {
 		office:       '../office/',
 		// Twenty CRM (Vertrieb). → index.html: TWENTY
 		twenty:       'https://twenty.hm-storage.de',
+		// Medienspeicher (S3-Variante, rclone auf dem Hetzner-Server, siehe team/server/). Der Browser lädt dorthin
+		// nur über Adressen, die n8n signiert hat; den Schlüssel kennt nur n8n.
+		speicher:     'https://speicher.hm-storage.de',
+		// Öffentliche Medien: feste Adresse des öffentlichen Bereichs (Ordner-Adresse, mit Schrägstrich).
+		// Liegt bei All-Inkl im Webspace von hm-storage.de, Ordner TeamPortalDB.
+		medienOeffentlich: 'https://hm-storage.de/TeamPortalDB/',
 		// Repo-Ansicht für Verweise auf Dateien (Ordner-Adresse, mit Schrägstrich). → index.html: REPO
 		repo:         'https://github.com/Flowtimotion-cyber/N8N-Automation/blob/main/',
 		// PDF-Erzeugung (wird erst bei Bedarf nachgeladen)

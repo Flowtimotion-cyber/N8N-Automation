@@ -2,68 +2,58 @@
 // siehe team/server/; ginge genauso mit MinIO oder einem Object Storage). Wo die Dateien am Ende liegen
 // (All-Inkl per FTP, privat verschlüsselt), sieht diese Klasse nicht.
 //
-// Adressen werden hier selbst signiert (AWS Signature V4, Signatur in der Adresse, „presigned URL“).
-// Dafür braucht die Klasse den geheimen Schlüssel; sie läuft deshalb nur in n8n, nie im Browser.
-// SHA-256 und HMAC sind hier in reinem JavaScript enthalten, damit der Code-Knoten kein Node-„crypto“ braucht.
+// Adressen werden selbst signiert (AWS Signature V4, Signatur in der Adresse, „presigned URL“). Den geheimen
+// Schlüssel kennt diese Klasse NICHT: Sie legt nur Signieraufträge fest. Signiert wird im eigenen n8n-Knoten
+// „Medienspeicher: Adresse signieren“ (team/n8n-knoten/), der den Schlüssel aus dem n8n-Credential „S3“ liest
+// und dafür C_MedienSpeicher_S3.signierteAdresse aufruft. SHA-256 und HMAC sind hier in reinem JavaScript
+// enthalten, damit dieselbe Datei im Knoten, in Code-Knoten und in Tests ohne Abhängigkeiten läuft.
 //
-// Einstellungen: { intern, extern, region, zugang, geheim }
-//   intern: Adresse, unter der n8n den Speicher erreicht (z. B. http://127.0.0.1:8333), für Aufträge (Löschen)
-//   extern: Adresse, unter der der Browser den Speicher erreicht (z. B. https://speicher.hm-storage.de)
 // Bereiche: { '<name>': { oeffentlich, bucket, praefix, adresse } }
 //   bucket:  S3-Bucket, in dem der Bereich liegt (bei uns „oeffentlich“ oder „privat“)
 //   praefix: Ordner im Bucket (Standard: Name des Bereichs; '' = kein Ordner)
-//   adresse: nur öffentliche Bereiche, feste http-Adresse des Bucket-Inhalts (z. B. https://hm-storage.de/medien)
+//   adresse: nur öffentliche Bereiche, feste http-Adresse des Bucket-Inhalts (bei uns https://hm-storage.de/TeamPortalDB)
 //
-// Anders als bei Supabase ist für Upload- und Lese-Adressen kein Abruf nötig: uploadAdresseHolen und
-// leseAdresseHolen liefern einen Auftrag mit methode null, dessen Antwort schon in „antwort“ steht.
-// Der Workflow reicht sie ohne HTTP-Knoten an uploadAdresse bzw. leseAdresse weiter.
+// Aufträge: { methode, pfad: null, body: {}, signieren: { methode, wo, uri, sekunden } }
+//   signieren.wo: 'extern' (Adresse für den Browser) oder 'intern' (Adresse für n8n, z. B. Löschen)
+//   methode:      null bei Upload- und Lese-Adresse (nach dem Signieren ist nichts mehr abzurufen; die Antwort
+//                 des Knotens { url } geht an uploadAdresse bzw. leseAdresse), 'DELETE' beim Löschen (ein
+//                 HTTP-Knoten schickt die Anfrage an die signierte Adresse).
 class C_MedienSpeicher_S3 extends C_MedienSpeicher {
 	static UPLOAD_SEK = 7200;	// Upload-Adressen gelten 2 Stunden (wie bei Supabase)
+	static LOESCH_SEK = 300;	// Lösch-Adressen werden sofort benutzt
+	static METHODEN   = ['GET', 'HEAD', 'PUT', 'DELETE'];
 
-	// jetzt: nur für Tests, Funktion, die die aktuelle Zeit als Date liefert
-	constructor(einstellungen, bereiche, jetzt) {
+	constructor(bereiche) {
 		super('s3', bereiche);
-		const e = einstellungen || {};
-		this.intern = C_MedienSpeicher_S3.basis(e.intern, 'intern', false);
-		this.extern = C_MedienSpeicher_S3.basis(e.extern, 'extern', false);
-		this.region = String(e.region || 'us-east-1');
-		this.zugang = String(e.zugang || '');
-		this.geheim = String(e.geheim || '');
-		if (!this.zugang || !this.geheim) throw new Error('C_MedienSpeicher_S3: Zugang oder Geheimnis fehlt');
-		this.jetzt = jetzt || (() => new Date());
 		this.ziele = {};
 		for (const [name, b] of Object.entries(bereiche || {})) {
 			const bucket = String((b && b.bucket) || '');
 			if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(bucket)) throw new Error('C_MedienSpeicher_S3: Bereich „' + name + '“ hat keinen gültigen Bucket');
 			const praefix = b.praefix === undefined ? name : String(b.praefix);
 			if (praefix) C_MedienSpeicher.pfad(praefix);
-			let adresse = null;
-			if (this.bereiche[name].oeffentlich) {
-				adresse = C_MedienSpeicher_S3.basis(b.adresse, 'adresse von „' + name + '“', true);
-			}
+			const adresse = this.bereiche[name].oeffentlich ? C_MedienSpeicher_S3.basis(b.adresse, 'adresse von „' + name + '“', true) : null;
 			this.ziele[name] = { bucket, praefix, adresse };
 		}
 	}
 
 	uploadAdresseHolen(bereich, pfad) {
-		const url = this.signieren('PUT', this.extern, bereich, pfad, C_MedienSpeicher_S3.UPLOAD_SEK);
-		return { methode: null, pfad: null, body: {}, antwort: { url } };
+		return this.auftrag(null, 'PUT', 'extern', bereich, pfad, C_MedienSpeicher_S3.UPLOAD_SEK);
 	}
 
+	// Antwort des Knotens: { url }
 	uploadAdresse(antwort) {
-		return this.eigeneAdresse(antwort);
+		return C_MedienSpeicher_S3.adresseAus(antwort);
 	}
 
 	// sekunden: Gültigkeit der Adresse (1 Minute bis 24 Stunden, wie bei Supabase)
 	leseAdresseHolen(bereich, pfad, sekunden) {
 		const s = Math.round(Number(sekunden));
 		if (!(s >= 60 && s <= 86400)) throw new Error('C_MedienSpeicher_S3: ungültige Gültigkeit „' + sekunden + '“ (60 bis 86400 Sekunden)');
-		const url = this.signieren('GET', this.extern, bereich, pfad, s);
-		return { methode: null, pfad: null, body: {}, antwort: { url } };
+		return this.auftrag(null, 'GET', 'extern', bereich, pfad, s);
 	}
 
 	leseAdresse(antwort) {
-		return this.eigeneAdresse(antwort);
+		return C_MedienSpeicher_S3.adresseAus(antwort);
 	}
 
 	// Ohne Pfad: null (Zeilen ohne Bild). Wie bei Supabase wird der Pfad nur kodiert, nicht abgelehnt.
@@ -74,26 +64,54 @@ class C_MedienSpeicher_S3 extends C_MedienSpeicher {
 		return z.adresse + '/' + C_MedienSpeicher.pfadUrl((z.praefix ? z.praefix + '/' : '') + pfad);
 	}
 
-	// Auftrag: DELETE an die interne Adresse; pfad ist relativ zu „intern“ und enthält die Signatur
 	loeschen(bereich, pfad) {
-		const url = this.signieren('DELETE', this.intern, bereich, pfad, 300);
-		return { methode: 'DELETE', pfad: url.slice(this.intern.length + 1), body: {} };
+		return this.auftrag('DELETE', 'DELETE', 'intern', bereich, pfad, C_MedienSpeicher_S3.LOESCH_SEK);
+	}
+
+	static UNGETESTET = {};
+
+	// items: Ausgabe des Signier-Knotens (Adressen) bzw. des Abruf-Knotens (Löschen, fullResponse)
+	ergebnis(items, auftrag, feld = 'speicher') {
+		const i = (items || [])[0] || {};
+		if (auftrag && auftrag.methode) {
+			const a = C_MedienSpeicher.httpAntwort(i);
+			return a.fehler ? { ok: false, url: null, fehler: a.fehler, status: a.status } : { ok: true, url: null, status: a.status };
+		}
+		const t = i[feld] || {};
+		const url = C_MedienSpeicher_S3.adresseAus(t.antwort || t);
+		if (!url) return { ok: false, url: null, fehler: String(i.error || t.fehler || 'Der Speicher hat keine Adresse ausgestellt.').slice(0, 500), status: 0 };
+		return { ok: true, url, status: 200 };
 	}
 
 	// ---- intern ----------------------------------------------------------------------------
 
-	// Antwort aus …Holen: nur Adressen dieses Speichers durchlassen
-	eigeneAdresse(antwort) {
-		const u = String((antwort && typeof antwort === 'object' && antwort.url) || '');
-		return u.startsWith(this.extern + '/') ? u : null;
-	}
-
-	signieren(methode, basis, bereich, pfad, sekunden) {
+	auftrag(abruf, methode, wo, bereich, pfad, sekunden) {
 		this.bereich(bereich);
 		const z = this.ziele[bereich];
 		const schluessel = (z.praefix ? z.praefix + '/' : '') + C_MedienSpeicher.pfad(pfad);
 		const uri = '/' + [z.bucket, ...schluessel.split('/')].map(C_MedienSpeicher_S3.kodieren).join('/');
-		return C_MedienSpeicher_S3.adresse({ methode, basis, uri, sekunden, zugang: this.zugang, geheim: this.geheim, region: this.region, jetzt: this.jetzt() });
+		return { methode: abruf, pfad: null, body: {}, signieren: { methode, wo, uri, sekunden } };
+	}
+
+	static adresseAus(antwort) {
+		const u = String((antwort && typeof antwort === 'object' && antwort.url) || '');
+		return /^https?:\/\/[^/?#\s]+\/\S*$/.test(u) ? u : null;
+	}
+
+	// Signierauftrag prüfen und signieren (wird vom n8n-Knoten aufgerufen).
+	// zugang: { intern, extern, region, zugang, geheim }; jetzt: Date
+	static signierteAdresse(signieren, zugang, jetzt) {
+		const S = C_MedienSpeicher_S3;
+		const a = signieren && typeof signieren === 'object' ? signieren : {};
+		if (!S.METHODEN.includes(a.methode)) throw new Error('C_MedienSpeicher_S3: ungültige Methode „' + a.methode + '“');
+		if (a.wo !== 'intern' && a.wo !== 'extern') throw new Error('C_MedienSpeicher_S3: „wo“ muss intern oder extern sein, nicht „' + a.wo + '“');
+		if (!/^\/[A-Za-z0-9%._~-]+(\/[A-Za-z0-9%._~-]+)+$/.test(String(a.uri)) || String(a.uri).split('/').some(t => t === '.' || t === '..')) throw new Error('C_MedienSpeicher_S3: ungültiger Pfad „' + a.uri + '“ (Bucket und Schlüssel, kodiert)');
+		const s = Number(a.sekunden);
+		if (!(Number.isInteger(s) && s >= 1 && s <= 604800)) throw new Error('C_MedienSpeicher_S3: ungültige Gültigkeit „' + a.sekunden + '“');
+		const z = zugang || {};
+		if (!z.zugang || !z.geheim) throw new Error('C_MedienSpeicher_S3: Zugang oder Geheimnis fehlt');
+		const basis = S.basis(a.wo === 'intern' ? z.intern : z.extern, a.wo, false);
+		return S.adresse({ methode: a.methode, basis, uri: a.uri, sekunden: s, zugang: String(z.zugang), geheim: String(z.geheim), region: String(z.region || 'us-east-1'), jetzt });
 	}
 
 	// Adresse ohne Schrägstrich am Ende; mitPfad: darf einen Pfad enthalten (sonst nur Schema und Host)

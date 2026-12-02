@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
-import { anfragePruefenCode, fehltFuer, workflowBauen, VARIANTEN } from '../n8n/bauen.mjs';
+import { anfragePruefenCode, fehltFuer, workflowBauen, VARIANTEN, datenbankFehlerCode, DB_FEHLER_KNOTEN } from '../n8n/bauen.mjs';
 
 const N8N = join(dirname(fileURLToPath(import.meta.url)), '..', 'n8n');
 const ANFRAGE = anfragePruefenCode('supabase');   // so, wie er in den Knoten „Anfrage prüfen“ kommt (C_DataBase + C_DataBase_Supabase + Logik)
@@ -235,17 +235,20 @@ test('C_DataBase_Postgre: Beschreibung → parametrisiertes SQL, Werte nie im SQ
 		dataBase.funktion('team_tn_haken', { p_tn: 't1', p_wert: true, p_datum: null })
 	]; [ops, ops.map(o => C_DataBase_Postgre.sql(o))]`);
 	assert.equal(ops[0].art, 'neu');
-	assert.deepEqual(ops[1], { art: 'aendern', tab: 'team_projekte', pk: 'projekt_id', id: 'p 2/ä', body: { name: 'y' } });
+	// Der Auftrag trägt die Beschreibung und schon fertig sql/params (für den allgemeinen Ausführungsknoten)
+	const { sql: s1, params: p1, ...beschreibung } = ops[1];
+	assert.deepEqual(beschreibung, { art: 'aendern', tab: 'team_projekte', pk: 'projekt_id', id: 'p 2/ä', body: { name: 'y' } });
+	assert.deepEqual({ sql: s1, params: p1 }, sql[1], 'sql im Auftrag = C_DataBase_Postgre.sql(Auftrag)');
 	assert.deepEqual(sql, [
 		{ sql: 'INSERT INTO "team_aufgaben" ("titel", "bearbeiter") SELECT "titel", "bearbeiter" FROM json_populate_record(null::"team_aufgaben", $1::json)', params: [JSON.stringify({ titel: "x'); drop table t; --", bearbeiter: ['a', 'b'] })] },
 		{ sql: 'UPDATE "team_projekte" AS z SET "name" = r."name" FROM json_populate_record(null::"team_projekte", $1::json) AS r WHERE z."projekt_id"::text = $2', params: ['{"name":"y"}', 'p 2/ä'] },
 		{ sql: 'UPDATE "team_zeiten" AS z SET "status" = r."status" FROM json_populate_record(null::"team_zeiten", $1::json) AS r WHERE z."zeit_id"::text IN (SELECT json_array_elements_text($2::json))', params: ['{"status":"eingereicht"}', '["z1","z,2"]'] },
 		{ sql: 'DELETE FROM "team_abrechnung" WHERE "abrechnung_id"::text = $1', params: ['ab1'] },
-		{ sql: 'SELECT "team_tn_haken"("p_tn" := $1, "p_wert" := $2, "p_datum" := $3)', params: ['t1', 'true', null] }
+		{ sql: 'SELECT "team_tn_haken"("p_tn" := $1, "p_wert" := $2, "p_datum" := $3) AS wert', params: ['t1', 'true', null] }
 	]);
 	assert.throws(() => dbLauf('C_DataBase_Postgre', 'C_DataBase_Postgre.sql(dataBase.neu("x; drop", { a: 1 }))'), /ungültiger Name/);
 	assert.throws(() => dbLauf('C_DataBase_Postgre', 'C_DataBase_Postgre.sql(dataBase.aendern("t", "id", 1, { "a\\" --": 1 }))'), /ungültiger Name/);
-	assert.throws(() => dbLauf('C_DataBase_Postgre', 'C_DataBase_Postgre.sql(dataBase.neu("t", {}))'), /ohne Spalten/);
+	assert.throws(() => dbLauf('C_DataBase_Postgre', 'C_DataBase_Postgre.sql(dataBase.neu("t", {}))'), /fehlen oder sind leer/);
 });
 
 test('PostgreSQL-Logik erzeugt dieselben Inhalte wie Supabase, nur in anderer Form', () => {
@@ -276,4 +279,43 @@ test('Generator: PostgreSQL-Workflow aus der Supabase-Vorlage abgeleitet', async
 	const sb = await workflowBauen('supabase');
 	const sbIds = new Set(sb.nodes.map(n => n.id).concat(sb.nodes.map(n => n.webhookId).filter(Boolean)));
 	assert.equal(wf.nodes.some(n => sbIds.has(n.id) || sbIds.has(n.webhookId)), false, 'Kennungen dürfen nicht mit der Supabase-Fassung kollidieren');
+});
+
+// ---------- Datenbank antwortet nicht (Supabase-Sperre 01.12.2026: HTTP 402 „exceed_cached_egress_quota“) ----------
+// So kam der Fehler in Ausführung 183317 an (Knoten „Team-Daten laden“, NodeApiError); am Fehlerausgang je nach n8n-Version
+// als { error: { … } } oder nur mit Text. Gesucht wird darum nur nach Merkmalen.
+const SPERRE = { error: { name: 'NodeApiError', message: 'Payment required - perhaps check your payment details?', httpCode: '402',
+	description: 'Service for this project is restricted due to the following violations: exceed_cached_egress_quota. The project owner must upgrade their plan or remove spend caps to restore service.' } };
+const fehlerKnoten = (kennung, items) => JSON.parse(JSON.stringify(vm.runInNewContext('(function(){\n' + datenbankFehlerCode(kennung) + '\n})()',
+	{ $input: { all: () => items.map(json => ({ json })), first: () => ({ json: items[0] }) } })))[0].json;
+
+test('Datenbankfehler: gesperrt, nicht erreichbar, sonstiger Fehler', () => {
+	const g = fehlerKnoten('supabase', [SPERRE]);
+	assert.equal(g.code, 503);
+	assert.equal(g.antwort.ok, false);
+	assert.equal(g.antwort.grund, 'datenbank_gesperrt');
+	assert.match(g.antwort.fehler, /^Datenbank: .*Supabase.*gesperrt.*exceed_cached_egress_quota/);
+	assert.equal(fehlerKnoten('supabase', [{ error: 'Request failed with status code 402' }]).antwort.grund, 'datenbank_gesperrt', 'nur Text');
+	assert.equal(fehlerKnoten('supabase', [{ error: { message: 'Payment required - perhaps check your payment details?' } }]).antwort.grund, 'datenbank_gesperrt');
+	for (const e of [{ error: 'connect ECONNREFUSED 10.0.0.1:5432' }, { error: { message: 'timeout of 300000ms exceeded' } }, { error: { httpCode: '503', message: 'Service unavailable' } }]) {
+		assert.equal(fehlerKnoten('postgre', [e]).antwort.grund, 'datenbank_nicht_erreichbar', JSON.stringify(e));
+	}
+	assert.match(fehlerKnoten('postgre', [{ error: 'connect ECONNREFUSED' }]).antwort.fehler, /PostgreSQL/);
+	const s = fehlerKnoten('supabase', [{ error: { message: 'relation "team_x" does not exist', httpCode: '404' } }]);
+	assert.equal(s.antwort.grund, 'datenbank_fehler');
+	assert.match(s.antwort.fehler, /relation \?"team_x\?" does not exist|relation/);
+	assert.equal(fehlerKnoten('supabase', [{ error: { message: 'Zeile 4020 fehlt' } }]).antwort.grund, 'datenbank_fehler', '402 nur als eigene Zahl');
+});
+
+test('Generator: Lese-Knoten jeder Variante hat einen Fehlerausgang zu „Fehler melden“', async () => {
+	for (const v of VARIANTEN) {
+		const wf = await workflowBauen(v.kennung);
+		const k = n => wf.nodes.find(x => x.name === n);
+		assert.equal(k(v.leseKnoten).onError, 'continueErrorOutput', v.kennung);
+		assert.deepEqual(wf.connections[v.leseKnoten].main[1], [{ node: DB_FEHLER_KNOTEN, type: 'main', index: 0 }], v.kennung);
+		assert.deepEqual(wf.connections[DB_FEHLER_KNOTEN].main[0], [{ node: 'Fehler melden', type: 'main', index: 0 }], v.kennung);
+		assert.equal(k(DB_FEHLER_KNOTEN).parameters.jsCode, datenbankFehlerCode(v.kennung));
+		assert.match(k('Fehler melden').parameters.options.responseCode, /\$json\.code/, 'Fehler melden übernimmt code (503)');
+		assert.equal(new Set(wf.nodes.map(n => n.id)).size, wf.nodes.length, v.kennung + ': Knoten-IDs eindeutig');
+	}
 });

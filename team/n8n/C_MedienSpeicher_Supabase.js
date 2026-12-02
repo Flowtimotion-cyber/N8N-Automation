@@ -48,4 +48,19 @@ class C_MedienSpeicher_Supabase extends C_MedienSpeicher {
 		this.bereich(bereich);
 		return { methode: 'DELETE', pfad: 'object/' + bereich + '/' + C_MedienSpeicher.pfadUrl(C_MedienSpeicher.pfad(pfad)), body: {} };
 	}
+
+	// Noch nicht gegen Supabase getestet (Supabase ab 01.12.2026 gesperrt); Aufrufe brechen mit „VORLÄUFIG gesperrt“ ab
+	static UNGETESTET = {
+		'ergebnis': 'Antwort des allgemeinen HTTP-Ausführungsknotens (fullResponse, Text) auswerten'
+	};
+
+	ergebnis(items, auftrag) {
+		this.vorlaeufig('ergebnis');
+		const a = C_MedienSpeicher.httpAntwort((items || [])[0]);
+		if (a.fehler) return { ok: false, url: null, fehler: a.fehler, status: a.status };
+		const pfad = String((auftrag && auftrag.pfad) || '');
+		const url = pfad.startsWith('object/upload/sign/') ? this.uploadAdresse(a.daten) : pfad.startsWith('object/sign/') ? this.leseAdresse(a.daten) : null;
+		if (url === null && /(^|\/)sign\//.test(pfad)) return { ok: false, url: null, fehler: 'Der Speicher hat keine Adresse ausgestellt.', status: a.status };
+		return { ok: true, url, status: a.status };
+	}
 }

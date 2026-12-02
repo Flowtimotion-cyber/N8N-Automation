@@ -41,7 +41,8 @@ export function deployBauen() {
 			'1. Abgleich wie oben (versionId und sha256 der Live-Codes).',
 			'2. update_workflow mit workflowId, versionName, versionDescription und operations aus dieser Datei (speichert einen Entwurf).',
 			'3. Prüfen: get_workflow_details, die geänderten jsCode haben neu_sha256; dann publish_workflow.',
-			'4. Kurztest: Portal laden, eine Aufgabe speichern, eine Notiz löschen und aus dem Papierkorb wiederherstellen; mit team.py „meine“ abrufen.'
+			'4. Kurztest: Portal laden, eine Aufgabe speichern, eine Notiz löschen und aus dem Papierkorb wiederherstellen; mit team.py „meine“ abrufen.',
+			'Nicht enthalten: der Fehlerausgang „Datenbankfehler melden“ (02.12.2026, neuer Knoten + Verbindung). Den bringt nur der Gesamtimport von team/n8n/out/portal-api.supabase.workflow.json (node team/n8n/bauen.mjs).'
 		],
 		versionName: 'Claude Code: Datenbank-Abstraktion C_DataBase (Supabase)',
 		versionDescription: 'Schreibaufträge in „Anfrage prüfen“ laufen über dataBase = new C_DataBase_Supabase(); erzeugt dieselben Aufträge wie bisher (PostgREST). Vorbereitung für eine PostgreSQL-Variante. Nur jsCode geändert. Quelle: Repo team/n8n (bauen.mjs).',

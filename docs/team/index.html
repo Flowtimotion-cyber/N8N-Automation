@@ -670,7 +670,11 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 					? 'ist auf dem Server nicht eingerichtet oder nicht veröffentlicht.'
 					: 'antwortet nicht. Mögliche Ursachen: Er fehlt auf dem Server oder ist nicht veröffentlicht, er lässt diese Adresse (' + esc(location.origin) + ') nicht zu, oder er bricht mit einem Fehler ab.') +
 				' Bitte Timo Bescheid geben.');
-			if (!still) $('#app').innerHTML = '<div class="center card"><h2>Keine Verbindung</h2><p class="muted">' + esc(C_Meldung.textVon(e)) + '</p><button class="btn" onclick="location.reload()">Erneut versuchen</button></div>';
+			// Antwortet die Datenbank hinter n8n nicht, sagt die Portal-API das mit „grund“ (C_DataBase.fehlerAntwort, HTTP 503),
+			// z. B. Supabase-Sperre wegen Kontingent (01.12.2026). Sonst bleibt es bei „Keine Verbindung“.
+			const grund = String((e.daten && e.daten.grund) || '');
+			const titel = { datenbank_gesperrt: 'Datenbank gesperrt', datenbank_nicht_erreichbar: 'Datenbank nicht erreichbar', datenbank_fehler: 'Fehler in der Datenbank' }[grund] || 'Keine Verbindung';
+			if (!still) $('#app').innerHTML = '<div class="center card"><h2>' + esc(titel) + '</h2><p class="muted">' + esc(C_Meldung.textVon(e)) + '</p><button class="btn" onclick="location.reload()">Erneut versuchen</button></div>';
 			else C_Meldung.fehler(e);
 		}
 	}
