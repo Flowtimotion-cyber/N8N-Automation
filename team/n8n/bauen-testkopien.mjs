@@ -15,12 +15,13 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { workflowBauen } from './bauen.mjs';
+import { C_DataBaseKnoten } from './C_DataBaseKnoten.mjs';
 import { workflowLaden } from '../test/n8n-simulator.mjs';
 
 const hier = dirname(fileURLToPath(import.meta.url));
 const SUPABASE = { supabaseApi: { id: 'NpKrSLYxAsarf8ar', name: 'Supabase account' } };
-// Bekannte Credentials in n8n (Name → ID). Unbekannte (z. B. neu angelegte) bekommen nur den Namen; nach dem Import in n8n prüfen.
-const ZUGANG_IDS = { 'Supabase account': 'NpKrSLYxAsarf8ar', 'Postgres account': 'QCSqlmUINIjfOuvI' };
+// Bekannte Credentials in n8n (Name → ID), siehe C_DataBaseKnoten.ZUGANG_IDS
+const ZUGANG_IDS = C_DataBaseKnoten.ZUGANG_IDS;
 // newCredential('Name') je Credential-Typ → { typ: { id, name } }
 const zugaenge = c => Object.fromEntries(Object.entries(c).map(([typ, v]) => {
 	const name = v && v.neu !== undefined ? v.neu : (v && v.name) || '';

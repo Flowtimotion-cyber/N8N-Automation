@@ -25,7 +25,7 @@ import { C_DataBaseKnoten } from './C_DataBaseKnoten.mjs';
 const postgres = (name, query, position, extra) => Object.assign({
 	parameters: { operation: 'executeQuery', query, options: extra && extra.options || {} },
 	name, type: 'n8n-nodes-base.postgres', typeVersion: 2.7, position, id: uuid(name),
-	credentials: { postgres: { id: '', name: C_DataBaseKnoten.POSTGRE.zugang } },
+	credentials: { postgres: { id: C_DataBaseKnoten.ZUGANG_IDS[C_DataBaseKnoten.POSTGRE.zugang] || '', name: C_DataBaseKnoten.POSTGRE.zugang } },
 	notes: 'Datenbank: ' + C_DataBaseKnoten.POSTGRE.datenbank + ' (docs/team/konfig.js)'
 }, extra && extra.onError ? { onError: extra.onError } : {});
 

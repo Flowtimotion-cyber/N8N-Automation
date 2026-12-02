@@ -63,14 +63,17 @@ function teamPortalKonfig() {
 	// den hier gewählten an. Zur Variante 'postgre' gehört beim Social-Bereich der eigene Medienspeicher (S3) statt Supabase-Storage.
 	// Ist dessen Workflow in n8n nicht eingerichtet, zeigt das Portal eine Fehlermeldung und stoppt.
 	const DATENBANK = 'supabase'; // 'postgre';
-	// Eigene PostgreSQL-Datenbank (Variante 'postgre'): welche Datenbank auf dem Server und welches n8n-Credential auf sie zeigt.
-	// Die Verbindung selbst (Host, Benutzer, Passwort, Datenbank) steht nur im Credential in n8n, nie hier (diese Datei ist öffentlich).
-	// Die Generatoren (team/n8n/bauen.mjs, bauen-social.mjs, C_DataBaseKnoten.mjs) tragen das Credential in die Postgres-Knoten ein.
-	// Umschalten: beide Namen ändern, Workflows neu bauen (npm run team:bauen und npm run team:bauen-social) und in n8n importieren.
-	//   portal_test  Testdatenbank vom 23.11.2026 (Pilot-Schema, Musterfirma)    Credential „Postgres account“
-	//   portal_dev   Testdatenbank mit dem ganzen Team-Schema (team/server/)       Credential „Postgres portal_dev“
-	//   portal       Echtbetrieb (nach dem Umzug der Daten aus Supabase)          Credential „Postgres portal“
-	const POSTGRE = { datenbank: 'portal_dev', zugang: 'Postgres portal_dev' };
+	// Eigene PostgreSQL-Datenbank (Variante 'postgre'). Alle Postgres-Knoten aller Workflows benutzen EIN n8n-Credential (zugang);
+	// die Generatoren (team/n8n/bauen.mjs, bauen-social.mjs, C_DataBaseKnoten.mjs) tragen es ein.
+	// Umschalten auf eine andere Datenbank: in n8n im Credential „Postgres account“ das Feld Database ändern (gilt sofort für alle
+	// Workflows, ohne Neubau) und hier „datenbank“ nachziehen (nur Anzeige im Portal und in den Knoten-Notizen).
+	// Die Verbindung selbst (Host, Benutzer, Passwort) steht nur im Credential, nie hier (diese Datei ist öffentlich).
+	//   portal_test  Testdatenbank vom 23.11.2026 (Pilot-Schema, Musterfirma)
+	//   portal_dev   Testdatenbank mit dem ganzen Team-Schema (team/server/PG-DATENBANK-EINRICHTEN.md)
+	//   portal       Echtbetrieb (nach dem Umzug der Daten aus Supabase)
+	// Sollen später zwei Datenbanken gleichzeitig laufen (Echtbetrieb und Test), braucht es ein zweites Credential und eigene Testkopien
+	// der Workflows; dann hier „zugang“ je Bau angeben.
+	const POSTGRE = { datenbank: 'portal_dev', zugang: 'Postgres account' };
 	const PORTAL_API = {
 		supabase: { name: 'Supabase',   url: N8N_WEBHOOK_BASIS + 'team-api-v2',    workflow: 'TEAM: Portal-API v2 (Supabase, Agenten)',   id: 'kMuDaDmT9rCN5Vs2' },
 		postgre:  { name: 'PostgreSQL (' + POSTGRE.datenbank + ')', url: N8N_WEBHOOK_BASIS + 'team-api-v2-pg', workflow: 'TEAM: Portal-API v2 (PostgreSQL, Agenten)', id: '' }

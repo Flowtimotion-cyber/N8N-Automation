@@ -19,6 +19,9 @@ export class C_DataBaseKnoten {
 	// Eigene PostgreSQL-Datenbank laut konfig.js: { datenbank, zugang } (zugang = Name des n8n-Credentials)
 	static POSTGRE = KONFIG.n8n.postgre;
 
+	// Bekannte Credentials in n8n (Name → ID) für Workflow-JSON zum Import; unbekannte bekommen nur den Namen (nach dem Import prüfen)
+	static ZUGANG_IDS = { 'Supabase account': 'NpKrSLYxAsarf8ar', 'Postgres account': 'QCSqlmUINIjfOuvI' };
+
 	// Datenbank-Varianten: Klasse und Zugangsdaten in n8n
 	static DATENBANKEN = {
 		supabase: {

@@ -6,14 +6,16 @@ Gilt für Test-Datenbanken (z. B. `portal_dev`) und später genauso für die ech
 Welche Datenbank das Portal benutzt, steht in `docs/team/konfig.js`:
 
 ```js
-const POSTGRE = { datenbank: 'portal_dev', zugang: 'Postgres portal_dev' };
+const POSTGRE = { datenbank: 'portal_dev', zugang: 'Postgres account' };
 ```
 
-- `datenbank` = Name der Datenbank auf dem Server (nur zur Anzeige und Dokumentation)
-- `zugang` = Name des n8n-Credentials, das auf diese Datenbank zeigt. Die Generatoren tragen es in alle Postgres-Knoten ein.
+- `zugang` = Name des EINEN n8n-Credentials, das alle Postgres-Knoten aller Workflows benutzen (die Generatoren tragen es ein)
+- `datenbank` = Datenbank, auf die dieses Credential zeigen soll (nur Anzeige im Portal und in den Knoten-Notizen)
 
-Umschalten: beide Namen in `konfig.js` ändern, `npm run team:bauen` und `npm run team:bauen-social` ausführen und die Workflows aus
-`team/n8n/out/` in n8n importieren. Die Verbindung selbst (Host, Benutzer, Passwort) steht nur im Credential in n8n.
+Umschalten auf eine andere Datenbank: in n8n im Credential „Postgres account“ das Feld **Database** ändern (wirkt sofort in allen
+Workflows, ohne Neubau und Import) und in `konfig.js` `datenbank` nachziehen. Die Verbindung selbst (Host, Benutzer, Passwort)
+steht nur im Credential in n8n. (Sollen später zwei Datenbanken gleichzeitig laufen, z. B. Echtbetrieb und Test, braucht es ein
+zweites Credential und eigene Testkopien der Workflows.)
 
 Platzhalter unten: `<DB>` = neue Datenbank (z. B. `portal_dev`), `<BENUTZER>` = Datenbank-Benutzer, mit dem n8n sich verbindet
 (bisher `portal_test`; sein Passwort steht im n8n-Credential „Postgres account“).
@@ -97,15 +99,15 @@ psql "host=127.0.0.1 dbname=<DB> user=<BENUTZER>" -c "select count(*) as tabelle
 	-c "select count(*) as funktionen from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'"
 ```
 
-## 4. Credential in n8n anlegen
+## 4. Credential in n8n umstellen
 
-In n8n: Credentials → „Postgres account“ öffnen → oben „…“ → **Duplicate** (Kopie anlegen), dann in der Kopie:
+In n8n: Credentials → „Postgres account“ öffnen und nur ändern:
 
-- Name: genau wie `zugang` in `konfig.js` (hier `Postgres portal_dev`)
 - Database: `<DB>`
 - alles andere (Host, User, Password, Port, SSL) unverändert lassen → **Test** → **Save**
 
-„Postgres account“ selbst bleibt unverändert (zeigt weiter auf `portal_test`).
+Das gilt sofort für alle Workflows mit Postgres-Knoten. Die Test-Codes der vorigen Datenbank gelten danach nicht mehr; die neuen zeigt
+die Abfrage aus Schritt 3. In `docs/team/konfig.js` `datenbank` auf `<DB>` setzen.
 
 ## 5. Workflows importieren
 
@@ -114,8 +116,8 @@ Lokal `npm run team:bauen` und `npm run team:bauen-social`, dann in n8n:
 - `team/n8n/out/portal-api.postgre.workflow.json` in den Workflow „TEAM: Portal-API v2 (PostgreSQL, Agenten)“ (NsBVEXrTZhGadD3s)
 - `team/n8n/out/social.postgre.workflow.json` als neuen Workflow „TEAM: Social-Upload (PostgreSQL, S3)“
 
-Nach dem Import in jedem Postgres-Knoten prüfen, dass das Credential `Postgres portal_dev` ausgewählt ist (n8n ordnet ein neues
-Credential beim Import nicht immer selbst zu), im Social-Workflow ebenso das S3-Credential in den Knoten „…: signieren“ bzw.
+Nach dem Import in jedem Postgres-Knoten prüfen, dass das Credential „Postgres account“ ausgewählt ist, im Social-Workflow ebenso
+das S3-Credential in den Knoten „…: signieren“ bzw.
 „Upload-Adresse signieren“, „Bild-Adresse signieren“, „Lese-Adresse signieren“. Dann veröffentlichen.
 
 ## Umzug der echten Daten aus Supabase (später, wenn Supabase wieder läuft)
