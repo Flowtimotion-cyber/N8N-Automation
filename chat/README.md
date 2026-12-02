@@ -69,8 +69,8 @@ Timos Entscheidungen vom 23.11.2026: Sprachnachricht dürfen **alle im Team** (k
 - **🎙️ neben dem Eingabefeld:** Klick startet die Aufnahme (Anzeige ⏹ mit Zeit), zweiter Klick stoppt. Der Text erscheint im Eingabefeld (an vorhandenen Text angehängt). Gesendet wird erst mit „Senden“. Höchstens 5 Minuten. Kosten ca. 0,3 Cent je Sprechminute (OpenAI `gpt-4o-mini-transcribe`, wie das Vertriebs-Diktat). Die Aufnahme wird nicht gespeichert.
 - **Haken „✨ KI korrigieren“** (über dem Eingabefeld, merkt sich der Browser): Beim ersten Senden korrigiert die KI (`gpt-5-mini`) nur Rechtschreibung, Grammatik und Zeichensetzung. Steht danach etwas anderes im Feld, heißt es „Korrigiert. Prüfen und nochmal Senden.“ mit **Rückgängig**. Ist nichts zu korrigieren, geht die Nachricht gleich raus.
 - **Sicherheitsnetz:** Ändert die KI zu viel (Länge stark anders) oder verändert sie @-Markierungen, bleibt dein Text unverändert, und du siehst einen Hinweis. Ist der Dienst nicht erreichbar, wird nichts gesendet; ein zweites Senden schickt den Text so.
-- **Technik:** neuer n8n-Workflow **„TEAM: Chat-Helfer (Portal)“** (Webhook `team-chat-helfer`), Logik `chat/lib/helfer.js`, Bau `node chat/n8n/bauen-helfer.mjs` → `chat/n8n/helfer.workflow.gen.js`, Nachbildung ohne OpenAI `chat/dev/helfer-mock.mjs` (Testserver `/api/chat-helfer`). Das Vertriebs-Diktat („TEAM: Diktat“) und „TEAM: Chat (Portal)“ bleiben unverändert. Keine Datenbank-Änderung.
-- **Einrichten:** Workflow aus `chat/n8n/helfer.workflow.gen.js` per n8n-MCP anlegen, Zugangsdaten „Supabase account“ (Mitglied prüfen) und „OpenAI account“ (beide OpenAI-Knoten) setzen, Fehler-Workflow `pka7MaqDJwuhjHpY`, erfolgreiche Läufe nicht speichern (Datenschutz: Texte), veröffentlichen. Ohne Workflow zeigt das Portal „noch nicht eingerichtet“, der Chat läuft normal.
+- **Technik:** neuer n8n-Workflow **„TEAM: Chat-Helfer (Portal)“** (Webhook `team-chat-helfer`), Logik `team/n8n/C_ChatHelfer.js` (bis 02.12.2026 `chat/lib/helfer.js`), Bau `node chat/n8n/bauen-helfer.mjs` → `chat/n8n/helfer.workflow.gen.js`, Nachbildung ohne OpenAI `chat/dev/helfer-mock.mjs` (Testserver `/api/chat-helfer`). Das Vertriebs-Diktat („TEAM: Diktat“) und „TEAM: Chat (Portal)“ bleiben unverändert. Keine Datenbank-Änderung.
+- **Einrichten:** Workflow aus `team/n8n/out/chat-helfer.<variante>.workflow.json` (`npm run team:bauen-chat-helfer`) importieren, Zugangsdaten „Supabase account“ (Mitglied prüfen) und „OpenAI account“ (beide OpenAI-Knoten) setzen, Fehler-Workflow `pka7MaqDJwuhjHpY`, erfolgreiche Läufe nicht speichern (Datenschutz: Texte), veröffentlichen. Ohne Workflow zeigt das Portal „noch nicht eingerichtet“, der Chat läuft normal.
 - **Tests:** `node --test chat/test/helfer.test.mjs` (8, Logik und Sicherheitsnetz), `chat/test/helfer.browser.test.mjs` (4, mit simuliertem Mikrofon). Bildschirmfotos `chat/screenshots/*ki-korrigiert*`, `*sprachnachricht*`.
 
 ## Antworten und Smiley-Reaktionen
@@ -98,7 +98,7 @@ Timos Entscheidungen vom 24./25.11.2026: Bilder, PDFs und andere Dateien in alle
 
 ```
 Portal ──{ token, aktion: vorbereiten }──▶ n8n „TEAM: Anhänge (Portal)“ (Webhook team-anhang)
-          ◀── signierte Upload-Adresse ───  1. Mitglied prüfen (Agenten: 403)  2. chat/lib/anhaenge.js prüft Name, Typ, Größe
+          ◀── signierte Upload-Adresse ───  1. Mitglied prüfen (Agenten: 403)  2. team/n8n/C_ChatAnhaenge.js prüft Name, Typ, Größe
 Portal ──PUT Datei──▶ Supabase Storage      3. team_anhang_vorbereiten (Chat-Mitglied?)  4. Storage: object/upload/sign
 Portal ──{ aktion: senden }──▶ n8n  ──▶ team_anhang_senden (liegt die Datei wirklich im Speicher?) → team_chat_senden (wie gewohnt)
 Portal ──{ aktion: links }───▶ n8n  ──▶ team_anhang_links (nur Mitglieder) → Storage: object/sign (60 Min.)
@@ -108,15 +108,15 @@ täglich 03:40: team_anhang_aufraeumen_liste → Storage DELETE → team_anhang_
 | Datei | Zweck |
 |---|---|
 | `supabase/team_chat_anhaenge.sql` | Bucket `team-anhaenge` (privat, 25 MB, Typenliste), Tabelle `team_anhaenge`, Spalte `anhaenge` an `team_chat_nachrichten`, Funktionen `team_anhang_*`. Ändert keine bestehende Funktion. |
-| `chat/lib/anhaenge.js` | Logik des Servers (Prüfen, Signieren vorbereiten, Antworten bauen). Läuft in n8n und im Test. |
-| `chat/n8n/bauen-anhaenge.mjs` | baut `chat/n8n/anhaenge.workflow.gen.js` (neuer Workflow, Webhook + täglicher Aufräumlauf) |
+| `team/n8n/C_ChatAnhaenge.js` | Logik des Servers (Namespace-Klasse, bis 02.12.2026 `chat/lib/anhaenge.js`): Prüfen, Aufträge an Datenbank (C_DataBase) und Speicher (C_MedienSpeicher), Antworten bauen. Läuft in n8n und im Test. |
+| `team/n8n/bauen-chat-anhaenge.mjs` | baut je Variante den Workflow (Webhook + täglicher Aufräumlauf): `team-anhang` (Supabase-Datenbank + Supabase-Storage) und `team-anhang-pg` (PostgreSQL + S3); `npm run team:bauen-chat-anhaenge` |
 | `chat/dev/anhaenge-mock.mjs` | Nachbildung von SQL und Storage für den Testserver (`/api/chat-anhang`, `/api/test/speicher/…`) |
 | `docs/team/index.html` | 📎/📷, Vormerkliste, Hochladen mit Fortschritt, Anzeige im Verlauf (`chDateienDazu`, `chMitDateienSenden`, `chLinksHolen`, `chAnhaengeHtml`) |
 
 **Einrichten (Reihenfolge egal, ohne Schritt 1 und 2 meldet das Portal „noch nicht eingerichtet“, der Chat läuft normal weiter):**
 
 1. **Supabase:** `supabase/team_chat_anhaenge.sql` im SQL Editor ausführen (Timo). Die Kontrolle am Ende zeigt `team-anhaenge | false | 26214400`.
-2. **n8n „TEAM: Anhänge (Portal)“** (`26mU82EnBPDha4Fg`, am 25.11.2026 inaktiv angelegt aus `chat/n8n/anhaenge.workflow.gen.js`): Zugangsdaten „Supabase account“ in allen HTTP-Knoten, Fehler-Workflow `pka7MaqDJwuhjHpY`, erfolgreiche Läufe werden nicht gespeichert (die Antworten enthalten signierte Links). Nach Schritt 1 und Timos Ja veröffentlichen.
+2. **n8n „TEAM: Anhänge (Portal)“** (`26mU82EnBPDha4Fg`, am 25.11.2026 inaktiv angelegt aus dem früheren `chat/n8n/anhaenge.workflow.gen.js`): Zugangsdaten „Supabase account“ in allen HTTP-Knoten, Fehler-Workflow `pka7MaqDJwuhjHpY`, erfolgreiche Läufe werden nicht gespeichert (die Antworten enthalten signierte Links). Nach Schritt 1 und Timos Ja veröffentlichen.
 3. **PR mergen**, GitHub Pages liefert das Portal aus.
 
 **Kosten:** keine KI. Speicher zählt zum Supabase-Paket (Free 1 GB, Pro 100 GB inklusive), Bilder werden vorher verkleinert.

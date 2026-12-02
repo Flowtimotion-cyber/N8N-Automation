@@ -49,9 +49,12 @@ export function sdkNachJson(datei, einstellungen) {
 	});
 	const connections = {};
 	for (const n of liste) {
+		const zu = z => z ? [{ node: z.name, type: 'main', index: 0 }] : [];
 		const ausgaenge = n.type === 'n8n-nodes-base.switch'
-			? (n.config.parameters.rules.values).map((_, i) => n.faelle[i] ? [{ node: n.faelle[i].name, type: 'main', index: 0 }] : [])
-			: [n.weiter.map(z => ({ node: z.name, type: 'main', index: 0 }))];
+			? (n.config.parameters.rules.values).map((_, i) => zu(n.faelle[i]))
+			: n.type === 'n8n-nodes-base.if'
+				? [zu(n.faelle[0]), zu(n.faelle[1])]   // Ausgang 0 = wahr, 1 = falsch
+				: [n.weiter.map(z => ({ node: z.name, type: 'main', index: 0 }))];
 		if (ausgaenge.some(a => a.length)) connections[n.name] = { main: ausgaenge };
 	}
 	return { name: wf.name, nodes, connections, settings: einstellungen };

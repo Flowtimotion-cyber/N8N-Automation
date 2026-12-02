@@ -45,8 +45,8 @@ async function seite(vp, name, wer, mobil) {
 	await um(/webhook\/team-api-v2/, '/api/team');
 	await um(/webhook\/team-msgs/, '/api/nachrichten');
 	await um(/webhook\/team-chat(-pg)?$/, '/api/chat');
-	await um(/webhook\/team-anhang$/, '/api/chat-anhang');
-	await p.route(/webhook\/(?!team-api-v2|team-msgs|team-chat(-pg)?$|team-anhang$)/, r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":false,"fehler":"Im Test nicht nachgebildet."}' }));
+	await um(/webhook\/team-anhang(-pg)?$/, '/api/chat-anhang');
+	await p.route(/webhook\/(?!team-api-v2|team-msgs|team-chat(-pg)?$|team-anhang(-pg)?$)/, r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":false,"fehler":"Im Test nicht nachgebildet."}' }));
 	await p.goto(S.base + '/team/?z=' + TOKENS[wer] + '#/tab/chat', { waitUntil: 'networkidle' });
 	await p.waitForTimeout(400);
 	return p;

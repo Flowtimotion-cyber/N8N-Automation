@@ -123,15 +123,18 @@ export class C_DataBaseKnoten {
 	//   kopf:  Deklarationen (const <id>… = node(…);)
 	//   kette: Ausdruck für die Kette bis zum letzten Knoten, an den man mit .to(…) weiterhängt
 	// id:    Grundname für die Konstanten im SDK-Code (muss im Workflow eindeutig sein)
+	// jeItem: für mehrere Dateien auf einmal (ein Auftrag je Item); sonst läuft der Knoten einmal.
 	// abruf: false für Aufträge, die nur eine Adresse liefern (uploadAdresseHolen, leseAdresseHolen),
 	//        true für Aufträge, bei denen der Speicher selbst etwas tun muss (loeschen)
 	// Ergebnis danach immer mit medienSpeicher.ergebnis(items, auftrag) lesen.
-	static speicher(kennung, name, id, { feld = 'speicher', abruf = false } = {}) {
+	static speicher(kennung, name, id, { feld = 'speicher', abruf = false, jeItem = false } = {}) {
+		// jeItem: einmal je Eingangs-Item (mehrere Dateien), sonst einmal (executeOnce)
+		const einmal = jeItem ? '' : 'executeOnce: true, ';
 		const s = C_DataBaseKnoten.speicherVariante(kennung);
 		const x = C_DataBaseKnoten.ausdruck;
 		const A = '$json.' + feld;
 		if (kennung === 'supabase') {
-			const k = `const ${id} = node({ type: 'n8n-nodes-base.httpRequest', version: 4.5, config: { name: ${JSON.stringify(name)}, executeOnce: true, alwaysOutputData: true, ` +
+			const k = `const ${id} = node({ type: 'n8n-nodes-base.httpRequest', version: 4.5, config: { name: ${JSON.stringify(name)}, ${einmal}alwaysOutputData: true, ` +
 				`parameters: { method: ${x('{{ ' + A + '.methode }}')}, url: ${x(s.basis + '{{ ' + A + '.pfad }}')}, authentication: 'predefinedCredentialType', nodeCredentialType: 'supabaseApi', ` +
 				`sendBody: true, contentType: 'json', specifyBody: 'json', jsonBody: ${x('{{ JSON.stringify(' + A + '.body || {}) }}')}, ` +
 				`options: { timeout: 20000, response: { response: { fullResponse: true, neverError: true, responseFormat: 'text' } } } }, ` +
@@ -143,7 +146,7 @@ export class C_DataBaseKnoten {
 		const signieren = `const ${id}${abruf ? 'Signieren' : ''} = node({ type: '${s.knoten}', version: 1, config: { name: ${JSON.stringify(abruf ? name + ': signieren' : name)}, onError: 'continueRegularOutput', ` +
 			`parameters: { feld: ${JSON.stringify(feld)}, extern: ${JSON.stringify(s.extern)} }, credentials: ${s.zugang} } });`;
 		if (!abruf) return { kopf: signieren, kette: id };
-		const abrufen = `const ${id}Abrufen = node({ type: 'n8n-nodes-base.httpRequest', version: 4.5, config: { name: ${JSON.stringify(name + ': abrufen')}, executeOnce: true, alwaysOutputData: true, ` +
+		const abrufen = `const ${id}Abrufen = node({ type: 'n8n-nodes-base.httpRequest', version: 4.5, config: { name: ${JSON.stringify(name + ': abrufen')}, ${einmal}alwaysOutputData: true, ` +
 			`parameters: { method: ${x('{{ ' + A + '.methode }}')}, url: ${x('{{ ' + A + '.url }}')}, ` +
 			`options: { timeout: 20000, response: { response: { fullResponse: true, neverError: true, responseFormat: 'text' } } } } } });`;
 		return { kopf: signieren + '\n' + abrufen, kette: id + 'Signieren.to(' + id + 'Abrufen)' };

@@ -8,7 +8,9 @@
 //   - Postgres-Knoten: führt SQL und Parameter mit datenbank(sql, params) aus (z. B. PGlite); Zeilen als Items, ohne Zeilen ein
 //     leeres Item, Fehler als { error } (wie onError: continueRegularOutput)
 //   - Knoten „Medienspeicher: Adresse signieren“ (CUSTOM.medienSpeicherS3): signiert mit s3.klasse.signierteAdresse und s3.zugang
-//   - Switch-Knoten: Regeln „$json.aktion equals …“; Respond-to-Webhook beendet den Lauf
+//   - HTTP-Knoten ohne executeOnce laufen je Item (eine Anfrage und eine Testantwort je Item), wie in n8n
+//   - Switch-Knoten: Regeln „$json.aktion equals …“; Wenn-Knoten (ifElse): Bedingung „boolean true“ auf dem ersten Item
+//   - Respond-to-Webhook beendet den Lauf; ohne Antwort-Knoten (z. B. zeitgesteuert, Option start) endet er am letzten Knoten
 // Abgebildet ist nur, was die Team-Workflows benutzen (executeOnce, alwaysOutputData, onError continueRegularOutput).
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -21,11 +23,13 @@ export function workflowLaden(datei) {
 	let kopfdaten = {};
 	const kopf = x => x.kopf || x;
 	const ende = x => x.ende || x;
-	const kette = (k, e) => ({ kopf: k, ende: e, to(x) { ende(e).weiter.push(kopf(x)); return kette(k, ende(x)); } });
+	const kette = (k, e) => ({ kopf: k, ende: e, to(x) { ende(e).weiter.push(kopf(x)); return kette(k, ende(x)); }, add: n => kette(n, n) });
 	const neu = def => {
 		const n = { name: def.config.name, type: def.type, version: def.version, config: def.config, weiter: [], faelle: [] };
 		n.to = x => { n.weiter.push(kopf(x)); return kette(n, ende(x)); };
 		n.onCase = (i, x) => { n.faelle[i] = kopf(x); return n; };
+		n.onTrue = x => { n.faelle[0] = kopf(x); return n; };
+		n.onFalse = x => { n.faelle[1] = kopf(x); return n; };
 		knoten.set(n.name, n);
 		return n;
 	};
@@ -34,6 +38,7 @@ export function workflowLaden(datei) {
 		node: neu,
 		trigger: neu,
 		switchCase: def => neu({ type: 'n8n-nodes-base.switch', ...def }),
+		ifElse: def => neu({ type: 'n8n-nodes-base.if', ...def }),
 		expr: s => ({ ausdruck: s }),
 		newCredential: name => ({ neu: name })
 	};
@@ -43,21 +48,23 @@ export function workflowLaden(datei) {
 
 // Läuft den Workflow ab dem Knoten nach dem Trigger. kontext: zusätzliche Globale für vm (z. B. festes Date, Math).
 // datenbank: async (sql, params) → Zeilen (für Postgres-Knoten); s3: { klasse, zugang, jetzt } (für den Signier-Knoten)
-export async function ausfuehren(wf, { body, antworten = {}, kontext = {}, datenbank = null, s3 = null }) {
+// start: Name des Triggers, an dem der Lauf beginnt (Standard: der Webhook)
+export async function ausfuehren(wf, { body, antworten = {}, kontext = {}, datenbank = null, s3 = null, start = null }) {
 	const ausgaben = {};
 	const anfragen = [];
-	const trigger = [...wf.knoten.values()].find(n => /webhook$/.test(n.type));
-	ausgaben[trigger.name] = [{ json: { body } }];
+	const trigger = start ? wf.knoten.get(start) : [...wf.knoten.values()].find(n => /webhook$/.test(n.type));
+	if (!trigger) throw new Error('Trigger „' + start + '“ gibt es nicht');
+	ausgaben[trigger.name] = [{ json: start ? {} : { body } }];
 	const $ = name => {
 		if (!ausgaben[name]) throw new Error('Knoten „' + name + '“ ist (noch) nicht gelaufen');
 		return { first: () => ausgaben[name][0], all: () => ausgaben[name] };
 	};
 	// Wie im n8n-Code-Knoten: kein URL (Fehler 21.11.2026), kein require
 	const globale = { encodeURIComponent, ...kontext };
-	const auswerten = (wert, eingabe) => {
+	const auswerten = (wert, eingabe, i = 0) => {
 		const s = wert && wert.ausdruck !== undefined ? wert.ausdruck : wert;
 		if (typeof s !== 'string' || !s.includes('{{')) return s;
-		const ctx = vm.createContext({ ...globale, $, $json: (eingabe[0] || { json: {} }).json });
+		const ctx = vm.createContext({ ...globale, $, $json: (eingabe[i] || { json: {} }).json });
 		const teile = s.split(/\{\{([\s\S]*?)\}\}/);
 		if (teile.length === 3 && teile[0] === '' && teile[2] === '') return vm.runInContext(teile[1], ctx);
 		return teile.map((t, i) => i % 2 ? String(vm.runInContext(t, ctx)) : t).join('');
@@ -71,27 +78,32 @@ export async function ausfuehren(wf, { body, antworten = {}, kontext = {}, daten
 			const ctx = vm.createContext({ ...globale, $, $input: { first: () => eingabe[0], all: () => eingabe } });
 			aus = JSON.parse(JSON.stringify(vm.runInContext('(function(){\n' + p.jsCode + '\n})()', ctx)));
 		} else if (n.type === 'n8n-nodes-base.httpRequest') {
-			const anfrage = { knoten: n.name, methode: auswerten(p.method, eingabe), url: auswerten(p.url, eingabe) };
-			if (p.sendBody) anfrage.body = auswerten(p.jsonBody, eingabe);
-			const prefer = ((p.headerParameters && p.headerParameters.parameters) || []).find(h => h.name === 'Prefer');
-			if (prefer) anfrage.prefer = auswerten(prefer.value, eingabe);
-			anfragen.push(anfrage);
 			const f = antworten[n.name];
 			if (!f) throw new Error('Keine Testantwort für HTTP-Knoten „' + n.name + '“');
-			const liste = f(anfrage);
 			const voll = !!(p.options && p.options.response && p.options.response.response && p.options.response.response.fullResponse);
-			if (voll) {
-				const erstes = liste[0];
-				if (erstes && erstes.statusCode !== undefined) {
-					const { statusCode, ...rest } = erstes;
-					aus = [{ json: { statusCode: Number(statusCode), body: Object.keys(rest).length ? JSON.stringify(rest) : '' } }];
+			// executeOnce: einmal mit dem ersten Item; sonst je Item (n8n-Standard)
+			const indizes = n.config.executeOnce ? [0] : eingabe.map((x, i) => i);
+			aus = [];
+			for (const i of indizes) {
+				const anfrage = { knoten: n.name, methode: auswerten(p.method, eingabe, i), url: auswerten(p.url, eingabe, i) };
+				if (p.sendBody) anfrage.body = auswerten(p.jsonBody, eingabe, i);
+				const prefer = ((p.headerParameters && p.headerParameters.parameters) || []).find(h => h.name === 'Prefer');
+				if (prefer) anfrage.prefer = auswerten(prefer.value, eingabe, i);
+				anfragen.push(anfrage);
+				const liste = f(anfrage);
+				if (voll) {
+					const erstes = liste[0];
+					if (erstes && erstes.statusCode !== undefined) {
+						const { statusCode, ...rest } = erstes;
+						aus.push({ json: { statusCode: Number(statusCode), body: Object.keys(rest).length ? JSON.stringify(rest) : '' } });
+					} else {
+						const tabelle = /\/rest\/v1\/(?!rpc\/)/.test(String(anfrage.url));
+						aus.push({ json: { statusCode: 200, body: JSON.stringify(tabelle ? liste : (erstes === undefined ? null : erstes)) } });
+					}
 				} else {
-					const tabelle = /\/rest\/v1\/(?!rpc\/)/.test(String(anfrage.url));
-					aus = [{ json: { statusCode: 200, body: JSON.stringify(tabelle ? liste : (erstes === undefined ? null : erstes)) } }];
+					const L = liste.map(json => ({ json }));
+					aus.push(...(L.length || !n.config.alwaysOutputData ? L : [{ json: {} }]));
 				}
-			} else {
-				aus = liste.map(json => ({ json }));
-				if (!aus.length && n.config.alwaysOutputData) aus = [{ json: {} }];
 			}
 		} else if (n.type === 'n8n-nodes-base.postgres') {
 			if (!datenbank) throw new Error('Postgres-Knoten „' + n.name + '“: keine Testdatenbank (Option datenbank)');
@@ -120,6 +132,15 @@ export async function ausfuehren(wf, { body, antworten = {}, kontext = {}, daten
 					return { json: { ...json, fehler: e.message } };
 				}
 			});
+		} else if (n.type === 'n8n-nodes-base.if') {
+			// Bedingungen „boolean true“ (wie im Aufräumlauf der Anhänge), auf dem ersten Item
+			const c = p.conditions;
+			const wahr = x => x.operator && x.operator.type === 'boolean' && x.operator.operation === 'true' ? auswerten(x.leftValue, eingabe) === true : (() => { throw new Error('Simulator: Bedingung nicht abgebildet'); })();
+			const ja = c.combinator === 'or' ? c.conditions.some(wahr) : c.conditions.every(wahr);
+			ausgaben[n.name] = eingabe;
+			n = n.faelle[ja ? 0 : 1] || null;
+			if (!n) return { anfragen, code: null, antwort: null, ausgaben };
+			continue;
 		} else if (n.type === 'n8n-nodes-base.switch') {
 			const wert = eingabe[0].json.aktion;
 			// Regeln vergleichen $json.aktion mit festen Werten; mehrere Bedingungen mit „or“ oder „and“ verknüpft
@@ -135,7 +156,9 @@ export async function ausfuehren(wf, { body, antworten = {}, kontext = {}, daten
 		}
 		ausgaben[n.name] = aus;
 		eingabe = aus;
-		n = n.weiter[0];
+		const naechster = n.weiter[0];
+		if (!naechster && start) return { anfragen, code: null, antwort: null, ausgaben, ende: n.name };
+		n = naechster;
 	}
 	throw new Error('Workflow endet ohne Antwort');
 }

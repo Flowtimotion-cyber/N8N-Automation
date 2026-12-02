@@ -54,7 +54,7 @@ alter table team_anhaenge enable row level security;
 -- 3) Kurzfassung an der Nachricht (kommt über team_chat_nachricht_json automatisch in Verlauf und Senden mit)
 alter table team_chat_nachrichten add column if not exists anhaenge jsonb not null default '[]'::jsonb;
 
--- Erlaubte Typen (gleiche Liste wie der Bucket und chat/lib/anhaenge.js)
+-- Erlaubte Typen (gleiche Liste wie der Bucket und team/n8n/C_ChatAnhaenge.js)
 create or replace function team_anhang_mime_ok(p_mime text) returns boolean
 language sql immutable as $$
 	select coalesce(p_mime, '') = any (array[

@@ -499,7 +499,7 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 <body>
 <div id="app"><div class="loading">Lade Team-Portal …</div></div>
 <!-- Konfiguration (n8n-Webhooks, Supabase, Adressen, Einstellungen). Nach Änderungen an konfig.js die Versionsnummer erhöhen. -->
-<script src="konfig.js?v=6"></script>
+<script src="konfig.js?v=7"></script>
 <!-- Meldungen (Hinweise, Warnungen, Fehler). Nach Änderungen an C_Meldung.js die Versionsnummer erhöhen. -->
 <script src="C_Meldung.js?v=1"></script>
 <dialog id="dlg"><div class="dlg" id="dlgInner"></div></dialog>
@@ -2234,15 +2234,15 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 		// @Kennungen hervorheben (nach md(), Kennungen enthalten nur Buchstaben, Ziffern, _ . -)
 		return md(t).replace(/(^|[\s>(])@([\p{L}\p{N}_.-]{2,40})/gu, '$1<span class="ch-at">@$2</span>');
 	}
-	// ---------- Dateien im Team-Chat (n8n „TEAM: Anhänge (Portal)“, Webhook team-anhang, chat/lib/anhaenge.js) ----------
+	// ---------- Dateien im Team-Chat (n8n „TEAM: Anhänge (Portal)“, Webhook team-anhang bzw. team-anhang-pg, team/n8n/C_ChatAnhaenge.js) ----------
 	// Timo 24./25.11.2026: Bilder, PDF, Office, txt/csv und Audio bis 25 MB, höchstens 10 je Nachricht. Speicher ist privat
 	// (Bucket team-anhaenge). Der Browser lädt mit einer signierten Adresse direkt hoch und liest mit signierten Links (60 Minuten).
 	// Kein Supabase-Schlüssel im Browser. Entfernen kann nur, wer die Datei geschickt hat; 30 Tage wiederherstellbar.
 	const ANHANG_API = WH.anhang.url;
 	const ANHANG_MAX = 25 * 1024 * 1024, ANHANG_JE_NACHRICHT = 10, ANHANG_BILD_MAX_PX = 2560;
-	// Gleicher Text wie in chat/lib/anhaenge.js (Antwort, wenn Datenbank oder Workflow fehlen); ein Test hält beide gleich
+	// Gleicher Text wie in team/n8n/C_ChatAnhaenge.js (NICHT_EINGERICHTET, Antwort, wenn Datenbank oder Workflow fehlen); ein Test hält beide gleich
 	const ANHANG_NICHT_EINGERICHTET = 'Dateien im Chat sind noch nicht eingerichtet. Wie das geht, steht im Repo N8N-Automation in der Datei chat/README.md, Abschnitt „Dateien im Chat“. Bitte gib Timo Bescheid.';
-	// Erlaubte Endungen (gleiche Liste wie chat/lib/anhaenge.js und supabase/team_chat_anhaenge.sql)
+	// Erlaubte Endungen (gleiche Liste wie team/n8n/C_ChatAnhaenge.js und supabase/team_chat_anhaenge.sql)
 	const ANHANG_TYPEN = {
 		jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', heic: 'image/heic', heif: 'image/heif',
 		pdf: 'application/pdf',
@@ -2314,13 +2314,14 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 			chDateienZeigen(id);
 		});
 	}
-	// Mit der signierten Adresse direkt in den privaten Bucket laden (PUT, mit Fortschritt)
-	function anhPut(url, e, mime, neu) {
+	// Mit der signierten Adresse direkt in den privaten Speicher laden (PUT, mit Fortschritt).
+	// kopf: weitere Kopfzeilen von n8n (C_MedienSpeicher.uploadKopf: Supabase { x-upsert: false }, S3 keine); ohne Angabe wie bisher x-upsert.
+	function anhPut(url, e, mime, neu, kopf) {
 		return new Promise((ok, nein) => {
 			const x = new XMLHttpRequest();
 			x.open('PUT', url, true);
 			x.setRequestHeader('Content-Type', mime || e.mime);
-			x.setRequestHeader('x-upsert', 'false');
+			for (const [name, wert] of Object.entries(kopf && typeof kopf === 'object' ? kopf : { 'x-upsert': 'false' })) x.setRequestHeader(name, String(wert));
 			x.upload.onprogress = ev => { if (ev.lengthComputable) { e.fortschritt = ev.loaded / ev.total; neu(); } };
 			x.onload = () => x.status >= 200 && x.status < 300 ? ok() : nein(new Error('Hochladen abgelehnt (' + x.status + '). Bitte noch einmal senden.'));
 			x.onerror = () => nein(new Error('Hochladen abgebrochen (Netz). Bitte noch einmal senden.'));
@@ -2335,7 +2336,7 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 			e.status = 'laedt'; e.fehler = ''; e.fortschritt = 0; chDateienZeigen(id);
 			try {
 				const v = await anhangApi('vorbereiten', { chat_id: id, name: e.name, groesse: e.groesse, breite: e.breite || null, hoehe: e.hoehe || null });
-				await anhPut(v.url, e, v.mime, () => { if (CH.offen === id) chDateienZeigen(id); });
+				await anhPut(v.url, e, v.mime, () => { if (CH.offen === id) chDateienZeigen(id); }, v.kopf);
 				e.anhang_id = v.anhang_id; e.status = 'oben'; ids.push(v.anhang_id); chDateienZeigen(id);
 			} catch (x) { e.status = 'neu'; e.fehler = x.message; chDateienZeigen(id); throw new Error('„' + e.name + '“: ' + x.message); }
 		}

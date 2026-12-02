@@ -93,6 +93,11 @@ function teamPortalKonfig() {
 		supabase: { url: N8N_WEBHOOK_BASIS + 'team-chat-helfer',    workflow: 'TEAM: Chat-Helfer (Portal)',             id: 'Udi7cuPyYwWUlWGT' },
 		postgre:  { url: N8N_WEBHOOK_BASIS + 'team-chat-helfer-pg', workflow: 'TEAM: Chat-Helfer (Portal, PostgreSQL)', id: '' }
 	};
+	// Dateien im Team-Chat je Variante (team/n8n/bauen-chat-anhaenge.mjs); zur Variante 'postgre' gehört der eigene Medienspeicher (S3)
+	const ANHANG_API = {
+		supabase: { url: N8N_WEBHOOK_BASIS + 'team-anhang',    workflow: 'TEAM: Anhänge (Portal)',                  id: '26mU82EnBPDha4Fg' },
+		postgre:  { url: N8N_WEBHOOK_BASIS + 'team-anhang-pg', workflow: 'TEAM: Anhänge (Portal, PostgreSQL, S3)', id: '' }
+	};
 	// Register „Social Media“ (Uploads und Ideen) je Variante (team/n8n/bauen-social.mjs)
 	const SOCIAL_API = {
 		supabase: { url: N8N_WEBHOOK_BASIS + 'team-social',    workflow: 'TEAM: Social-Upload',                   id: 'ZfStqgtH3IZugnv5' },
@@ -129,7 +134,8 @@ function teamPortalKonfig() {
 			// Workflow je nach DATENBANK (oben). → index.html: HELFER_API
 			chatHelfer:  Object.prototype.hasOwnProperty.call(CHAT_HELFER_API, DATENBANK) ? CHAT_HELFER_API[DATENBANK] : CHAT_HELFER_API.supabase,
 			// Team-Chat: Dateianhänge. → index.html: ANHANG_API
-			anhang:      { url: N8N_WEBHOOK_BASIS + 'team-anhang',      workflow: 'TEAM: Anhänge (Portal)',                              id: '26mU82EnBPDha4Fg' },
+			// Workflow je nach DATENBANK (oben). → index.html: ANHANG_API
+			anhang:      Object.prototype.hasOwnProperty.call(ANHANG_API, DATENBANK) ? ANHANG_API[DATENBANK] : ANHANG_API.supabase,
 			// Register „Vertrieb“ (Twenty CRM). → index.html: VERTRIEB_API
 			vertrieb:    { url: N8N_WEBHOOK_BASIS + 'team-vertrieb',    workflow: 'TEAM: Vertrieb-Pipeline (Twenty)',                    id: 'cWDiokGOeQT5uFsY' },
 			// Register „Diktat“ (Transkription). → index.html: DIKTAT_API

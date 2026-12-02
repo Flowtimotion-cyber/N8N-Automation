@@ -2,8 +2,10 @@
 -- Bildet nach, was die SQL-Dateien in supabase/ von Supabase voraussetzen, damit sie unverändert laufen:
 --   - Rollen anon, authenticated, service_role (die SQL-Dateien vergeben Rechte an sie bzw. entziehen sie ihnen)
 --   - Schema extensions mit pgcrypto (gen_random_bytes, digest …)
---   - Schema storage mit den Tabellen buckets und objects (zwei Dateien legen dort ihre Buckets an bzw. setzen Policies);
---     die Dateien selbst liegen bei uns im Medienspeicher (C_MedienSpeicher_S3), diese Tabellen sind nur Verwaltung.
+--   - Schema storage mit der Tabelle buckets (zwei Dateien legen dort ihre Buckets an); die Dateien selbst liegen bei uns im
+--     Medienspeicher (C_MedienSpeicher_S3). storage.objects gibt es absichtlich NICHT: team_anhang_senden (team_chat_anhaenge.sql)
+--     prüft nur dann, ob eine Datei hochgeladen ist, wenn es storage.objects gibt; bei uns bliebe die Tabelle leer und jedes Senden
+--     mit Anhang schlüge fehl. Wurde sie früher angelegt: drop table if exists storage.objects; (siehe unten).
 -- Mehrfach ausführbar. Danach die Dateien aus supabase/ in der Reihenfolge von team/server/pg-schema.mjs einspielen
 -- (node team/server/pg-schema.mjs schreibt alles zusammen in team/n8n/out/pg-schema.sql).
 
@@ -26,13 +28,5 @@ create table if not exists storage.buckets (
 	created_at         timestamptz default now(),
 	updated_at         timestamptz default now()
 );
-create table if not exists storage.objects (
-	id         uuid primary key default extensions.gen_random_uuid(),
-	bucket_id  text references storage.buckets(id),
-	name       text,
-	owner      uuid,
-	metadata   jsonb,
-	created_at timestamptz default now(),
-	updated_at timestamptz default now()
-);
-alter table storage.objects enable row level security;
+-- Vorspann bis 02.12.2026 legte storage.objects an (falsch, siehe oben): wieder entfernen
+drop table if exists storage.objects;
