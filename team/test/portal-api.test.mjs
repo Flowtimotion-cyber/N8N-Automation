@@ -244,7 +244,7 @@ test('C_DataBase_Postgre: Beschreibung → parametrisiertes SQL, Werte nie im SQ
 		{ sql: 'UPDATE "team_projekte" AS z SET "name" = r."name" FROM json_populate_record(null::"team_projekte", $1::json) AS r WHERE z."projekt_id"::text = $2', params: ['{"name":"y"}', 'p 2/ä'] },
 		{ sql: 'UPDATE "team_zeiten" AS z SET "status" = r."status" FROM json_populate_record(null::"team_zeiten", $1::json) AS r WHERE z."zeit_id"::text IN (SELECT json_array_elements_text($2::json))', params: ['{"status":"eingereicht"}', '["z1","z,2"]'] },
 		{ sql: 'DELETE FROM "team_abrechnung" WHERE "abrechnung_id"::text = $1', params: ['ab1'] },
-		{ sql: 'SELECT "team_tn_haken"("p_tn" := $1, "p_wert" := $2, "p_datum" := $3) AS wert', params: ['t1', 'true', null] }
+		{ sql: 'SELECT "team_tn_haken"("p_tn" := $1, "p_wert" := $2, "p_datum" := $3) AS wert', params: ['t1', true, null] }
 	]);
 	assert.throws(() => dbLauf('C_DataBase_Postgre', 'C_DataBase_Postgre.sql(dataBase.neu("x; drop", { a: 1 }))'), /ungültiger Name/);
 	assert.throws(() => dbLauf('C_DataBase_Postgre', 'C_DataBase_Postgre.sql(dataBase.aendern("t", "id", 1, { "a\\" --": 1 }))'), /ungültiger Name/);

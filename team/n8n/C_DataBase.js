@@ -133,7 +133,8 @@ class C_DataBase {
 		if (/ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|socket hang up|timeout|timed out|connection terminated|(status code|httpCode\W{0,4})\s*5\d\d\b|"5\d\d"|"statusCode"\s*:\s*5\d\d\b/i.test(t)) {
 			return antwort('datenbank_nicht_erreichbar', 'Die Datenbank (' + wer + ') ist gerade nicht erreichbar. Bitte versuch es in ein paar Minuten noch einmal.');
 		}
-		const m = /"message"\s*:\s*"([^"]{1,200})/.exec(t);
+		// Text des Fehlers: aus dataBase.ergebnis (fehler) oder aus der Antwort der Datenbank (message)
+		const m = /"(?:fehler|message)"\s*:\s*"([^"]{1,200})/.exec(t);
 		return antwort('datenbank_fehler', 'Die Datenbank (' + wer + ') hat mit einem Fehler geantwortet' + (m ? ': ' + m[1] : '.'));
 	}
 

@@ -499,7 +499,7 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 <body>
 <div id="app"><div class="loading">Lade Team-Portal …</div></div>
 <!-- Konfiguration (n8n-Webhooks, Supabase, Adressen, Einstellungen). Nach Änderungen an konfig.js die Versionsnummer erhöhen. -->
-<script src="konfig.js?v=2"></script>
+<script src="konfig.js?v=3"></script>
 <!-- Meldungen (Hinweise, Warnungen, Fehler). Nach Änderungen an C_Meldung.js die Versionsnummer erhöhen. -->
 <script src="C_Meldung.js?v=1"></script>
 <dialog id="dlg"><div class="dlg" id="dlgInner"></div></dialog>
@@ -4964,13 +4964,15 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 		await socialApi('upload_status', { upload_id: u.upload_id, status: 'beauftragt', run_id: r.run_id });
 		return r.status === 'wartet_freigabe' ? 'Auftrag angelegt, wartet auf Timos Freigabe im KI Office.' : 'Auftrag an den Medien-Cutter angelegt.';
 	}
-	// Datei mit der signierten Adresse direkt in den Bucket laden (PUT, mit Fortschritt). Kein Supabase-Schlüssel im Browser.
-	function dateiHochladen(url, datei, mime, fortschritt) {
+	// Datei mit der signierten Adresse direkt in den Speicher laden (PUT, mit Fortschritt). Kein Schlüssel im Browser.
+	// kopf: weitere Kopfzeilen, die n8n mit der Adresse mitgibt (C_MedienSpeicher.uploadKopf: Supabase { x-upsert: false }, S3 keine).
+	// Ältere n8n-Fassungen geben keinen kopf mit: dann wie bisher x-upsert (Supabase).
+	function dateiHochladen(url, datei, mime, fortschritt, kopf) {
 		return new Promise((ok, nein) => {
 			const x = new XMLHttpRequest();
 			x.open('PUT', url, true);
 			x.setRequestHeader('Content-Type', mime || datei.type || 'application/octet-stream');
-			x.setRequestHeader('x-upsert', 'false');
+			for (const [name, wert] of Object.entries(kopf && typeof kopf === 'object' ? kopf : { 'x-upsert': 'false' })) x.setRequestHeader(name, String(wert));
 			x.upload.onprogress = ev => { if (ev.lengthComputable && fortschritt) fortschritt(ev.loaded / ev.total); };
 			x.onload = () => x.status >= 200 && x.status < 300 ? ok() : nein(new Error('Speicher: Upload abgelehnt (' + x.status + ').' + (x.status === 400 || x.status === 403 ? ' Die Upload-Adresse ist abgelaufen oder die Datei passt nicht. Bitte noch einmal versuchen.' : x.status === 413 ? ' Die Datei ist für den Speicher zu groß.' : '')));
 			x.onerror = () => nein(new Error('Verbindung: Upload abgebrochen (Netz). Bitte noch einmal versuchen.'));
@@ -5007,7 +5009,7 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 				s.textContent = 'Upload-Adresse holen …';
 				const u = await socialApi('upload_url', { dateiname: f.name, groesse: f.size, mime: f.type, thema: $('#up_t').value, kanal: $('#up_k').value, kontext: $('#up_x').value, einwilligung: true });
 				p.style.display = ''; s.textContent = 'Lädt hoch … 0 %';
-				await dateiHochladen(u.url, f, u.mime, q => { p.value = Math.round(q * 100); s.textContent = 'Lädt hoch … ' + Math.round(q * 100) + ' %'; });
+				await dateiHochladen(u.url, f, u.mime, q => { p.value = Math.round(q * 100); s.textContent = 'Lädt hoch … ' + Math.round(q * 100) + ' %'; }, u.kopf);
 				s.textContent = 'Hochgeladen, Auftrag wird angelegt …';
 				await socialApi('upload_status', { upload_id: u.upload_id, status: 'hochgeladen' });
 				let hinweis = 'Video hochgeladen.';
@@ -5051,7 +5053,7 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 					if (f.size > maxBild) throw new Error('Dateigröße: Das Bild ist größer als 20 MB.');
 					$('#id_st').textContent = 'Bild wird hochgeladen …';
 					const b = await socialApi('idee_bild_url', { dateiname: f.name, groesse: f.size, mime: f.type });
-					await dateiHochladen(b.url, f, b.mime, q => { $('#id_st').textContent = 'Bild wird hochgeladen … ' + Math.round(q * 100) + ' %'; });
+					await dateiHochladen(b.url, f, b.mime, q => { $('#id_st').textContent = 'Bild wird hochgeladen … ' + Math.round(q * 100) + ' %'; }, b.kopf);
 					bild_pfad = b.pfad;
 				}
 				await socialApi('idee_speichern', { idee_id: i.idee_id, link: $('#id_l').value.trim(), bild_pfad, titel: $('#id_t').value, quelle: $('#id_q').value, kanal: $('#id_k').value, warum_stark: $('#id_w').value, thema_fuer_uns: $('#id_u').value, status: $('#id_s').value });

@@ -109,7 +109,7 @@ export class C_DataBaseKnoten {
 		}
 		// S3: signieren (eigener Knoten; Upload- und Lese-Adressen sind damit fertig). Bei abruf zusätzlich die signierte
 		// Adresse abrufen (z. B. DELETE), ohne Zugangsdaten: Die Signatur steckt in der Adresse.
-		const signieren = `const ${id}${abruf ? 'Signieren' : ''} = node({ type: '${s.knoten}', version: 1, config: { name: ${JSON.stringify(abruf ? name + ': signieren' : name)}, ` +
+		const signieren = `const ${id}${abruf ? 'Signieren' : ''} = node({ type: '${s.knoten}', version: 1, config: { name: ${JSON.stringify(abruf ? name + ': signieren' : name)}, onError: 'continueRegularOutput', ` +
 			`parameters: { feld: ${JSON.stringify(feld)}, extern: ${JSON.stringify(s.extern)} }, credentials: ${s.zugang} } });`;
 		if (!abruf) return { kopf: signieren, kette: id };
 		const abrufen = `const ${id}Abrufen = node({ type: 'n8n-nodes-base.httpRequest', version: 4.5, config: { name: ${JSON.stringify(name + ': abrufen')}, executeOnce: true, alwaysOutputData: true, ` +

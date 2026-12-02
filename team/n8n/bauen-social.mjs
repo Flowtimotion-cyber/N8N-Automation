@@ -1,240 +1,293 @@
-// Baut die n8n-SDK-Datei für „TEAM: Social-Upload“ (Webhook team-social).
-// Start: node team/n8n/bauen-social.mjs → team/n8n/social.workflow.gen.js und team/n8n/out/social.supabase.workflow.json (zum Import)
+// Baut die n8n-SDK-Dateien für „TEAM: Social-Upload“, eine je Variante (Datenbank + Medienspeicher):
+//   supabase:  Supabase-Datenbank + Supabase-Storage    Webhook team-social      → team/n8n/social.workflow.gen.js
+//   postgre:   eigenes PostgreSQL + S3 (rclone, Hetzner) Webhook team-social-pg   → team/n8n/social.postgre.workflow.gen.js
+// Start: node team/n8n/bauen-social.mjs   (schreibt zusätzlich team/n8n/out/social.<variante>.workflow.json zum Import)
+//
 // Aktionen: laden, idee_speichern, idee_loeschen, idee_bild_url (signierte Upload-URL für ein Bild im öffentlichen Bereich social-ideen),
 // upload_url (signierte Upload-URL für den privaten Bereich medien-roh), upload_status (hochgeladen | beauftragt | geschnitten | fehler),
 // upload_loeschen (wer hochgeladen hat oder Admin: Datei + Status geloescht), upload_ansehen (befristete Lese-Adresse: wer hochgeladen hat,
 // Admin, alle bei Freigabe im Team), upload_teilen (nur wer hochgeladen hat: Freigabe im Team setzen oder zurücknehmen).
 // laden liefert zusätzlich den Posting-Kalender (Kennzahlen, Kontoverlauf, Wochenauswertung; supabase/team_social_kennzahlen.sql,
 // Logik team/n8n/social-kalender.js, Beschreibung team/SOCIAL-POSTING-KALENDER.md).
-// Die Portal-API v2 (kMuDaDmT9rCN5Vs2) bleibt unberührt.
 //
-// Aufbau: Die Code-Knoten bekommen vorangestellt (n8n-Code-Knoten können keine Dateien nachladen)
-//   C_DataBase + <Datenbank-Klasse> + C_MedienSpeicher + <Speicher-Klasse> + C_Social
-//   const dataBase = new <Datenbank-Klasse>();  const medienSpeicher = new <Speicher-Klasse>(…, C_Social.BEREICHE);
-// Was gelesen, geschrieben, hochgeladen oder gelöscht wird, legt C_Social fest (Aufträge in $json.db und $json.speicher);
-// die HTTP-Knoten führen diese Aufträge nur aus. Getestet: team/test/social.test.mjs, team/test/social.workflow.test.mjs.
-//
-// Varianten: bisher nur Supabase (Datenbank + Storage). Eine zweite Variante braucht eine eigene Speicher-Klasse
-// (z. B. C_MedienSpeicher_Rclone) und Ausführungsknoten für ihre Aufträge.
+// Aufbau (02.12.2026: alles über C_DataBase / C_MedienSpeicher, siehe team/n8n/C_DataBaseKnoten.mjs):
+//   - Die Code-Knoten bekommen vorangestellt (n8n-Code-Knoten können keine Dateien nachladen)
+//       C_DataBase + <Datenbank-Klasse> + C_MedienSpeicher + <Speicher-Klasse> + C_Social + Hilfen
+//   - Was gelesen, geschrieben, hochgeladen oder gelöscht wird, legt C_Social fest (Aufträge in $json.db und $json.speicher).
+//   - Ausführungsknoten aus C_DataBaseKnoten (je Variante HTTP-, Postgres- bzw. S3-Knoten) führen die Aufträge nur aus.
+//   - Die Code-Knoten danach lesen die Antworten nur mit dataBase.ergebnis / medienSpeicher.ergebnis; bei einem Fehler der
+//     Datenbank antwortet der Workflow mit fehlerAntwortVon (z. B. 503 „Datenbank gesperrt“) statt abzubrechen.
+// Die Supabase-Variante nutzt dabei Funktionen, die noch nicht gegen Supabase getestet sind (C_DataBase_Supabase.UNGETESTET):
+// Sie antwortet bis dahin mit „VORLÄUFIG gesperrt: …“. Live läuft bis zur Freigabe die vorige Fassung (Stand 30.11.2026).
+// Getestet: team/test/social.test.mjs, team/test/social.workflow.test.mjs (Simulator; PostgreSQL gegen PGlite).
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { C_DataBaseKnoten } from './C_DataBaseKnoten.mjs';
 
 const hier = dirname(fileURLToPath(import.meta.url));
 const lies = datei => readFileSync(join(hier, datei), 'utf8').replace(/\r\n/g, '\n');
 
-const SUPA = 'https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/';
-const STORAGE = 'https://llhwmzhvhluamxwemaqx.supabase.co/storage/v1/';
-const DB_KLASSE = 'C_DataBase_Supabase';
-const SPEICHER_KLASSE = 'C_MedienSpeicher_Supabase';
+const SUPA = C_DataBaseKnoten.DATENBANKEN.supabase.rest;
 const FEHLER_WORKFLOW = 'pka7MaqDJwuhjHpY';
-const WEBHOOK_ID = '2f6798f7-c86c-4a08-93c3-2182857e3b7b';	// webhookId des Knotens „Social-API“ im Live-Workflow
 
-export const KLASSEN = ['C_DataBase', DB_KLASSE, 'C_MedienSpeicher', SPEICHER_KLASSE, 'C_Social'];
-// Posting-Kalender (Timo, 30.11.2026): eigene kleine Bibliothek, nur im Knoten „Kalender anhängen“ (hält die übrigen Knoten klein).
-// Die vier Lese-Knoten dafür sprechen Supabase noch direkt an (nicht über C_DataBase); fehlt eine Tabelle, läuft „laden“ trotzdem.
+// Bereiche im S3-Speicher (rclone serve s3, team/server/): privat verschlüsselt, öffentlich im Webspace von hm-storage.de
+export const S3_BEREICHE = {
+	'medien-roh':   { oeffentlich: false, bucket: 'privat' },
+	'social-ideen': { oeffentlich: true,  bucket: 'oeffentlich', adresse: 'https://hm-storage.de/TeamPortalDB' }
+};
+
+export const VARIANTEN = {
+	supabase: {
+		db: 'supabase', speicher: 'supabase', name: 'TEAM: Social-Upload', webhook: 'team-social',
+		webhookId: '2f6798f7-c86c-4a08-93c3-2182857e3b7b',	// webhookId des Knotens „Social-API“ im Live-Workflow ZfStqgtH3IZugnv5
+		gen: 'social.workflow.gen.js', json: 'social.supabase.workflow.json'
+	},
+	postgre: {
+		db: 'postgre', speicher: 's3', name: 'TEAM: Social-Upload (PostgreSQL, S3)', webhook: 'team-social-pg',
+		webhookId: '6f3c1a52-9d0e-4b7a-8c21-5e4d3b2a1f90',
+		gen: 'social.postgre.workflow.gen.js', json: 'social.postgre.workflow.json'
+	}
+};
+
+const variante = kennung => {
+	const v = VARIANTEN[kennung];
+	if (!v) throw new Error('bauen-social: unbekannte Variante „' + kennung + '“ (bekannt: ' + Object.keys(VARIANTEN).join(', ') + ')');
+	return v;
+};
+
+// Posting-Kalender (Timo, 30.11.2026): eigene kleine Bibliothek, nur im Knoten „Kalender anhängen“ (hält die übrigen Knoten klein)
 export const KLIB = lies('social-kalender.js').replace(/^export /gm, '');
-export const LIB = KLASSEN.map(k => '// ===== ' + k + '.js =====\n' + lies(k + '.js').replace(/^export /gm, '').trim()).join('\n\n')
-	+ '\n\nconst dataBase = new ' + DB_KLASSE + '();\nconst medienSpeicher = new ' + SPEICHER_KLASSE + '(' + JSON.stringify(STORAGE) + ', C_Social.BEREICHE);\n';
 
-// newCredential('Name') statt fester ID: Der n8n-MCP-Import (create_workflow_from_code) übernimmt nur diese Form und hängt das
-// bestehende Credential „Supabase account“ (NpKrSLYxAsarf8ar) selbst an; feste {id, name}-Objekte lässt er leer (Befund 28.10.2026).
-const CRED_SUPA = "{ supabaseApi: newCredential('Supabase account') }";
+// Hilfen für die Code-Knoten (nach den Klassen eingefügt)
+const HILFEN = `// ===== Hilfen (team/n8n/bauen-social.mjs) =====
+// Ergebnis eines Datenbank- bzw. Speicher-Ausführungsknotens lesen
+const E = (knoten, auftrag) => dataBase.ergebnis($(knoten).all().map(i => i.json), auftrag);
+const SE = (knoten, auftrag) => medienSpeicher.ergebnis($(knoten).all().map(i => i.json), auftrag, 'speicher');
+// Antwort ans Portal, wenn die Datenbank nicht wollte (z. B. 503 „Datenbank gesperrt“)
+const dbFehler = e => { const f = dataBase.fehlerAntwortVon(e); return [{ json: { aktion: 'fehler', code: f.code, antwort: f.antwort } }]; };
+const speicherFehler = e => [{ json: { aktion: 'fehler', code: 502, antwort: { ok: false, fehler: 'Speicher: ' + e.fehler } } }];`;
 
-const jsQuelle = js => js.startsWith(LIB) ? 'LIB + ' + JSON.stringify(js.slice(LIB.length)) : js.startsWith(KLIB) ? 'KLIB + ' + JSON.stringify(js.slice(KLIB.length)) : JSON.stringify(js);
-const code = (name, js) => `node({ type: 'n8n-nodes-base.code', version: 2, config: { name: ${JSON.stringify(name)}, parameters: { mode: 'runOnceForAllItems', jsCode: ${jsQuelle(js)} } } })`;
-// text: Antwortformat „Text“. Supabase-Funktionen (rpc/…) antworten mit einem einfachen Text (z. B. der ID), nicht mit einem JSON-Objekt;
-// ohne „Text“ bricht der HTTP-Knoten mit „Response body is not valid JSON“ ab und das Portal bekommt keine Antwort (Fenster bleibt offen,
-// Fehler 21.11.2026). Die Adresse steht erst zur Laufzeit im Auftrag fest, deshalb ist „text“ je Knoten in AUSFUEHRUNG eingetragen.
-const supa = (name, method, pfad, body, extra = '', text = false) => `node({ type: 'n8n-nodes-base.httpRequest', version: 4.5, config: { name: ${JSON.stringify(name)}, executeOnce: true, alwaysOutputData: true,${extra} parameters: { method: '${method}', url: ${pfad}, authentication: 'predefinedCredentialType', nodeCredentialType: 'supabaseApi'${body ? `, sendBody: true, contentType: 'json', specifyBody: 'json', jsonBody: ${body}` : ''}, options: { timeout: 20000${text ? ", response: { response: { responseFormat: 'text' } }" : ''} } }, credentials: ${CRED_SUPA}, retryOnFail: true, maxTries: 3, waitBetweenTries: 1000 } })`;
-const e = s => `expr(${JSON.stringify(s)})`;
-// fall: Ausgang outputKey, wenn $json.aktion einer der Werte ist (ein Wert oder mehrere, dann „oder“)
-const fall = (key, werte = [key]) => `{ outputKey: '${key}', conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'strict' }, conditions: [${werte.map(w => `{ leftValue: expr('{{ $json.aktion }}'), operator: { type: 'string', operation: 'equals' }, rightValue: '${w}' }`).join(', ')}], combinator: '${werte.length > 1 ? 'or' : 'and'}' } }`;
+// Klassen + Objekte + Hilfen für eine Variante. ungetestetErlauben: nur für Tests (Sperre „VORLÄUFIG“ aufheben), nie in Dateien.
+export function libFuer(kennung, { ungetestetErlauben = false } = {}) {
+	const v = variante(kennung);
+	const db = C_DataBaseKnoten.datenbank(v.db), sp = C_DataBaseKnoten.speicherVariante(v.speicher);
+	const klassen = ['C_DataBase', db.klasse, 'C_MedienSpeicher', sp.klasse, 'C_Social'];
+	const speicherNeu = v.speicher === 's3'
+		? 'new C_MedienSpeicher_S3(' + JSON.stringify(S3_BEREICHE) + ')'
+		: 'new ' + sp.klasse + '(' + JSON.stringify(sp.basis) + ', C_Social.BEREICHE)';
+	return klassen.map(k => '// ===== ' + k + '.js =====\n' + lies(k + '.js').replace(/^export /gm, '').trim()).join('\n\n') +
+		(ungetestetErlauben ? '\n\n// NUR TEST: Sperre „VORLÄUFIG“ aufgehoben\n' + db.klasse + '.UNGETESTET = {}; ' + sp.klasse + '.UNGETESTET = {};' : '') +
+		'\n\nconst dataBase = new ' + db.klasse + '();\nconst medienSpeicher = ' + speicherNeu + ';\n\n' + HILFEN + '\n';
+}
 
-const A = "$('Anfrage prüfen').first().json";
-const L = "$('Upload prüfen').first().json";
-const ICH = "$('Mitglied prüfen').all().map(i => i.json).find(m => m && m.mitglied_id) || null";
-// Ausgänge von „Was tun?“; Ausgang „upload“ nimmt alle Aktionen an einem bestehenden Upload (C_Social.UPLOAD_AKTIONEN)
-const UPLOAD_AKTIONEN = ['upload_loeschen', 'upload_ansehen', 'upload_teilen'];
-const AKTIONEN = ['laden', 'idee_speichern', 'idee_loeschen', 'upload_url', 'upload_status', 'upload', 'fehler', 'idee_bild_url'];
-const fallAktion = key => key === 'upload' ? fall(key, UPLOAD_AKTIONEN) : fall(key);
+// Knoten, deren Ausgabe ein Speicher-Ergebnis ist (S3 mit Abruf: der zweite Knoten)
+const speicherAusgabe = (v, name, abruf) => v.speicher === 's3' && abruf ? name + ': abrufen' : name;
 
-// Ausführung eines Auftrags { methode, pfad, body }: Adresse = Basis + pfad, Body = JSON von body.
-// Methode und Antwortformat stehen fest im Knoten (text: true bei Supabase-Funktionen, siehe supa);
-// social.workflow.test.mjs prüft, dass beides zum Auftrag passt (Methode gleich, text genau bei pfad rpc/…).
-export const AUSFUEHRUNG = {
-	'Mitglied prüfen':          { methode: 'GET',    basis: SUPA,    auftrag: '$json.db' },
-	'Ideen laden':              { methode: 'GET',    basis: SUPA,    auftrag: A + '.db.ideen' },
-	'Uploads laden':            { methode: 'GET',    basis: SUPA,    auftrag: A + '.db.uploads' },
-	'Idee speichern':           { methode: 'POST',   basis: SUPA,    auftrag: A + '.db', body: true, text: true },
-	'Idee in Papierkorb':       { methode: 'POST',   basis: SUPA,    auftrag: A + '.db', body: true, text: true },
-	'Upload anlegen':           { methode: 'POST',   basis: SUPA,    auftrag: A + '.db', body: true, text: true },
-	'Upload-Adresse signieren': { methode: 'POST',   basis: STORAGE, auftrag: A + '.speicher', body: true, extra: " onError: 'continueRegularOutput'," },
-	'Bild-Adresse signieren':   { methode: 'POST',   basis: STORAGE, auftrag: A + '.speicher', body: true, extra: " onError: 'continueRegularOutput'," },
-	'Upload-Status setzen':     { methode: 'POST',   basis: SUPA,    auftrag: A + '.db', body: true, text: true },
-	'Upload suchen':            { methode: 'GET',    basis: SUPA,    auftrag: A + '.db' },
-	'Datei löschen':            { methode: 'DELETE', basis: STORAGE, auftrag: L + '.speicher', extra: " onError: 'continueRegularOutput'," },
-	'Als gelöscht markieren':   { methode: 'POST',   basis: SUPA,    auftrag: L + '.db', body: true, text: true },
-	'Lese-Adresse signieren':   { methode: 'POST',   basis: STORAGE, auftrag: L + '.speicher', body: true, extra: " onError: 'continueRegularOutput'," },
-	'Freigabe setzen':          { methode: 'POST',   basis: SUPA,    auftrag: L + '.db', body: true, text: true }
-};
-const ausfuehren = name => {
-	const x = AUSFUEHRUNG[name];
-	return supa(name, x.methode, e(`${x.basis}{{ ${x.auftrag}.pfad }}`), x.body ? e(`{{ JSON.stringify(${x.auftrag}.body) }}`) : null, x.extra, !!x.text);
-};
+export function sdkBauen(kennung, optionen = {}) {
+	const v = variante(kennung);
+	const LIB = libFuer(kennung, optionen);
+	const K = C_DataBaseKnoten;
+	const jsQuelle = js => js.startsWith(LIB) ? 'LIB + ' + JSON.stringify(js.slice(LIB.length)) : js.startsWith(KLIB) ? 'KLIB + ' + JSON.stringify(js.slice(KLIB.length)) : JSON.stringify(js);
+	const code = (name, js) => `node({ type: 'n8n-nodes-base.code', version: 2, config: { name: ${JSON.stringify(name)}, parameters: { mode: 'runOnceForAllItems', jsCode: ${jsQuelle(js)} } } })`;
+	const fall = (key, werte = [key]) => `{ outputKey: '${key}', conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'strict' }, conditions: [${werte.map(w => `{ leftValue: expr('{{ $json.aktion }}'), operator: { type: 'string', operation: 'equals' }, rightValue: '${w}' }`).join(', ')}], combinator: '${werte.length > 1 ? 'or' : 'and'}' } }`;
+	const A = "$('Anfrage prüfen').first().json";
+	const L = "$('Upload prüfen').first().json";
+	const UPLOAD_AKTIONEN = ['upload_loeschen', 'upload_ansehen', 'upload_teilen'];
+	const AKTIONEN = ['laden', 'idee_speichern', 'idee_loeschen', 'upload_url', 'upload_status', 'upload', 'fehler', 'idee_bild_url'];
+	const fallAktion = key => key === 'upload' ? fall(key, UPLOAD_AKTIONEN) : fall(key);
+	const db = (name, auftrag) => K.db(v.db, name, auftrag);
+	// Speicher: S3 braucht zum Löschen zwei Knoten (signieren, abrufen)
+	const sp = (name, id, abruf) => K.speicher(v.speicher, name, id, { abruf });
+	const upSign = sp('Upload-Adresse signieren', 'urlHolen', false);
+	const bildSign = sp('Bild-Adresse signieren', 'bildUrlHolen', false);
+	const dateiWeg = sp('Datei löschen', 'dateiWeg', true);
+	const leseSign = sp('Lese-Adresse signieren', 'leseHolen', false);
+	const KALENDER = [['kennzahlen', 'Kennzahlen laden'], ['posts', 'Beiträge mit Link laden'], ['konto', 'Konto laden'], ['auswertung', 'Auswertung laden']];
 
-const JS_EINGANG = `${LIB}
+	const JS_EINGANG = `${LIB}
 let b = $('Social-API').first().json.body || {};
 if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { b = {}; } }
 const t = String(b.token || '');
 const token = /^[a-f0-9]{20,64}$/.test(t) ? t : 'ungueltig';
 return [{ json: { token, aktion: String(b.aktion || ''), daten: (b.daten && typeof b.daten === 'object') ? b.daten : {}, db: C_Social.mitgliedLesen(dataBase, token) } }];`;
-const JS_ANFRAGE = `${LIB}
-const E = $('Eingang').first().json;
-const ich = E.token === 'ungueltig' ? null : (${ICH});
-return [{ json: C_Social.auftraege(C_Social.anfrage(ich, E.aktion, E.daten, Date.now()), dataBase, medienSpeicher) }];`;
-const JS_LADEN = `${LIB}
-const ich = ${ICH};
-const ideen = $('Ideen laden').all().map(i => i.json).filter(x => x && x.idee_id);
-const uploads = $('Uploads laden').all().map(i => i.json).filter(x => x && x.upload_id);
-return [{ json: { code: 200, antwort: C_Social.ladenAntwort(ideen, uploads, ich, medienSpeicher) } }];`;
-// Posting-Kalender: Tabellen aus supabase/team_social_kennzahlen.sql. Fehlen sie noch, liefern die Lese-Knoten einen Fehler-Eintrag → leere Listen.
-const JS_KALENDER = `${KLIB}
+	// Fehler beim Festlegen (z. B. „VORLÄUFIG gesperrt“) gehen als Antwort ans Portal, statt den Workflow abzubrechen
+	const JS_ANFRAGE = `${LIB}
+const E0 = $('Eingang').first().json;
+try {
+	const m = E('Mitglied prüfen', E0.db);
+	if (!m.ok) return dbFehler(m);
+	const ich = E0.token === 'ungueltig' ? null : (m.zeilen.find(z => z && z.mitglied_id) || null);
+	const r = C_Social.auftraege(C_Social.anfrage(ich, E0.aktion, E0.daten, Date.now()), dataBase, medienSpeicher);
+	if (r.aktion !== 'fehler') r.ich = { mitglied_id: ich.mitglied_id, rolle: ich.rolle, typ: ich.typ };
+	return [{ json: r }];
+} catch (e) {
+	return [{ json: { aktion: 'fehler', code: 500, antwort: { ok: false, fehler: String(e.message || e) } } }];
+}`;
+	const JS_LADEN = `${LIB}
+const a = ${A};
+const ideen = E('Ideen laden', a.db.ideen);
+if (!ideen.ok) return dbFehler(ideen);
+const uploads = E('Uploads laden', a.db.uploads);
+if (!uploads.ok) return dbFehler(uploads);
+// Kalender: fehlt eine Tabelle, bleibt die Liste leer (das Portal zeigt dann einen Hinweis statt Zahlen)
+const kalender = {};
+for (const [feld, knoten] of ${JSON.stringify(KALENDER)}) { const e = E(knoten, a.db[feld]); kalender[feld] = e.ok ? e.zeilen : []; }
+return [{ json: { code: 200, antwort: C_Social.ladenAntwort(ideen.zeilen, uploads.zeilen, a.ich, medienSpeicher), kalender } }];`;
+	const JS_KALENDER = `${KLIB}
 const a = $input.first().json || {};
-if (!a.antwort || a.antwort.ok === false) return [{ json: a }];
-const zeilen = (name, feld) => $(name).all().map(i => i.json).filter(x => x && x[feld]);
-const kal = kalenderDaten(zeilen('Kennzahlen laden', 'media_id'), zeilen('Beiträge mit Link laden', 'post_id'), zeilen('Konto laden', 'datum'), zeilen('Auswertung laden', 'woche'));
-return [{ json: { ...a, antwort: { ...a.antwort, ...kal } } }];`;
-// Lese-Knoten des Posting-Kalenders: [Name, Pfad unter rest/v1]
-export const KALENDER_LESEN = [
-	['Kennzahlen laden',        'team_social_kennzahlen?select=*&order=veroeffentlicht.desc&limit=200'],
-	['Beiträge mit Link laden', 'team_social?select=post_id,permalink,thema,hook,quelle,format&permalink=not.is.null&limit=500'],
-	['Konto laden',             'team_social_konto_tag?select=*&order=datum.desc&limit=90'],
-	['Auswertung laden',        'team_social_auswertung?select=*&order=woche.desc&limit=1']
-];
-const JS_BILD_URL = `${LIB}
+if (!a.antwort || a.antwort.ok === false || !a.kalender) return [{ json: { code: a.code, antwort: a.antwort } }];
+const k = a.kalender, mit = (L, feld) => (L || []).filter(x => x && x[feld]);
+const kal = kalenderDaten(mit(k.kennzahlen, 'media_id'), mit(k.posts, 'post_id'), mit(k.konto, 'datum'), mit(k.auswertung, 'woche'));
+return [{ json: { code: a.code, antwort: { ...a.antwort, ...kal } } }];`;
+	const gemeldet = (knoten, auftrag, antwort) => `${LIB}
 const a = ${A};
-const r = $input.first().json || {};
-const url = medienSpeicher.uploadAdresse(r);
-if (!url) return [{ json: { code: 502, antwort: { ok: false, fehler: 'Supabase hat keine Upload-Adresse für das Bild ausgestellt' + (r.message || r.error ? ': ' + (r.message || r.error) : '.') } } }];
-return [{ json: { code: 200, antwort: { ok: true, bucket: a.bild.bucket, pfad: a.bild.pfad, mime: a.bild.mime, url, bild_url: medienSpeicher.oeffentlicheAdresse(a.bild.bucket, a.bild.pfad), gueltig_sek: 7200 } } }];`;
-const JS_IDEE = `const a = ${A};
-return [{ json: { code: 200, antwort: { ok: true, id: a.idee.idee_id, idee: a.idee } } }];`;
-const JS_IDEE_WEG = `const a = ${A};
-return [{ json: { code: 200, antwort: { ok: true, id: a.idee_id, hinweis: 'In den Papierkorb verschoben, 30 Tage wiederherstellbar.' } } }];`;
-const JS_URL = `${LIB}
+const e = E(${JSON.stringify(knoten)}, ${auftrag});
+if (!e.ok) return dbFehler(e);
+return [{ json: { code: 200, antwort: ${antwort} } }];`;
+	const JS_IDEE = gemeldet('Idee speichern', 'a.db', '{ ok: true, id: a.idee.idee_id, idee: a.idee }');
+	const JS_IDEE_WEG = gemeldet('Idee in Papierkorb', 'a.db', "{ ok: true, id: a.idee_id, hinweis: 'In den Papierkorb verschoben, 30 Tage wiederherstellbar.' }");
+	const JS_STATUS = gemeldet('Upload-Status setzen', 'a.db', '{ ok: true, id: a.upload_id, status: a.status, run_id: a.run_id || null }');
+	// Der S3-Knoten liest den Auftrag aus $json.speicher; nach „Upload anlegen“ steht er dort nicht mehr
+	const JS_URL_VORBEREITEN = `return [{ json: { speicher: ${A}.speicher } }];`;
+	const JS_URL = `${LIB}
 const a = ${A};
-const r = $input.first().json || {};
-const url = medienSpeicher.uploadAdresse(r);
-if (!url) return [{ json: { code: 502, antwort: { ok: false, fehler: 'Supabase hat keine Upload-Adresse ausgestellt' + (r.message || r.error ? ': ' + (r.message || r.error) : '.') } } }];
-return [{ json: { code: 200, antwort: { ok: true, upload_id: a.upload.upload_id, bucket: a.upload.bucket, pfad: a.upload.pfad, mime: a.upload.mime, url, gueltig_sek: 7200 } } }];`;
-const JS_STATUS = `const a = ${A};
-return [{ json: { code: 200, antwort: { ok: true, id: a.upload_id, status: a.status, run_id: a.run_id || null } } }];`;
-const JS_UPLOAD_PRUEFEN = `${LIB}
+const d = E('Upload anlegen', a.db);
+if (!d.ok) return dbFehler(d);
+const s = SE(${JSON.stringify(speicherAusgabe(v, 'Upload-Adresse signieren', false))}, a.speicher);
+if (!s.ok) return speicherFehler(s);
+return [{ json: { code: 200, antwort: { ok: true, upload_id: a.upload.upload_id, bucket: a.upload.bucket, pfad: a.upload.pfad, mime: a.upload.mime, url: s.url, kopf: medienSpeicher.uploadKopf(), gueltig_sek: 7200 } } }];`;
+	const JS_BILD_URL = `${LIB}
 const a = ${A};
-const z = $('Upload suchen').all().map(i => i.json).find(x => x && x.upload_id);
+const s = SE(${JSON.stringify(speicherAusgabe(v, 'Bild-Adresse signieren', false))}, a.speicher);
+if (!s.ok) return speicherFehler(s);
+return [{ json: { code: 200, antwort: { ok: true, bucket: a.bild.bucket, pfad: a.bild.pfad, mime: a.bild.mime, url: s.url, kopf: medienSpeicher.uploadKopf(), bild_url: medienSpeicher.oeffentlicheAdresse(a.bild.bucket, a.bild.pfad), gueltig_sek: 7200 } } }];`;
+	const JS_UPLOAD_PRUEFEN = `${LIB}
+const a = ${A};
+const e = E('Upload suchen', a.db);
+if (!e.ok) return dbFehler(e);
+const z = e.zeilen.find(x => x && x.upload_id);
 return [{ json: C_Social.uploadAuftraege(a, z, dataBase, medienSpeicher) }];`;
-const JS_ANSEHEN = `${LIB}
+	// Löschen: Ist die Datei schon weg oder antwortet der Speicher nicht, wird der Eintrag trotzdem als gelöscht markiert (wie bisher)
+	const JS_GELOESCHT = `${LIB}
 const l = ${L};
-const r = $input.first().json || {};
-const url = medienSpeicher.leseAdresse(r);
-if (!url) return [{ json: { code: 502, antwort: { ok: false, fehler: 'Der Speicher hat keine Adresse zum Ansehen ausgestellt' + (r.message || r.error ? ': ' + (r.message || r.error) : '.') } } }];
-return [{ json: { code: 200, antwort: { ok: true, id: l.upload_id, url, gueltig_sek: l.gueltig_sek } } }];`;
-const JS_GETEILT = `const l = ${L};
+const e = E('Als gelöscht markieren', l.db);
+if (!e.ok) return dbFehler(e);
+return [{ json: { code: 200, antwort: { ok: true, id: l.upload_id, hinweis: 'Rohvideo gelöscht. Der Eintrag bleibt als „gelöscht“ sichtbar.' } } }];`;
+	const JS_ANSEHEN = `${LIB}
+const l = ${L};
+const s = SE(${JSON.stringify(speicherAusgabe(v, 'Lese-Adresse signieren', false))}, l.speicher);
+if (!s.ok) return speicherFehler(s);
+return [{ json: { code: 200, antwort: { ok: true, id: l.upload_id, url: s.url, gueltig_sek: l.gueltig_sek } } }];`;
+	const JS_GETEILT = `${LIB}
+const l = ${L};
+const e = E('Freigabe setzen', l.db);
+if (!e.ok) return dbFehler(e);
 return [{ json: { code: 200, antwort: { ok: true, id: l.upload_id, im_team: l.im_team, hinweis: l.im_team ? 'Das Video ist jetzt für alle im Team sichtbar.' : 'Das Video ist nicht mehr im Team freigegeben.' } } }];`;
-const JS_GELOESCHT = `const a = ${A};
-return [{ json: { code: 200, antwort: { ok: true, id: a.upload_id, hinweis: 'Rohvideo gelöscht. Der Eintrag bleibt als „gelöscht“ sichtbar.' } } }];`;
 
-export const SDK = `// GENERIERT von team/n8n/bauen-social.mjs – nicht von Hand ändern.
-// TEAM: Social-Upload. Webhook team-social, aufgerufen vom Team-Portal (docs/team/index.html, Register „Social Media“).
+	const dbBeschreibung = v.db === 'supabase' ? 'Supabase (PostgREST)' : 'eigenes PostgreSQL (Credential „Postgres account“)';
+	const spBeschreibung = v.speicher === 'supabase'
+		? 'Supabase-Storage: Rohvideos im privaten Bucket „medien-roh“, Bilder zu Ideen im öffentlichen Bucket „social-ideen“'
+		: 'S3 (rclone auf dem Hetzner-Server): Rohvideos im privaten Bereich (verschlüsselt), Bilder zu Ideen öffentlich unter https://hm-storage.de/TeamPortalDB';
+	return `// GENERIERT von team/n8n/bauen-social.mjs (Variante „${kennung}“) – nicht von Hand ändern.
+// ${v.name}. Webhook ${v.webhook}, aufgerufen vom Team-Portal (docs/team/index.html, Register „Social Media“).
 // Aktionen: laden, idee_speichern, idee_loeschen, idee_bild_url, upload_url, upload_status, upload_loeschen, upload_ansehen, upload_teilen.
 // Zugriff: aktive Teammitglieder mit Portal-Token; Agenten nur laden und upload_status. Ein Video ansehen: wer es hochgeladen hat, Admins,
 // und alle, wenn es im Team freigegeben ist; freigeben nur, wer es hochgeladen hat; löschen, wer es hochgeladen hat, und Admins.
-// Rohvideos liegen im privaten Bereich „medien-roh“, Bilder zu Ideen im öffentlichen Bereich „social-ideen“ (Supabase-Buckets). Der Browser bekommt signierte Adressen (Upload 2 h, Ansehen 1 h), nie einen Supabase-Schlüssel.
+// Datenbank: ${dbBeschreibung}. Speicher: ${spBeschreibung}.
+// Der Browser bekommt signierte Adressen (Upload 2 h, Ansehen 1 h), nie einen Schlüssel.
 import { workflow, node, trigger, switchCase, expr, newCredential } from '@n8n/workflow-sdk';
 
-// Gemeinsame Klassen aus team/n8n (${KLASSEN.join(', ')}; getestet), in den Code-Knoten vorangestellt
+// Gemeinsame Klassen aus team/n8n (getestet), in den Code-Knoten vorangestellt
 const LIB = ${JSON.stringify(LIB)};
 // Posting-Kalender (team/n8n/social-kalender.js), nur im Knoten „Kalender anhängen“
 const KLIB = ${JSON.stringify(KLIB)};
 
-const api = trigger({ type: 'n8n-nodes-base.webhook', version: 2.1, config: { name: 'Social-API', parameters: { httpMethod: 'POST', path: 'team-social', responseMode: 'responseNode', options: { allowedOrigins: 'https://flowtimotion-cyber.github.io' } } } });
+const api = trigger({ type: 'n8n-nodes-base.webhook', version: 2.1, config: { name: 'Social-API', parameters: { httpMethod: 'POST', path: '${v.webhook}', responseMode: 'responseNode', options: { allowedOrigins: 'https://flowtimotion-cyber.github.io' } } } });
 const eingang = ${code('Eingang', JS_EINGANG)};
-const mitglied = node({ type: 'n8n-nodes-base.httpRequest', version: 4.5, config: { name: 'Mitglied prüfen', executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput', parameters: { method: '${AUSFUEHRUNG['Mitglied prüfen'].methode}', url: ${e(`${SUPA}{{ $json.db.pfad }}`)}, authentication: 'predefinedCredentialType', nodeCredentialType: 'supabaseApi', options: { timeout: 15000 } }, credentials: ${CRED_SUPA} } });
+const mitglied = ${db('Mitglied prüfen', "$('Eingang').first().json.db")};
 const anfrage = ${code('Anfrage prüfen', JS_ANFRAGE)};
 const wasTun = switchCase({ version: 3.2, config: { name: 'Was tun?', parameters: { rules: { values: [${AKTIONEN.map(fallAktion).join(', ')}] } } } });
 const antwort = node({ type: 'n8n-nodes-base.respondToWebhook', version: 1.5, config: { name: 'Antwort senden', parameters: { respondWith: 'json', responseBody: expr('{{ JSON.stringify($json.antwort) }}'), options: { responseCode: expr('{{ $json.code }}') } } } });
 
-// laden
-const ideenLaden = ${ausfuehren('Ideen laden')};
-const uploadsLaden = ${ausfuehren('Uploads laden')};
-${KALENDER_LESEN.map(([name, pfad], i) => `const kalenderLesen${i} = ${supa(name, 'GET', "'" + SUPA + pfad + "'", null, " onError: 'continueRegularOutput',")};`).join('\n')}
+// laden (mit Posting-Kalender)
+const ideenLaden = ${db('Ideen laden', A + '.db.ideen')};
+const uploadsLaden = ${db('Uploads laden', A + '.db.uploads')};
+${KALENDER.map(([feld, name], i) => `const kalenderLesen${i} = ${db(name, A + '.db.' + feld)};`).join('\n')}
 const ladenBauen = ${code('Laden bauen', JS_LADEN)};
 const kalenderAnhaengen = ${code('Kalender anhängen', JS_KALENDER)};
 // idee_speichern
-const ideeSpeichern = ${ausfuehren('Idee speichern')};
+const ideeSpeichern = ${db('Idee speichern', A + '.db')};
 const ideeMelden = ${code('Idee melden', JS_IDEE)};
 // idee_loeschen → Papierkorb (team_loeschen, Art „idee“)
-const ideeWeg = ${ausfuehren('Idee in Papierkorb')};
+const ideeWeg = ${db('Idee in Papierkorb', A + '.db')};
 const ideeWegMelden = ${code('Papierkorb melden', JS_IDEE_WEG)};
-// upload_url: Eintrag anlegen, dann signierte Upload-Adresse holen (service_role; der Browser lädt damit direkt in den Bereich)
-const uploadAnlegen = ${ausfuehren('Upload anlegen')};
-const urlHolen = ${ausfuehren('Upload-Adresse signieren')};
+// upload_url: Eintrag anlegen, dann befristete Upload-Adresse holen (der Browser lädt damit direkt in den Speicher)
+const uploadAnlegen = ${db('Upload anlegen', A + '.db')};
+const urlVorbereiten = ${code('Upload-Adresse vorbereiten', JS_URL_VORBEREITEN)};
+${upSign.kopf}
 const urlMelden = ${code('Upload-Adresse melden', JS_URL)};
-// idee_bild_url: signierte Upload-Adresse für ein Bild im öffentlichen Bereich social-ideen (kein Tabelleneintrag; der Pfad kommt mit idee_speichern)
-const bildUrlHolen = ${ausfuehren('Bild-Adresse signieren')};
+// idee_bild_url: befristete Upload-Adresse für ein Bild im öffentlichen Bereich social-ideen (kein Tabelleneintrag; der Pfad kommt mit idee_speichern)
+${bildSign.kopf}
 const bildUrlMelden = ${code('Bild-Adresse melden', JS_BILD_URL)};
 // upload_status
-const statusSetzen = ${ausfuehren('Upload-Status setzen')};
+const statusSetzen = ${db('Upload-Status setzen', A + '.db')};
 const statusMelden = ${code('Status melden', JS_STATUS)};
 // upload_loeschen, upload_ansehen, upload_teilen: Zeile lesen, Rechte prüfen (C_Social.uploadAuftraege), dann
-//   loeschen: Datei aus dem Bereich, Eintrag auf „geloescht“;  ansehen: befristete Lese-Adresse;  teilen: Freigabe im Team setzen
-const uploadSuchen = ${ausfuehren('Upload suchen')};
+//   loeschen: Datei aus dem Speicher, Eintrag auf „geloescht“;  ansehen: befristete Lese-Adresse;  teilen: Freigabe im Team setzen
+const uploadSuchen = ${db('Upload suchen', A + '.db')};
 const uploadPruefen = ${code('Upload prüfen', JS_UPLOAD_PRUEFEN)};
 const mitUpload = switchCase({ version: 3.2, config: { name: 'Was mit dem Upload?', parameters: { rules: { values: [${fall('loeschen')}, ${fall('ansehen')}, ${fall('teilen')}, ${fall('fehler')}] } } } });
-const dateiWeg = ${ausfuehren('Datei löschen')};
-const geloeschtSetzen = ${ausfuehren('Als gelöscht markieren')};
+${dateiWeg.kopf}
+const geloeschtSetzen = ${db('Als gelöscht markieren', L + '.db')};
 const geloeschtMelden = ${code('Gelöscht melden', JS_GELOESCHT)};
-const leseHolen = ${ausfuehren('Lese-Adresse signieren')};
+${leseSign.kopf}
 const leseMelden = ${code('Lese-Adresse melden', JS_ANSEHEN)};
-const freigabeSetzen = ${ausfuehren('Freigabe setzen')};
+const freigabeSetzen = ${db('Freigabe setzen', L + '.db')};
 const freigabeMelden = ${code('Freigabe melden', JS_GETEILT)};
 
-export default workflow('team-social', 'TEAM: Social-Upload')
+export default workflow('${v.webhook}', '${v.name}')
 	.add(api).to(eingang).to(mitglied).to(anfrage)
 	.to(wasTun
-		.onCase(0, ideenLaden.to(uploadsLaden)${KALENDER_LESEN.map((x, i) => `.to(kalenderLesen${i})`).join('')}.to(ladenBauen).to(kalenderAnhaengen).to(antwort))
+		.onCase(0, ideenLaden.to(uploadsLaden)${KALENDER.map((x, i) => `.to(kalenderLesen${i})`).join('')}.to(ladenBauen).to(kalenderAnhaengen).to(antwort))
 		.onCase(1, ideeSpeichern.to(ideeMelden).to(antwort))
 		.onCase(2, ideeWeg.to(ideeWegMelden).to(antwort))
-		.onCase(3, uploadAnlegen.to(urlHolen).to(urlMelden).to(antwort))
+		.onCase(3, uploadAnlegen.to(urlVorbereiten).to(${upSign.kette}).to(urlMelden).to(antwort))
 		.onCase(4, statusSetzen.to(statusMelden).to(antwort))
 		.onCase(5, uploadSuchen.to(uploadPruefen).to(mitUpload
-			.onCase(0, dateiWeg.to(geloeschtSetzen).to(geloeschtMelden).to(antwort))
-			.onCase(1, leseHolen.to(leseMelden).to(antwort))
+			.onCase(0, ${dateiWeg.kette}.to(geloeschtSetzen).to(geloeschtMelden).to(antwort))
+			.onCase(1, ${leseSign.kette}.to(leseMelden).to(antwort))
 			.onCase(2, freigabeSetzen.to(freigabeMelden).to(antwort))
 			.onCase(3, antwort)))
 		.onCase(6, antwort)
-		.onCase(7, bildUrlHolen.to(bildUrlMelden).to(antwort)));
+		.onCase(7, ${bildSign.kette}.to(bildUrlMelden).to(antwort)));
 `;
+}
+
+// Für Tests: Klassen der Supabase-Variante (wie bisher exportiert)
+export const LIB = libFuer('supabase');
+export const SDK = sdkBauen('supabase');
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-	writeFileSync(join(hier, 'social.workflow.gen.js'), SDK);
-	console.log('geschrieben: team/n8n/social.workflow.gen.js', SDK.length, 'Zeichen');
-	// Zum Einspielen über die n8n-Oberfläche (Live-Workflow ZfStqgtH3IZugnv5 öffnen, „Import from File…“):
-	// gleicher Webhook-Pfad und gleiche webhookId wie live, Fehler-Workflow wie bei allen TEAM-Workflows.
 	const { sdkNachJson } = await import('./bauen-testkopien.mjs');
-	const wf = sdkNachJson(join(hier, 'social.workflow.gen.js'), { executionOrder: 'v1', availableInMCP: true, errorWorkflow: FEHLER_WORKFLOW });
-	wf.nodes.find(n => n.type === 'n8n-nodes-base.webhook').webhookId = WEBHOOK_ID;
 	mkdirSync(join(hier, 'out'), { recursive: true });
-	writeFileSync(join(hier, 'out', 'social.supabase.workflow.json'), JSON.stringify(wf, null, '\t') + '\n');
-	console.log('geschrieben: team/n8n/out/social.supabase.workflow.json', wf.nodes.length, 'Knoten');
+	for (const [kennung, v] of Object.entries(VARIANTEN)) {
+		writeFileSync(join(hier, v.gen), sdkBauen(kennung));
+		console.log('geschrieben: team/n8n/' + v.gen);
+		// Zum Einspielen über die n8n-Oberfläche („Import from File…“): Webhook-Pfad und webhookId fest, Fehler-Workflow wie bei allen TEAM-Workflows
+		const wf = sdkNachJson(join(hier, v.gen), { executionOrder: 'v1', availableInMCP: true, errorWorkflow: FEHLER_WORKFLOW });
+		wf.nodes.find(n => n.type === 'n8n-nodes-base.webhook').webhookId = v.webhookId;
+		writeFileSync(join(hier, 'out', v.json), JSON.stringify(wf, null, '\t') + '\n');
+		const db = C_DataBaseKnoten.datenbank(v.db), sp = C_DataBaseKnoten.speicherVariante(v.speicher);
+		const offen = [db.klasse, sp.klasse].filter(k => /UNGETESTET = \{\s*'/.test(lies(k + '.js')));
+		console.log('geschrieben: team/n8n/out/' + v.json + ' (' + wf.nodes.length + ' Knoten)' + (offen.length ? '  ⚠ VORLÄUFIG gesperrt bis zum Test: ' + offen.join(', ') : ''));
+	}
 
 	// ---------- Ergänzung für „SOCIAL: Instagram Momentaufnahme täglich (Momentum)“ (n8n AocTzMhjKY7hClg3), von Timo 30.11.2026 ----------
 	// Schreibt nach den beiden n8n-Tabellen zusätzlich die Portal-Tabellen team_social_kennzahlen und team_social_konto_tag.
 	// Einspielen: Operationen per n8n-MCP update_workflow (workflowId AocTzMhjKY7hClg3), danach publish_workflow.
 	// Fehler beim Schreiben brechen die Momentaufnahme nicht ab. Schlanke Fassung: nur num, kennzahlZeile, kontoZeile aus social-kalender.js.
-	// (Die Ergänzung für „TEAM: Social-Upload“ als Patch, team/n8n/social-upload-kalender.patch.json, ist eingespielt und wird nicht mehr
-	// erzeugt: Die Gesamtfassung oben enthält den Kalender.)
+	// (Wird beim Umbau der Momentaufnahme auf C_DataBase durch einen eigenen Generator ersetzt.)
 	const nurFunktionen = (...namen) => namen.map(n => { const m = new RegExp('^(?:const ' + n + ' = .*|function ' + n + '\\([\\s\\S]*?\\n\\})$', 'm').exec(KLIB); if (!m) throw new Error('fehlt in social-kalender.js: ' + n); return m[0]; }).join('\n');
 	const JS_PORTAL = `// Posting-Kalender: Zeilen der Momentaufnahme für die Portal-Tabellen (Logik: team/n8n/social-kalender.js, kennzahlZeile/kontoZeile).
 ${nurFunktionen('num', 'kennzahlZeile', 'kontoZeile')}

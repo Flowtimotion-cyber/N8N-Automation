@@ -25,6 +25,10 @@ class C_MedienSpeicher {
 	// Aus der Antwort auf uploadAdresseHolen die vollständige Upload-Adresse machen (oder null)
 	uploadAdresse(antwort) { this.fehlt('uploadAdresse'); }
 
+	// Kopfzeilen, die der Browser beim Hochladen (PUT an die Upload-Adresse) zusätzlich zu Content-Type schicken muss.
+	// Das Portal setzt genau diese (n8n gibt sie mit der Upload-Adresse heraus); Standard: keine.
+	uploadKopf() { return {}; }
+
 	// Auftrag: befristete Adresse holen, unter der der Browser eine Datei ansehen oder herunterladen kann (auch in privaten Bereichen)
 	leseAdresseHolen(bereich, pfad, sekunden) { this.fehlt('leseAdresseHolen'); }
 

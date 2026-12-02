@@ -79,7 +79,7 @@ class C_MedienSpeicher_S3 extends C_MedienSpeicher {
 		}
 		const t = i[feld] || {};
 		const url = C_MedienSpeicher_S3.adresseAus(t.antwort || t);
-		if (!url) return { ok: false, url: null, fehler: String(i.error || t.fehler || 'Der Speicher hat keine Adresse ausgestellt.').slice(0, 500), status: 0 };
+		if (!url) return { ok: false, url: null, fehler: String(i.fehler || i.error || t.fehler || 'Der Speicher hat keine Adresse ausgestellt.').slice(0, 500), status: 0 };
 		return { ok: true, url, status: 200 };
 	}
 

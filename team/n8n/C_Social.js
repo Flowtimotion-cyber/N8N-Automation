@@ -197,7 +197,7 @@ export class C_Social {
 
 	/**
 	 * Ergebnis von C_Social.anfrage um die Aufträge der Aktion ergänzen:
-	 *   r.db        Datenbank-Auftrag (bei „laden“: { ideen, uploads })
+	 *   r.db        Datenbank-Auftrag (bei „laden“: { ideen, uploads, kennzahlen, posts, konto, auswertung })
 	 *   r.speicher  Speicher-Auftrag (befristete Upload-Adresse)
 	 */
 	static auftraege(r, dataBase, medienSpeicher) {
@@ -205,7 +205,12 @@ export class C_Social {
 			case 'laden':
 				r.db = {
 					ideen:   dataBase.lesen('team_social_ideen', { sortierung: ['geaendert desc'], limit: 200 }),
-					uploads: dataBase.lesen('team_social_uploads', { wo: [['status', '<>', 'geloescht']], sortierung: ['erstellt desc'], limit: 50 })
+					uploads: dataBase.lesen('team_social_uploads', { wo: [['status', '<>', 'geloescht']], sortierung: ['erstellt desc'], limit: 50 }),
+					// Posting-Kalender (team/n8n/social-kalender.js, supabase/team_social_kennzahlen.sql). Fehlen die Tabellen, bleibt „laden“ heil (leere Listen).
+					kennzahlen: dataBase.lesen('team_social_kennzahlen', { sortierung: ['veroeffentlicht desc'], limit: 200 }),
+					posts:      dataBase.lesen('team_social', { spalten: ['post_id', 'permalink', 'thema', 'hook', 'quelle', 'format'], wo: [['permalink', 'nicht leer']], limit: 500 }),
+					konto:      dataBase.lesen('team_social_konto_tag', { sortierung: ['datum desc'], limit: 90 }),
+					auswertung: dataBase.lesen('team_social_auswertung', { sortierung: ['woche desc'], limit: 1 })
 				};
 				break;
 			case 'idee_speichern':

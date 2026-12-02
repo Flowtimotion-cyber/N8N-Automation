@@ -58,13 +58,18 @@ function teamPortalKonfig() {
 	// Gemeinsame Basis aller Portal-Webhooks
 	const N8N_WEBHOOK_BASIS = N8N_INSTANZ + '/webhook/';
 
-	// Datenbank hinter der Portal-API: 'supabase' oder 'postgre'.
-	// Für jede Variante gibt es einen eigenen n8n-Workflow (gebaut von team/n8n/bauen.mjs); das Portal spricht nur
-	// den hier gewählten an. Ist dessen Workflow in n8n nicht eingerichtet, zeigt das Portal eine Fehlermeldung und stoppt.
+	// Datenbank hinter der Portal-API und den schon umgestellten Bereichen (Social): 'supabase' oder 'postgre'.
+	// Für jede Variante gibt es einen eigenen n8n-Workflow (gebaut von team/n8n/bauen.mjs bzw. bauen-social.mjs); das Portal spricht nur
+	// den hier gewählten an. Zur Variante 'postgre' gehört beim Social-Bereich der eigene Medienspeicher (S3) statt Supabase-Storage. Ist dessen Workflow in n8n nicht eingerichtet, zeigt das Portal eine Fehlermeldung und stoppt.
 	const DATENBANK = 'supabase'; // 'postgre';
 	const PORTAL_API = {
 		supabase: { name: 'Supabase',   url: N8N_WEBHOOK_BASIS + 'team-api-v2',    workflow: 'TEAM: Portal-API v2 (Supabase, Agenten)',   id: 'kMuDaDmT9rCN5Vs2' },
 		postgre:  { name: 'PostgreSQL', url: N8N_WEBHOOK_BASIS + 'team-api-v2-pg', workflow: 'TEAM: Portal-API v2 (PostgreSQL, Agenten)', id: '' }
+	};
+	// Register „Social Media“ (Uploads und Ideen) je Variante (team/n8n/bauen-social.mjs)
+	const SOCIAL_API = {
+		supabase: { url: N8N_WEBHOOK_BASIS + 'team-social',    workflow: 'TEAM: Social-Upload',                   id: 'ZfStqgtH3IZugnv5' },
+		postgre:  { url: N8N_WEBHOOK_BASIS + 'team-social-pg', workflow: 'TEAM: Social-Upload (PostgreSQL, S3)', id: '' }
 	};
 
 	const n8n = {
@@ -106,7 +111,8 @@ function teamPortalKonfig() {
 			// Register „Kurs & Teilnehmer“ (Klassenbuch aus Notion). → index.html: KB_API
 			klassenbuch: { url: N8N_WEBHOOK_BASIS + 'team-klassenbuch', workflow: 'TEAM: Klassenbuch (Notion → Portal)',                 id: 'nej6aYHT2S7Ztip2' },
 			// Register „Social Media“ (Uploads und Ideen). → index.html: SOCIAL_API
-			social:      { url: N8N_WEBHOOK_BASIS + 'team-social',      workflow: 'TEAM: Social-Upload',                                 id: 'ZfStqgtH3IZugnv5' },
+			// Workflow je nach DATENBANK (oben). → index.html: SOCIAL_API
+			social:      Object.prototype.hasOwnProperty.call(SOCIAL_API, DATENBANK) ? SOCIAL_API[DATENBANK] : SOCIAL_API.supabase,
 			// Register „Social Media“ (Kommentare und Änderungswünsche im Kalender). → index.html: SKOMMENTAR_API
 			skommentare: { url: N8N_WEBHOOK_BASIS + 'team-social-kommentare', workflow: 'TEAM: Social-Kommentare (Portal)',               id: '5ycEJzTTwsxgtLYN' },
 			// Register „KI Office“. → index.html: OFFICE_API

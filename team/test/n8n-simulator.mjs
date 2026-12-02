@@ -1,8 +1,13 @@
 // Kleiner Simulator für n8n-SDK-Dateien (*.workflow.gen.js) in Tests: führt einen Workflow ohne n8n aus.
 //   - lädt die SDK-Datei mit nachgebauten SDK-Funktionen (workflow, node, trigger, switchCase, expr, newCredential)
-//   - Code-Knoten laufen in vm (wie im n8n-Code-Knoten: $, $input; kein require)
-//   - HTTP-Knoten werden nicht ausgeführt: Methode, Adresse und Body werden ausgewertet und mitgeschrieben,
-//     die Antwort liefert der Test (antworten[Knotenname](anfrage) → Liste von json-Objekten)
+//   - Code-Knoten laufen in vm (wie im n8n-Code-Knoten: $, $input; kein require, kein URL)
+//   - HTTP-Knoten werden nicht ausgeführt: Methode, Adresse, Body und Prefer-Kopfzeile werden ausgewertet und mitgeschrieben,
+//     die Antwort liefert der Test (antworten[Knotenname](anfrage) → Liste von json-Objekten). Bei Knoten mit voller Antwort
+//     (fullResponse, wie C_DataBaseKnoten sie baut) wird daraus { statusCode, body } wie bei n8n: Hat das erste Objekt ein
+//     statusCode, gilt es als Fehlerantwort; Tabellen-Abfragen (rest/v1/<tabelle>) bekommen die Liste als body, sonst das erste Objekt.
+//   - Postgres-Knoten: führt SQL und Parameter mit datenbank(sql, params) aus (z. B. PGlite); Zeilen als Items, ohne Zeilen ein
+//     leeres Item, Fehler als { error } (wie onError: continueRegularOutput)
+//   - Knoten „Medienspeicher: Adresse signieren“ (CUSTOM.medienSpeicherS3): signiert mit s3.klasse.signierteAdresse und s3.zugang
 //   - Switch-Knoten: Regeln „$json.aktion equals …“; Respond-to-Webhook beendet den Lauf
 // Abgebildet ist nur, was die Team-Workflows benutzen (executeOnce, alwaysOutputData, onError continueRegularOutput).
 import { readFileSync } from 'node:fs';
@@ -36,8 +41,9 @@ export function workflowLaden(datei) {
 	return { id: kopfdaten.id, name: kopfdaten.name, knoten };
 }
 
-// Läuft den Workflow ab dem Knoten nach dem Trigger. kontext: zusätzliche Globale für vm (z. B. festes Date, Math)
-export function ausfuehren(wf, { body, antworten = {}, kontext = {} }) {
+// Läuft den Workflow ab dem Knoten nach dem Trigger. kontext: zusätzliche Globale für vm (z. B. festes Date, Math).
+// datenbank: async (sql, params) → Zeilen (für Postgres-Knoten); s3: { klasse, zugang, jetzt } (für den Signier-Knoten)
+export async function ausfuehren(wf, { body, antworten = {}, kontext = {}, datenbank = null, s3 = null }) {
 	const ausgaben = {};
 	const anfragen = [];
 	const trigger = [...wf.knoten.values()].find(n => /webhook$/.test(n.type));
@@ -65,13 +71,55 @@ export function ausfuehren(wf, { body, antworten = {}, kontext = {} }) {
 			const ctx = vm.createContext({ ...globale, $, $input: { first: () => eingabe[0], all: () => eingabe } });
 			aus = JSON.parse(JSON.stringify(vm.runInContext('(function(){\n' + p.jsCode + '\n})()', ctx)));
 		} else if (n.type === 'n8n-nodes-base.httpRequest') {
-			const anfrage = { knoten: n.name, methode: p.method, url: auswerten(p.url, eingabe) };
+			const anfrage = { knoten: n.name, methode: auswerten(p.method, eingabe), url: auswerten(p.url, eingabe) };
 			if (p.sendBody) anfrage.body = auswerten(p.jsonBody, eingabe);
+			const prefer = ((p.headerParameters && p.headerParameters.parameters) || []).find(h => h.name === 'Prefer');
+			if (prefer) anfrage.prefer = auswerten(prefer.value, eingabe);
 			anfragen.push(anfrage);
 			const f = antworten[n.name];
 			if (!f) throw new Error('Keine Testantwort für HTTP-Knoten „' + n.name + '“');
-			aus = f(anfrage).map(json => ({ json }));
-			if (!aus.length && n.config.alwaysOutputData) aus = [{ json: {} }];
+			const liste = f(anfrage);
+			const voll = !!(p.options && p.options.response && p.options.response.response && p.options.response.response.fullResponse);
+			if (voll) {
+				const erstes = liste[0];
+				if (erstes && erstes.statusCode !== undefined) {
+					const { statusCode, ...rest } = erstes;
+					aus = [{ json: { statusCode: Number(statusCode), body: Object.keys(rest).length ? JSON.stringify(rest) : '' } }];
+				} else {
+					const tabelle = /\/rest\/v1\/(?!rpc\/)/.test(String(anfrage.url));
+					aus = [{ json: { statusCode: 200, body: JSON.stringify(tabelle ? liste : (erstes === undefined ? null : erstes)) } }];
+				}
+			} else {
+				aus = liste.map(json => ({ json }));
+				if (!aus.length && n.config.alwaysOutputData) aus = [{ json: {} }];
+			}
+		} else if (n.type === 'n8n-nodes-base.postgres') {
+			if (!datenbank) throw new Error('Postgres-Knoten „' + n.name + '“: keine Testdatenbank (Option datenbank)');
+			const sql = auswerten(p.query, eingabe), params = auswerten(p.options && p.options.queryReplacement, eingabe) || [];
+			anfragen.push({ knoten: n.name, sql, params });
+			try {
+				const zeilen = await datenbank(sql, params);
+				aus = zeilen.length ? zeilen.map(z => ({ json: JSON.parse(JSON.stringify(z)) })) : [{ json: {} }];
+			} catch (e) {
+				if (n.config.onError !== 'continueRegularOutput') throw e;
+				aus = [{ json: { error: e.message } }];
+			}
+		} else if (n.type === 'CUSTOM.medienSpeicherS3') {
+			if (!s3) throw new Error('Signier-Knoten „' + n.name + '“: keine S3-Testzugangsdaten (Option s3)');
+			const feld = p.feld || 'speicher';
+			aus = eingabe.map(item => {
+				const json = item.json || {};
+				const auftrag = json[feld];
+				if (!auftrag || typeof auftrag !== 'object' || !auftrag.signieren) return item;
+				anfragen.push({ knoten: n.name, signieren: auftrag.signieren });
+				try {
+					const url = s3.klasse.signierteAdresse(auftrag.signieren, { ...s3.zugang, extern: p.extern }, s3.jetzt || new Date());
+					return { json: { ...json, [feld]: { ...auftrag, url, antwort: { url } } } };
+				} catch (e) {
+					if (n.config.onError !== 'continueRegularOutput') throw e;
+					return { json: { ...json, fehler: e.message } };
+				}
+			});
 		} else if (n.type === 'n8n-nodes-base.switch') {
 			const wert = eingabe[0].json.aktion;
 			// Regeln vergleichen $json.aktion mit festen Werten; mehrere Bedingungen mit „or“ oder „and“ verknüpft

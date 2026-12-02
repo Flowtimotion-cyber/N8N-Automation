@@ -70,10 +70,12 @@ class C_DataBase_Postgre extends C_DataBase {
 		return { ok: true, zeilen, wert: null, status: 200 };
 	}
 
-	// Wert für einen Parameter: Liste (C_DataBase.liste) → Array-Literal {…}, Objekt/Liste → JSON, sonst Text
+	// Wert für einen Parameter: Liste (C_DataBase.liste) → Array-Literal {…}, Objekt/Liste → JSON, true/false und Zahlen bleiben,
+	// sonst Text. (Wahrheitswerte als Text 'true' nimmt nicht jeder Treiber für boolean-Parameter an, z. B. PGlite.)
 	static wert(v) {
 		if (v === null || v === undefined) return null;
 		if (C_DataBase.istListe(v)) return '{' + v.__liste.map(x => x === null ? 'NULL' : '"' + String(x).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"').join(',') + '}';
+		if (typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v))) return v;
 		return typeof v === 'object' ? JSON.stringify(v) : String(v);
 	}
 

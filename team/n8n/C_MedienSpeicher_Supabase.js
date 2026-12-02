@@ -13,6 +13,9 @@ class C_MedienSpeicher_Supabase extends C_MedienSpeicher {
 		return { methode: 'POST', pfad: 'object/upload/sign/' + bereich + '/' + C_MedienSpeicher.pfadUrl(C_MedienSpeicher.pfad(pfad)), body: {} };
 	}
 
+	// Supabase-Storage: vorhandene Datei nicht überschreiben (so hat das Portal bisher immer hochgeladen)
+	uploadKopf() { return { 'x-upsert': 'false' }; }
+
 	// Antwort von storage/v1/object/upload/sign/… : { url: '/object/upload/sign/…?token=…' }
 	uploadAdresse(antwort) {
 		const b = antwort && typeof antwort === 'object' ? antwort : {};
@@ -60,7 +63,10 @@ class C_MedienSpeicher_Supabase extends C_MedienSpeicher {
 		if (a.fehler) return { ok: false, url: null, fehler: a.fehler, status: a.status };
 		const pfad = String((auftrag && auftrag.pfad) || '');
 		const url = pfad.startsWith('object/upload/sign/') ? this.uploadAdresse(a.daten) : pfad.startsWith('object/sign/') ? this.leseAdresse(a.daten) : null;
-		if (url === null && /(^|\/)sign\//.test(pfad)) return { ok: false, url: null, fehler: 'Der Speicher hat keine Adresse ausgestellt.', status: a.status };
+		if (url === null && /(^|\/)sign\//.test(pfad)) {
+			const grund = a.daten && typeof a.daten === 'object' ? (a.daten.message || a.daten.error || '') : '';
+			return { ok: false, url: null, fehler: 'Der Speicher hat keine Adresse ausgestellt' + (grund ? ': ' + grund : '.'), status: a.status };
+		}
 		return { ok: true, url, status: a.status };
 	}
 }
