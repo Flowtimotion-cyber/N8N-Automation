@@ -22,6 +22,8 @@ class C_MedienSpeicher_S3 extends C_MedienSpeicher {
 	static UPLOAD_SEK = 7200;	// Upload-Adressen gelten 2 Stunden (wie bei Supabase)
 	static LOESCH_SEK = 300;	// Lösch-Adressen werden sofort benutzt
 	static METHODEN   = ['GET', 'HEAD', 'PUT', 'DELETE'];
+	// S3-Parameter, mit denen eine Lese-Adresse die Antwort beeinflusst (z. B. Herunterladen unter einem Dateinamen)
+	static ANTWORT_PARAMETER = ['response-content-disposition', 'response-content-type'];
 
 	constructor(bereiche) {
 		super('s3', bereiche);
@@ -46,10 +48,18 @@ class C_MedienSpeicher_S3 extends C_MedienSpeicher {
 	}
 
 	// sekunden: Gültigkeit der Adresse (1 Minute bis 24 Stunden, wie bei Supabase)
-	leseAdresseHolen(bereich, pfad, sekunden) {
+	// herunterladen: Dateiname → S3-Parameter response-content-disposition (attachment) wird mitsigniert
+	leseAdresseHolen(bereich, pfad, sekunden, herunterladen) {
 		const s = Math.round(Number(sekunden));
 		if (!(s >= 60 && s <= 86400)) throw new Error('C_MedienSpeicher_S3: ungültige Gültigkeit „' + sekunden + '“ (60 bis 86400 Sekunden)');
-		return this.auftrag(null, 'GET', 'extern', bereich, pfad, s);
+		const a = this.auftrag(null, 'GET', 'extern', bereich, pfad, s);
+		if (herunterladen) {
+			const name = C_MedienSpeicher.dateiname(herunterladen);
+			// RFC 6266: einfacher Name (ASCII) und filename* mit UTF-8
+			const ascii = name.replace(/[^\x20-\x7e]/g, '_');
+			a.signieren.abfrage = { 'response-content-disposition': 'attachment; filename="' + ascii + '"; filename*=UTF-8\'\'' + C_MedienSpeicher_S3.kodieren(name) };
+		}
+		return a;
 	}
 
 	leseAdresse(antwort) {
@@ -111,7 +121,12 @@ class C_MedienSpeicher_S3 extends C_MedienSpeicher {
 		const z = zugang || {};
 		if (!z.zugang || !z.geheim) throw new Error('C_MedienSpeicher_S3: Zugang oder Geheimnis fehlt');
 		const basis = S.basis(a.wo === 'intern' ? z.intern : z.extern, a.wo, false);
-		return S.adresse({ methode: a.methode, basis, uri: a.uri, sekunden: s, zugang: String(z.zugang), geheim: String(z.geheim), region: String(z.region || 'us-east-1'), jetzt });
+		// Zusätzliche Parameter der Antwort (nur diese, nur beim Lesen), werden mitsigniert
+		const abfrage = a.abfrage && typeof a.abfrage === 'object' ? a.abfrage : {};
+		for (const [k, v] of Object.entries(abfrage)) {
+			if (!S.ANTWORT_PARAMETER.includes(k) || a.methode !== 'GET' || typeof v !== 'string' || v.length > 500) throw new Error('C_MedienSpeicher_S3: ungültiger Parameter „' + k + '“');
+		}
+		return S.adresse({ methode: a.methode, basis, uri: a.uri, sekunden: s, zugang: String(z.zugang), geheim: String(z.geheim), region: String(z.region || 'us-east-1'), jetzt, zusatz: abfrage });
 	}
 
 	// Adresse ohne Schrägstrich am Ende; mitPfad: darf einen Pfad enthalten (sonst nur Schema und Host)
@@ -128,7 +143,8 @@ class C_MedienSpeicher_S3 extends C_MedienSpeicher {
 
 	// Signierte Adresse (AWS Signature V4, Query-Parameter, nur „host“ signiert, Inhalt nicht signiert).
 	// uri: schon kodierter Pfad ab „/“; basis: nur Schema und Host (mit Port, wenn angegeben)
-	static adresse({ methode, basis, uri, sekunden, zugang, geheim, region, jetzt }) {
+	// zusatz: weitere Query-Parameter (werden mitsigniert, siehe ANTWORT_PARAMETER)
+	static adresse({ methode, basis, uri, sekunden, zugang, geheim, region, jetzt, zusatz = {} }) {
 		const S = C_MedienSpeicher_S3;
 		const host = basis.replace(/^https?:\/\//, '');
 		const amzDatum = jetzt.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
@@ -140,6 +156,7 @@ class C_MedienSpeicher_S3 extends C_MedienSpeicher {
 			'X-Amz-Date': amzDatum,
 			'X-Amz-Expires': String(sekunden),
 			'X-Amz-SignedHeaders': 'host',
+			...zusatz
 		};
 		const abfrage = Object.keys(parameter).sort().map(k => S.kodieren(k) + '=' + S.kodieren(parameter[k])).join('&');
 		const kanonisch = [methode, uri, abfrage, 'host:' + host, '', 'host', 'UNSIGNED-PAYLOAD'].join('\n');

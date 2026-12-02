@@ -272,7 +272,11 @@ test('Workflow: Video ansehen (befristete Lese-Adresse; Rechte; Speicher ohne Ad
 		['Lese-Adresse signieren', 'POST', STORAGE + 'object/sign/medien-roh/2026/09/up_abcdef_D%20%C3%A4.mov', '{"expiresIn":3600}']
 	]);
 	assert.equal(r.code, 200);
-	assert.deepEqual(r.antwort, { ok: true, id: 'up_abcdef', url: STORAGE + 'object/sign/medien-roh/2026/09/up_abcdef_D%20%C3%A4.mov?token=s', gueltig_sek: 3600 });
+	assert.deepEqual(r.antwort, { ok: true, id: 'up_abcdef', url: STORAGE + 'object/sign/medien-roh/2026/09/up_abcdef_D%20%C3%A4.mov?token=s', gueltig_sek: 3600, herunterladen: false });
+	// Herunterladen: dieselbe Lese-Adresse, Supabase nimmt den Dateinamen als download= (aus dem Pfad, ohne upload_id)
+	const h = await lauf('lilli', 'upload_ansehen', { upload_id: 'up_abcdef', herunterladen: true });
+	assert.equal(h.antwort.url, STORAGE + 'object/sign/medien-roh/2026/09/up_abcdef_D%20%C3%A4.mov?token=s&download=D%20%C3%A4.mov');
+	assert.equal(h.antwort.herunterladen, true);
 	assert.equal((await lauf('timo', 'upload_ansehen', { upload_id: 'up_abcdef' })).code, 200, 'Admin');
 	const fremd = await lauf('murat', 'upload_ansehen', { upload_id: 'up_abcdef' });
 	assert.equal(fremd.code, 403); assert.equal(fremd.anfragen.length, 2, 'keine Adresse ausgestellt');

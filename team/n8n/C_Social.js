@@ -145,6 +145,7 @@ export class C_Social {
 			// Wer was darf, steht erst nach dem Lesen der Upload-Zeile fest (C_Social.uploadAuftraege)
 			if (!/^up_[a-z0-9]{6,30}$/.test(String(d.upload_id || ''))) return S.fehler(400, 'Upload nicht gefunden.');
 			r.upload_id = String(d.upload_id);
+			if (aktion === 'upload_ansehen' && d.herunterladen === true) r.herunterladen = true;
 			if (aktion === 'upload_teilen') {
 				if (typeof d.im_team !== 'boolean') return S.fehler(400, 'Bitte angeben, ob das Video im Team freigegeben werden soll (im_team: true oder false).');
 				r.im_team = d.im_team;
@@ -263,9 +264,11 @@ export class C_Social {
 		if (was === 'ansehen') {
 			if (!eigen && !a.admin && zeile.im_team !== true) return S.fehler(403, 'Dieses Video ist nicht im Team freigegeben.');
 			let speicher;
-			try { speicher = medienSpeicher.leseAdresseHolen(bucket, zeile.pfad, S.ANSEHEN_SEK); }
+			// Herunterladen: Dateiname aus dem Pfad (JJJJ/MM/<upload_id>_<dateiname>)
+			const name = a.herunterladen ? String(zeile.pfad || '').split('/').pop().replace(/^up_[a-z0-9]+_/, '') || 'video' : null;
+			try { speicher = medienSpeicher.leseAdresseHolen(bucket, zeile.pfad, S.ANSEHEN_SEK, name); }
 			catch (e) { return S.fehler(409, 'Der Upload hat keinen gültigen Dateipfad.'); }
-			return { ...basis, speicher, gueltig_sek: S.ANSEHEN_SEK };
+			return { ...basis, speicher, gueltig_sek: S.ANSEHEN_SEK, herunterladen: !!name };
 		}
 		// teilen
 		if (!eigen) return S.fehler(403, 'Im Team freigeben kann nur, wer das Video hochgeladen hat.');

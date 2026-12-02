@@ -23,14 +23,14 @@ const signiert = auftrag => S3.signierteAdresse(auftrag.signieren, ZUGANG, JETZT
 const bytes = b => Array.from(b);
 
 // Vergleichsfassung mit Node-crypto, wie in team/server/presign-test.mjs (dort gegen den echten Server geprüft)
-function referenz({ methode, basis, bucket, schluessel, sekunden, zugang, geheim, jetzt }) {
+function referenz({ methode, basis, bucket, schluessel, sekunden, zugang, geheim, jetzt, zusatz = {} }) {
 	const kod = s => encodeURIComponent(s).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
 	const url = new URL(basis);
 	const amz = jetzt.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 	const tag = amz.slice(0, 8);
 	const bereich = `${tag}/us-east-1/s3/aws4_request`;
 	const uri = '/' + [bucket, ...schluessel.split('/')].map(kod).join('/');
-	const p = { 'X-Amz-Algorithm': 'AWS4-HMAC-SHA256', 'X-Amz-Credential': `${zugang}/${bereich}`, 'X-Amz-Date': amz, 'X-Amz-Expires': String(sekunden), 'X-Amz-SignedHeaders': 'host' };
+	const p = { 'X-Amz-Algorithm': 'AWS4-HMAC-SHA256', 'X-Amz-Credential': `${zugang}/${bereich}`, 'X-Amz-Date': amz, 'X-Amz-Expires': String(sekunden), 'X-Amz-SignedHeaders': 'host', ...zusatz };
 	const abfrage = Object.keys(p).sort().map(k => kod(k) + '=' + kod(p[k])).join('&');
 	const kanonisch = [methode, uri, abfrage, `host:${url.host}`, '', 'host', 'UNSIGNED-PAYLOAD'].join('\n');
 	const zuSignieren = ['AWS4-HMAC-SHA256', amz, bereich, createHash('sha256').update(kanonisch).digest('hex')].join('\n');
@@ -92,6 +92,23 @@ test('Gleiche Adressen wie presign-test.mjs (Umlaute, Leerzeichen, Sonderzeichen
 		assert.equal(signiert(s.leseAdresseHolen('medien-roh', pfad, 3600)), erwartet('GET', ZUGANG.extern, 3600), 'GET ' + pfad);
 		assert.equal(signiert(s.loeschen('medien-roh', pfad)), erwartet('DELETE', ZUGANG.intern, 300), 'DELETE ' + pfad);
 	}
+});
+
+test('Herunterladen: Dateiname als response-content-disposition mitsigniert (auch Umlaute, Anführungszeichen)', () => {
+	const s = speicher();
+	for (const name of ['video.mp4', 'Dreh ä "Test".mov', 'a/b\\c.mp4']) {
+		const a = s.leseAdresseHolen('medien-roh', '2026/12/up_abc_x.mp4', 3600, name);
+		const cd = a.signieren.abfrage['response-content-disposition'];
+		assert.match(cd, /^attachment; filename="[ -~]*"; filename\*=UTF-8''/);
+		assert.ok(!/[/\\]/.test(cd.split('filename*')[0].replace('attachment; filename=', '')), 'kein Pfad im Dateinamen');
+		const erwartet = referenz({ methode: 'GET', basis: ZUGANG.extern, bucket: 'privat', schluessel: 'medien-roh/2026/12/up_abc_x.mp4', sekunden: 3600, ...ZUGANG, jetzt: JETZT, zusatz: { 'response-content-disposition': cd } });
+		assert.equal(signiert(a), erwartet, name);
+	}
+	// Nur erlaubte Parameter, nur beim Lesen
+	assert.throws(() => S3.signierteAdresse({ ...s.uploadAdresseHolen('medien-roh', 'a.mp4').signieren, abfrage: { 'response-content-disposition': 'attachment' } }, ZUGANG, JETZT), /ungültiger Parameter/);
+	assert.throws(() => S3.signierteAdresse({ ...s.leseAdresseHolen('medien-roh', 'a.mp4', 3600).signieren, abfrage: { 'X-Amz-Expires': '999999' } }, ZUGANG, JETZT), /ungültiger Parameter/);
+	// ohne Dateiname: Adresse wie bisher
+	assert.equal(s.leseAdresseHolen('medien-roh', 'a.mp4', 3600).signieren.abfrage, undefined);
 });
 
 test('Aufträge: kein Geheimnis nötig, Bucket und Ordner aus dem Bereich', () => {

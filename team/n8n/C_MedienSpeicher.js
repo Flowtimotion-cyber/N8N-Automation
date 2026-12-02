@@ -29,8 +29,16 @@ class C_MedienSpeicher {
 	// Das Portal setzt genau diese (n8n gibt sie mit der Upload-Adresse heraus); Standard: keine.
 	uploadKopf() { return {}; }
 
-	// Auftrag: befristete Adresse holen, unter der der Browser eine Datei ansehen oder herunterladen kann (auch in privaten Bereichen)
-	leseAdresseHolen(bereich, pfad, sekunden) { this.fehlt('leseAdresseHolen'); }
+	// Auftrag: befristete Adresse holen, unter der der Browser eine Datei ansehen oder herunterladen kann (auch in privaten Bereichen).
+	// herunterladen: Dateiname → die Adresse lädt die Datei unter diesem Namen herunter, statt sie im Browser zu öffnen
+	// (die Adresse ist dann fertig; nichts mehr anhängen, sonst passt z. B. bei S3 die Signatur nicht mehr)
+	leseAdresseHolen(bereich, pfad, sekunden, herunterladen) { this.fehlt('leseAdresseHolen'); }
+
+	// Dateiname für „herunterladen“: nur unproblematische Zeichen, sonst 'datei'
+	static dateiname(name) {
+		const n = String(name || '').replace(/[\u0000-\u001f"\\/]/g, '').trim().slice(0, 120);
+		return n || 'datei';
+	}
 
 	// Aus der Antwort auf leseAdresseHolen die vollständige Lese-Adresse machen (oder null)
 	leseAdresse(antwort) { this.fehlt('leseAdresse'); }

@@ -4900,14 +4900,23 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 		if (b) b.disabled = true;
 		try {
 			const r = await socialApi('upload_ansehen', { upload_id: u.upload_id });
-			const laden = r.url + (r.url.includes('?') ? '&' : '?') + 'download=' + encodeURIComponent(u.dateiname || 'video');
 			$('#dlgInner').innerHTML = '<h2>' + esc(u.thema || u.dateiname) + '</h2>' +
 				'<video id="vs_v" controls preload="none" playsinline style="width:100%;max-height:70vh;background:#000;border-radius:10px" src="' + esc(r.url) + '"></video>' +
 				'<div id="vs_f" class="small" style="color:#8a1c1c;min-height:1.2em"></div>' +
 				'<p class="small muted">' + esc(u.dateiname) + ' · ' + fmtBytes(u.groesse || 0) + ' · ' + esc(mitglied(u.erstellt_von).name || u.erstellt_von || '') + (u.im_team ? ' · im Team freigegeben' : '') + '. Die Adresse gilt 1 Stunde.</p>' +
-				'<div class="dlgbtns"><a class="btn sec" href="' + esc(laden) + '" rel="noopener">Herunterladen</a><button type="button" class="btn" id="vs_c">Schließen</button></div>';
+				'<div class="dlgbtns"><button type="button" class="btn sec" id="vs_h">Herunterladen</button><button type="button" class="btn" id="vs_c">Schließen</button></div>';
 			const dlg = openDlg(true);
 			$('#vs_c').onclick = () => dlg.close();
+			// Herunterladen: eigene Adresse von n8n (bei S3 ist der Dateiname mitsigniert; nichts anhängen, sonst passt die Signatur nicht).
+			// Ältere n8n-Fassungen (Supabase, bis 30.11.2026) kennen das nicht: dann wie bisher download= an die Adresse hängen.
+			$('#vs_h').onclick = async () => {
+				const h = $('#vs_h'); h.disabled = true;
+				try {
+					const d = await socialApi('upload_ansehen', { upload_id: u.upload_id, herunterladen: true });
+					location.href = d.herunterladen ? d.url : d.url + (d.url.includes('?') ? '&' : '?') + 'download=' + encodeURIComponent(u.dateiname || 'video');
+				} catch (e) { C_Meldung.fehler(e); }
+				finally { h.disabled = false; }
+			};
 			// Manche Formate (z. B. .mkv, .mov mit bestimmten Codecs) spielt der Browser nicht ab: dann bleibt das Herunterladen
 			$('#vs_v').onerror = () => { $('#vs_f').textContent = '⚠ Abspielen: Dieses Videoformat kann der Browser nicht abspielen. Bitte herunterladen und mit einem Videoprogramm öffnen.'; };
 			dlg.addEventListener('close', () => { const v = $('#vs_v'); if (v) { v.pause(); v.removeAttribute('src'); v.load(); } }, { once: true });

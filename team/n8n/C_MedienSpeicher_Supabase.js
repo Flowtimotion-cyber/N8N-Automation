@@ -25,8 +25,12 @@ class C_MedienSpeicher_Supabase extends C_MedienSpeicher {
 	}
 
 	// sekunden: Gültigkeit der Adresse (1 Minute bis 24 Stunden)
-	leseAdresseHolen(bereich, pfad, sekunden) {
+	leseAdresseHolen(bereich, pfad, sekunden, herunterladen) {
 		this.bereich(bereich);
+		if (herunterladen) {
+			const a = this.leseAdresseHolen(bereich, pfad, sekunden);
+			return { ...a, herunterladen: C_MedienSpeicher.dateiname(herunterladen) };
+		}
 		const s = Math.round(Number(sekunden));
 		if (!(s >= 60 && s <= 86400)) throw new Error('C_MedienSpeicher_Supabase: ungültige Gültigkeit „' + sekunden + '“ (60 bis 86400 Sekunden)');
 		return { methode: 'POST', pfad: 'object/sign/' + bereich + '/' + C_MedienSpeicher.pfadUrl(C_MedienSpeicher.pfad(pfad)), body: { expiresIn: s } };
@@ -62,7 +66,9 @@ class C_MedienSpeicher_Supabase extends C_MedienSpeicher {
 		const a = C_MedienSpeicher.httpAntwort((items || [])[0]);
 		if (a.fehler) return { ok: false, url: null, fehler: a.fehler, status: a.status };
 		const pfad = String((auftrag && auftrag.pfad) || '');
-		const url = pfad.startsWith('object/upload/sign/') ? this.uploadAdresse(a.daten) : pfad.startsWith('object/sign/') ? this.leseAdresse(a.daten) : null;
+		let url = pfad.startsWith('object/upload/sign/') ? this.uploadAdresse(a.daten) : pfad.startsWith('object/sign/') ? this.leseAdresse(a.daten) : null;
+		// Herunterladen: Supabase-Storage nimmt den Dateinamen als Parameter download= (nicht Teil der Signatur)
+		if (url && auftrag && auftrag.herunterladen) url += (url.includes('?') ? '&' : '?') + 'download=' + encodeURIComponent(auftrag.herunterladen);
 		if (url === null && /(^|\/)sign\//.test(pfad)) {
 			const grund = a.daten && typeof a.daten === 'object' ? (a.daten.message || a.daten.error || '') : '';
 			return { ok: false, url: null, fehler: 'Der Speicher hat keine Adresse ausgestellt' + (grund ? ': ' + grund : '.'), status: a.status };

@@ -178,7 +178,7 @@ return [{ json: { code: 200, antwort: { ok: true, id: l.upload_id, hinweis: 'Roh
 const l = ${L};
 const s = SE(${JSON.stringify(speicherAusgabe(v, 'Lese-Adresse signieren', false))}, l.speicher);
 if (!s.ok) return speicherFehler(s);
-return [{ json: { code: 200, antwort: { ok: true, id: l.upload_id, url: s.url, gueltig_sek: l.gueltig_sek } } }];`;
+return [{ json: { code: 200, antwort: { ok: true, id: l.upload_id, url: s.url, gueltig_sek: l.gueltig_sek, herunterladen: l.herunterladen === true } } }];`;
 	const JS_GETEILT = `${LIB}
 const l = ${L};
 const e = E('Freigabe setzen', l.db);

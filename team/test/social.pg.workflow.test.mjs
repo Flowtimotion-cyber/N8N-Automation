@@ -124,6 +124,11 @@ test('PostgreSQL+S3: Video hochladen, im Team freigeben, ansehen, löschen', asy
 	r = await lauf('murat', 'upload_ansehen', { upload_id: id });
 	assert.equal(r.code, 200, JSON.stringify(r.antwort));
 	assert.match(r.antwort.url, /^https:\/\/speicher\.hm-storage\.de\/privat\/medien-roh\/.*X-Amz-Expires=3600&/);
+	assert.equal(r.antwort.herunterladen, false);
+	// Herunterladen: Dateiname als response-content-disposition mitsigniert (vor X-Amz-Signature, nichts angehängt)
+	r = await lauf('murat', 'upload_ansehen', { upload_id: id, herunterladen: true });
+	assert.equal(r.antwort.herunterladen, true);
+	assert.match(r.antwort.url, /&response-content-disposition=attachment%3B%20filename%3D%22Dreh-ae\.mov%22%3B%20filename%2A%3DUTF-8%27%27Dreh-ae\.mov&X-Amz-Signature=[0-9a-f]{64}$/);
 
 	assert.equal((await lauf('murat', 'upload_loeschen', { upload_id: id })).code, 403);
 	r = await lauf('timo', 'upload_loeschen', { upload_id: id });
