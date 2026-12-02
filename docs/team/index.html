@@ -499,7 +499,7 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 <body>
 <div id="app"><div class="loading">Lade Team-Portal …</div></div>
 <!-- Konfiguration (n8n-Webhooks, Supabase, Adressen, Einstellungen). Nach Änderungen an konfig.js die Versionsnummer erhöhen. -->
-<script src="konfig.js?v=3"></script>
+<script src="konfig.js?v=4"></script>
 <!-- Meldungen (Hinweise, Warnungen, Fehler). Nach Änderungen an C_Meldung.js die Versionsnummer erhöhen. -->
 <script src="C_Meldung.js?v=1"></script>
 <dialog id="dlg"><div class="dlg" id="dlgInner"></div></dialog>
@@ -745,7 +745,7 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 	const MSGS_API = WH.nachrichten.url;
 	const MSGS_TAKT_MS = KONFIG.einstellungen.nachrichten.abrufTaktMs;
 	const MSGS_TEXT_MAX = KONFIG.einstellungen.nachrichten.textMax;
-	// Gleicher Text wie in nachrichten/lib/nachrichten.js (Antwort des Servers, wenn die Datenbank fehlt); ein Test hält beide gleich
+	// Gleicher Text wie in team/n8n/C_Nachrichten.js (NICHT_EINGERICHTET, Antwort des Servers, wenn die Datenbank fehlt); ein Test hält beide gleich
 	const MSGS_NICHT_EINGERICHTET = 'Der Nachrichtendienst ist noch nicht eingerichtet. Wie das geht, steht im Repo N8N-Automation in der Datei nachrichten/README.md, Abschnitt „Einrichten“. Bitte gib Timo Bescheid.';
 	// Nachrichten bearbeiten (Posteingang und Team-Chat): nur wer sie geschrieben hat, bis 24 Stunden nach dem Senden.
 	// Die Datenbank prüft das selbst (supabase/team_bearbeiten.sql); hier nur, ob der Knopf erscheint.

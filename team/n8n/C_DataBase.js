@@ -46,7 +46,8 @@ class C_DataBase {
 
 	// Antwort des Ausführungsknotens (alle Items als json, also $('Knoten').all().map(i => i.json)) in die gemeinsame Form:
 	//   { ok: true,  zeilen: [ … ], wert }      zeilen: gelesene bzw. zurückgegebene Zeilen; wert: Rückgabe einer Funktion (sonst null)
-	//   { ok: false, zeilen: [], wert: null, fehler: 'Text', status }   bei einem Fehler der Datenbank
+	//   { ok: false, zeilen: [], wert: null, fehler: 'Text', status, code }   bei einem Fehler der Datenbank (code: Fehlercode der Datenbank, z. B.
+	//                                                                         P0001 = raise exception, 42883 = Funktion fehlt; null, wenn unbekannt)
 	ergebnis(items, auftrag) { this.fehlt('ergebnis'); }
 
 	// Liste für einen Array-Parameter einer SQL-Funktion (text[], int[] …), siehe funktion()

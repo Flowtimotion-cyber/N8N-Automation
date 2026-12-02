@@ -60,7 +60,7 @@ class C_DataBase_Postgre extends C_DataBase {
 		if (f) {
 			const e = f.error;
 			const text = e && typeof e === 'object' ? (e.message || e.description || JSON.stringify(e)) : String(e);
-			return { ok: false, zeilen: [], wert: null, fehler: String(text).slice(0, 500), status: 0 };
+			return { ok: false, zeilen: [], wert: null, fehler: String(text).slice(0, 500), status: 0, code: (e && typeof e === 'object' && e.code) || f.code ? String((e && typeof e === 'object' && e.code) || f.code) : null };
 		}
 		const zeilen = L.filter(j => Object.keys(j).length);
 		if (auftrag && auftrag.art === 'funktion' && !auftrag.zeilen) {

@@ -1,5 +1,5 @@
 // Baut die n8n-SDK-Datei für „TEAM: Chat (Portal)“ (Webhook team-chat): node chat/n8n/bauen-chat.mjs → chat/n8n/chat.workflow.gen.js
-// Eingebettet wird chat/lib/chat.js (getestet: node --test chat/test/chat.test.mjs). Muster: nachrichten/n8n/bauen-nachrichten.mjs.
+// Eingebettet wird chat/lib/chat.js (getestet: node --test chat/test/chat.test.mjs). Muster: (alt) nachrichten/n8n/bauen-nachrichten.mjs, ab 02.12.2026 team/n8n/bauen-nachrichten.mjs.
 // Ablauf: Browser (Team-Portal) schickt { token, aktion, daten }
 //   → Mitglied prüfen (Supabase) → Anfrage prüfen (Absender = angemeldetes Mitglied)
 //   → POST <Supabase>/rest/v1/rpc/team_chat_<aktion> mit den Zugangsdaten „Supabase account“ → Antwort zuschneiden → JSON ans Portal.
@@ -61,7 +61,7 @@ export default workflow('team-chat', 'TEAM: Chat (Portal)')
 		.onCase(0, datenbank.to(antwortBauen).to(antwort))
 		.onCase(1, antwort));
 `;
-// Code der beiden Knoten, die sich bei einer Änderung an der Logik ändern (für Deploy-Dateien wie nachrichten/n8n/bauen-deploy-bearbeiten.mjs)
+// Code der beiden Knoten, die sich bei einer Änderung an der Logik ändern (für Deploy-Dateien wie das frühere nachrichten/n8n/bauen-deploy-bearbeiten.mjs)
 export const KNOTEN_CODE = { 'Anfrage prüfen': anfrageJs, 'Antwort bauen': antwortJs };
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

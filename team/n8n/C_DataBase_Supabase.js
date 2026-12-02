@@ -89,7 +89,7 @@ class C_DataBase_Supabase extends C_DataBase {
 		else if (r.body !== undefined && typeof r.body !== 'string') daten = r.body;
 		if (!status || status >= 300) {
 			const text = daten && typeof daten === 'object' ? (daten.message || daten.error || JSON.stringify(daten)) : (daten || r.error || r.message || 'keine Antwort');
-			return { ok: false, zeilen: [], wert: null, fehler: String(text).slice(0, 500), status };
+			return { ok: false, zeilen: [], wert: null, fehler: String(text).slice(0, 500), status, code: daten && typeof daten === 'object' && daten.code ? String(daten.code) : null };
 		}
 		const rpc = !!(auftrag && /^rpc\//.test(String(auftrag.pfad || '')));
 		if (rpc && !(auftrag && auftrag.zeilen)) return { ok: true, zeilen: [], wert: daten === '' ? null : daten, status };

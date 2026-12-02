@@ -89,10 +89,11 @@ POST https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/team_msgs_senden
 |---|---|
 | `docs/team/index.html` | Oberfläche: Klassen `C_MsgsList_Global` (Senden, Dialog „Neue Nachricht“) und `C_MsgsList_User` (Laden, Öffnen, Als ungelesen, Symbol, Posteingang, Lesedialog) |
 | `supabase/team_nachrichten.sql` | Tabellen `team_msgs`, `team_msgs_user` und die Funktionen `team_msgs_*` (idempotent) |
-| `nachrichten/lib/nachrichten.js` | Logik des Servers: Anfragen prüfen, Antworten der Datenbank auswerten. Läuft in n8n und im Test. |
-| `nachrichten/n8n/bauen-nachrichten.mjs` | baut `nachrichten/n8n/nachrichten.workflow.gen.js` (n8n-SDK-Datei für den Import per n8n-MCP) |
+| `team/n8n/C_Nachrichten.js` | Logik des Servers (Namespace-Klasse): Anfragen prüfen, Datenbank-Aufträge über `C_DataBase`, Antworten auswerten. Läuft in n8n und im Test. Bis 02.12.2026: `nachrichten/lib/nachrichten.js`. |
+| `team/n8n/bauen-nachrichten.mjs` | baut je Datenbank-Variante eine n8n-SDK-Datei: `team/n8n/nachrichten.workflow.gen.js` (Supabase, Webhook `team-msgs`) und `team/n8n/nachrichten.postgre.workflow.gen.js` (PostgreSQL, Webhook `team-msgs-pg`), dazu `team/n8n/out/nachrichten.<variante>.workflow.json` zum Import. Welche das Portal anspricht, wählt `DATENBANK` in `docs/team/konfig.js`. |
 | `nachrichten/dev/mock.mjs` | Nachbildung der SQL-Funktionen im Speicher, für Testserver (`/api/nachrichten`) und Tests |
-| `nachrichten/test/` | Logik-Tests, SQL-Test „Bearbeiten“ (PGlite), Browsertests (Desktop und Handy) |
+| `team/test/nachrichten.test.mjs`, `team/test/nachrichten.workflow.test.mjs` | Logik-Tests, Workflow im Simulator (Supabase-Anfragen; PostgreSQL gegen PGlite mit dem ganzen Team-Schema): `npm run test:team:nachrichten` |
+| `nachrichten/test/` | SQL-Test „Bearbeiten“ (PGlite), Browsertests (Desktop und Handy) |
 | `nachrichten/screenshots/` | Bildschirmfotos aus den Browsertests |
 
 ## Tests
@@ -116,12 +117,12 @@ Die Schritte unten gelten für einen Neuaufbau, auch mit einem anderen Supabase-
 **Voraussetzung:** Das Supabase-Projekt enthält schon die Tabellen des Team-Portals, vor allem `team_mitglieder` (`supabase/team_schema.sql`). Beim Senden prüft die Datenbank die Empfänger gegen diese Tabelle.
 
 1. **Datenbank:** `supabase/team_nachrichten.sql` im Supabase SQL Editor ausführen (Supabase → Projekt → links „SQL Editor“ → „New query“ → einfügen → „Run“). Am Ende müssen `team_msgs` und `team_msgs_user` aufgelistet sein. Das Skript kann man gefahrlos mehrfach ausführen.
-2. **Anderes Supabase-Projekt?** Dann in `nachrichten/n8n/bauen-nachrichten.mjs` die Adresse in `SUPA` anpassen. Das Projekt muss dasselbe sein, das die Portal-API v2 benutzt.
-3. `npm run nachrichten:bauen` ausführen.
-4. Den Inhalt von `nachrichten/n8n/nachrichten.workflow.gen.js` per n8n-MCP als neuen Workflow anlegen.
+2. **Anderes Supabase-Projekt?** Dann in `team/n8n/C_DataBaseKnoten.mjs` die Adresse (`DATENBANKEN.supabase.rest`) anpassen. Das Projekt muss dasselbe sein, das die Portal-API v2 benutzt. (Eigenes PostgreSQL statt Supabase: `team/server/PG-DATENBANK-EINRICHTEN.md`.)
+3. `npm run team:bauen-nachrichten` ausführen.
+4. `team/n8n/out/nachrichten.<variante>.workflow.json` in n8n importieren (oder die SDK-Datei per n8n-MCP anlegen).
 5. In n8n prüfen, dass die Knoten „Mitglied prüfen“ und „Datenbank“ die Supabase-Zugangsdaten des Projekts haben (heute „Supabase account“). Fehler-Workflow `pka7MaqDJwuhjHpY` eintragen, „erfolgreiche Läufe speichern“ ausschalten, veröffentlichen.
 6. Das Portal veröffentlichen.
 
 Die Reihenfolge ist egal: Ohne Workflow oder Datenbank bleibt die Liste leer, und das Portal läuft normal weiter. Wer dann eine Nachricht senden will, bekommt die Meldung mit dem Verweis auf diesen Abschnitt.
 
-Ändert sich `nachrichten/lib/nachrichten.js`, müssen die beiden Code-Knoten „Anfrage prüfen“ und „Antwort bauen“ im laufenden Workflow mit dem neu gebauten Code aktualisiert werden.
+Ändert sich `team/n8n/C_Nachrichten.js` oder eine der Datenbank-Klassen, den Workflow neu bauen und importieren. Die Supabase-Variante ist seit 02.12.2026 bis zu ihrem Test gegen Supabase „VORLÄUFIG gesperrt“ (`C_DataBase_Supabase.UNGETESTET`); live läuft bis dahin die Fassung vom 23.11.2026.

@@ -78,6 +78,11 @@ function teamPortalKonfig() {
 		supabase: { name: 'Supabase',   url: N8N_WEBHOOK_BASIS + 'team-api-v2',    workflow: 'TEAM: Portal-API v2 (Supabase, Agenten)',   id: 'kMuDaDmT9rCN5Vs2' },
 		postgre:  { name: 'PostgreSQL (' + POSTGRE.datenbank + ')', url: N8N_WEBHOOK_BASIS + 'team-api-v2-pg', workflow: 'TEAM: Portal-API v2 (PostgreSQL, Agenten)', id: '' }
 	};
+	// Nachrichtendienst (Posteingang, @-Markierungen) je Variante (team/n8n/bauen-nachrichten.mjs)
+	const NACHRICHTEN_API = {
+		supabase: { url: N8N_WEBHOOK_BASIS + 'team-msgs',    workflow: 'TEAM: Nachrichten (Portal)',             id: '0tUWBdqqBPtnlfAj' },
+		postgre:  { url: N8N_WEBHOOK_BASIS + 'team-msgs-pg', workflow: 'TEAM: Nachrichten (Portal, PostgreSQL)', id: '' }
+	};
 	// Register „Social Media“ (Uploads und Ideen) je Variante (team/n8n/bauen-social.mjs)
 	const SOCIAL_API = {
 		supabase: { url: N8N_WEBHOOK_BASIS + 'team-social',    workflow: 'TEAM: Social-Upload',                   id: 'ZfStqgtH3IZugnv5' },
@@ -102,8 +107,8 @@ function teamPortalKonfig() {
 			portal:      Object.prototype.hasOwnProperty.call(PORTAL_API, DATENBANK) ? PORTAL_API[DATENBANK] : null,
 			// Chat-Assistent (Knopf unten rechts). → index.html: KI_API
 			assistent:   { url: N8N_WEBHOOK_BASIS + 'team-assistent',   workflow: 'TEAM: Portal-Assistent (Fragen zu Firma und Portal)', id: 'TJ5E1KT5MvzxvoD9' },
-			// Nachrichtendienst (@-Markierungen). → index.html: MSGS_API
-			nachrichten: { url: N8N_WEBHOOK_BASIS + 'team-msgs',        workflow: 'TEAM: Nachrichten (Portal)',                          id: '0tUWBdqqBPtnlfAj' },
+			// Workflow je nach DATENBANK (oben). → index.html: MSGS_API
+			nachrichten: Object.prototype.hasOwnProperty.call(NACHRICHTEN_API, DATENBANK) ? NACHRICHTEN_API[DATENBANK] : NACHRICHTEN_API.supabase,
 			// Register „WhatsApp“. → index.html: WA_API
 			whatsapp:    { url: N8N_WEBHOOK_BASIS + 'team-inbox',       workflow: 'TEAM: WhatsApp-Inbox (Portal)',                       id: 'PUrXB6zVrUjUpbGh' },
 			// WhatsApp-Vorlage senden, wenn das 24-Stunden-Fenster zu ist. → index.html: WA_VORLAGE_API

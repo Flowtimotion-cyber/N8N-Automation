@@ -1,14 +1,22 @@
-// Logik-Tests für die Nachrichten im Team-Portal: Prüfung der Anfragen, Auswertung der Datenbank-Antworten,
+// Logik-Tests für die Nachrichten im Team-Portal (team/n8n/C_Nachrichten.js): Prüfung der Anfragen, Auswertung der Datenbank-Antworten,
 // Nachbildung der SQL-Funktionen und der Weg über den Testserver (wie der n8n-Workflow „TEAM: Nachrichten (Portal)“).
+// Start: npm run test:team:nachrichten
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { execFileSync } from 'node:child_process';
 import vm from 'node:vm';
-import { MSGS_NICHT_EINGERICHTET, MSGS_BEARBEITEN_FEHLT, MSGS_TEXT_MAX, MSGS_EMPFAENGER_MAX, empfaengerLesen, msgsAnfrage, msgsAntwort } from '../lib/nachrichten.js';
-import { C_MsgsDbNachbildung, msgsAntwortMock } from '../dev/mock.mjs';
+import { C_Nachrichten } from '../n8n/C_Nachrichten.js';
+import { sdkBauen, VARIANTEN } from '../n8n/bauen-nachrichten.mjs';
+import { C_MsgsDbNachbildung, msgsAntwortMock, httpErgebnis } from '../../nachrichten/dev/mock.mjs';
+
+// Kurzformen (Namen wie vor dem Umzug nach team/n8n, 02.12.2026)
+const { NICHT_EINGERICHTET: MSGS_NICHT_EINGERICHTET, BEARBEITEN_FEHLT: MSGS_BEARBEITEN_FEHLT, TEXT_MAX: MSGS_TEXT_MAX, EMPFAENGER_MAX: MSGS_EMPFAENGER_MAX } = C_Nachrichten;
+const empfaengerLesen = v => C_Nachrichten.empfaengerLesen(v);
+const msgsAnfrage = (ich, aktion, daten) => C_Nachrichten.anfrage(ich, aktion, daten);
+// Antwort der Datenbank im PostgREST-Format (wie früher) → ergebnis-Form → C_Nachrichten.antwort
+const msgsAntwort = (a, http) => C_Nachrichten.antwort(a, httpErgebnis(http));
 import { serverStarten, post } from '../../office/test/hilfe.mjs';
 import { TOKENS } from '../../office/dev/testdaten.mjs';
 
@@ -116,23 +124,25 @@ test('Ohne Datenbank: laden liefert eine leere Liste, senden eine verständliche
 	assert.match(lies('nachrichten', 'README.md'), /^## Einrichten/m, 'der Abschnitt, auf den die Meldung verweist, gibt es');
 });
 
-test('n8n-Datei ist aktuell und enthält die getestete Logik wortgleich', () => {
-	const vorher = lies('nachrichten', 'n8n', 'nachrichten.workflow.gen.js');
-	execFileSync(process.execPath, [join(REPO, 'nachrichten', 'n8n', 'bauen-nachrichten.mjs')], { stdio: 'ignore' });
-	const gen = lies('nachrichten', 'n8n', 'nachrichten.workflow.gen.js');
-	assert.equal(gen, vorher, 'nachrichten.workflow.gen.js neu bauen: node nachrichten/n8n/bauen-nachrichten.mjs');
-	const lib = lies('nachrichten', 'lib', 'nachrichten.js').replace(/^export \{[^}]*\};?\s*$/m, '');
-	assert.ok(gen.includes(JSON.stringify(lib)), 'Logik eingebettet');
-	assert.match(gen, /path: 'team-msgs'/);
-	assert.doesNotMatch(gen, /service_role|eyJ[\w-]{20,}/, 'kein Schlüssel in der Datei');
+test('n8n-Dateien sind aktuell (sonst: npm run team:bauen-nachrichten) und enthalten die getestete Logik wortgleich', () => {
+	const klasse = lies('team', 'n8n', 'C_Nachrichten.js').replace(/^export /gm, '').trim();
+	for (const [kennung, v] of Object.entries(VARIANTEN)) {
+		const gen = lies('team', 'n8n', v.gen);
+		assert.equal(gen, sdkBauen(kennung), v.gen + ' neu bauen');
+		assert.ok(gen.includes(JSON.stringify(klasse).slice(1, -1)), kennung + ': C_Nachrichten eingebettet');
+		assert.match(gen, new RegExp("path: '" + v.webhook + "'"));
+		assert.doesNotMatch(gen, /service_role|eyJ[\w-]{20,}/, 'kein Schlüssel in der Datei');
+	}
 });
 
 test('Portal und SQL passen zusammen', () => {
 	const html = lies('docs', 'team', 'index.html'), sql = lies('supabase', 'team_nachrichten.sql');
 	// Adresse und Höchstlänge stehen zentral in docs/team/konfig.js; index.html liest sie dort
-	const konfig = vm.runInNewContext(lies('docs', 'team', 'konfig.js') + '\n;teamPortalKonfig()');
+	const mit = db => vm.runInNewContext(lies('docs', 'team', 'konfig.js').replace(/^\tconst DATENBANK = '[a-z]+';/m, "\tconst DATENBANK = '" + db + "';") + '\n;teamPortalKonfig()');
+	const konfig = mit('supabase');
 	assert.match(html, /const MSGS_API = WH\.nachrichten\.url;/);
 	assert.equal(konfig.n8n.webhooks.nachrichten.url, 'https://n8n.hm-storage.de/webhook/team-msgs');
+	assert.equal(mit('postgre').n8n.webhooks.nachrichten.url, 'https://n8n.hm-storage.de/webhook/team-msgs-pg', 'Variante PostgreSQL');
 	assert.match(html, /class C_MsgsList_Global \{/); assert.match(html, /class C_MsgsList_User \{/);
 	assert.match(html, /const MsgsList_Global = C_MsgsList_Global\.instanz;/); assert.match(html, /const MsgsList_User = C_MsgsList_User\.instanz;/);
 	assert.match(html, /const MSGS_TEXT_MAX = KONFIG\.einstellungen\.nachrichten\.textMax;/);

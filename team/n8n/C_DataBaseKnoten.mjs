@@ -56,6 +56,26 @@ export class C_DataBaseKnoten {
 		}
 	};
 
+	// Code, der den Code-Knoten eines Workflows vorangestellt wird (n8n-Code-Knoten können keine Dateien nachladen):
+	//   C_DataBase + <Datenbank-Klasse> [+ C_MedienSpeicher + <Speicher-Klasse>] + <weitere Klassen> + Objekte + Hilfen
+	// db: 'supabase' | 'postgre'; speicher: { kennung, neu } (neu: Ausdruck, der das Objekt anlegt) oder null;
+	// klassen: weitere Dateien aus team/n8n (ohne .js); hilfen: Code danach (z. B. Kurzformen für ergebnis).
+	// ungetestetErlauben: NUR für Tests (hebt die Sperre „VORLÄUFIG“ auf), nie in Dateien für n8n.
+	static lib({ db, speicher = null, klassen = [], hilfen = '', ungetestetErlauben = false }) {
+		const d = C_DataBaseKnoten.datenbank(db);
+		const sp = speicher ? C_DataBaseKnoten.speicherVariante(speicher.kennung) : null;
+		const lies = k => readFileSync(new URL('./' + k + '.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n').replace(/^export /gm, '').trim();
+		const alle = ['C_DataBase', d.klasse].concat(sp ? ['C_MedienSpeicher', sp.klasse] : [], klassen);
+		return alle.map(k => '// ===== ' + k + '.js =====\n' + lies(k)).join('\n\n') +
+			(ungetestetErlauben ? '\n\n// NUR TEST: Sperre „VORLÄUFIG“ aufgehoben\n' + d.klasse + '.UNGETESTET = {};' + (sp ? ' ' + sp.klasse + '.UNGETESTET = {};' : '') : '') +
+			'\n\nconst dataBase = new ' + d.klasse + '();' + (sp ? '\nconst medienSpeicher = ' + speicher.neu + ';' : '') + '\n\n' + hilfen + '\n';
+	}
+
+	// Gibt es in einer Klasse noch Einträge in UNGETESTET? (für Hinweise beim Bauen)
+	static ungetestet(klasse) {
+		return /UNGETESTET = \{\s*'/.test(readFileSync(new URL('./' + klasse + '.js', import.meta.url), 'utf8'));
+	}
+
 	static datenbank(kennung) {
 		const d = C_DataBaseKnoten.DATENBANKEN[kennung];
 		if (!d) throw new Error('C_DataBaseKnoten: unbekannte Datenbank „' + kennung + '“ (bekannt: ' + Object.keys(C_DataBaseKnoten.DATENBANKEN).join(', ') + ')');
