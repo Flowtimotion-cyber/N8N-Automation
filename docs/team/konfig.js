@@ -83,6 +83,11 @@ function teamPortalKonfig() {
 		supabase: { url: N8N_WEBHOOK_BASIS + 'team-msgs',    workflow: 'TEAM: Nachrichten (Portal)',             id: '0tUWBdqqBPtnlfAj' },
 		postgre:  { url: N8N_WEBHOOK_BASIS + 'team-msgs-pg', workflow: 'TEAM: Nachrichten (Portal, PostgreSQL)', id: '' }
 	};
+	// Team-Chat je Variante (team/n8n/bauen-chat.mjs)
+	const CHAT_API = {
+		supabase: { url: N8N_WEBHOOK_BASIS + 'team-chat',    workflow: 'TEAM: Chat (Portal)',             id: 'EjzNbDUU28ngwKQi' },
+		postgre:  { url: N8N_WEBHOOK_BASIS + 'team-chat-pg', workflow: 'TEAM: Chat (Portal, PostgreSQL)', id: '' }
+	};
 	// Register „Social Media“ (Uploads und Ideen) je Variante (team/n8n/bauen-social.mjs)
 	const SOCIAL_API = {
 		supabase: { url: N8N_WEBHOOK_BASIS + 'team-social',    workflow: 'TEAM: Social-Upload',                   id: 'ZfStqgtH3IZugnv5' },
@@ -113,8 +118,8 @@ function teamPortalKonfig() {
 			whatsapp:    { url: N8N_WEBHOOK_BASIS + 'team-inbox',       workflow: 'TEAM: WhatsApp-Inbox (Portal)',                       id: 'PUrXB6zVrUjUpbGh' },
 			// WhatsApp-Vorlage senden, wenn das 24-Stunden-Fenster zu ist. → index.html: WA_VORLAGE_API
 			waVorlage:   { url: N8N_WEBHOOK_BASIS + 'team-inbox-vorlage', workflow: 'TEAM: WhatsApp-Vorlage senden (App)',                id: 'OsLyyXUA3G4WyETH' },
-			// Team-Chat (Gruppen-, Direkt-, Projekt-Chats). → index.html: CHAT_API
-			chat:        { url: N8N_WEBHOOK_BASIS + 'team-chat',        workflow: 'TEAM: Chat (Portal)',                                 id: 'EjzNbDUU28ngwKQi' },
+			// Workflow je nach DATENBANK (oben). → index.html: CHAT_API
+			chat:        Object.prototype.hasOwnProperty.call(CHAT_API, DATENBANK) ? CHAT_API[DATENBANK] : CHAT_API.supabase,
 			// Team-Chat: Sprachnachricht und „KI korrigieren“. → index.html: HELFER_API
 			chatHelfer:  { url: N8N_WEBHOOK_BASIS + 'team-chat-helfer', workflow: 'TEAM: Chat-Helfer (Portal)',                          id: 'Udi7cuPyYwWUlWGT' },
 			// Team-Chat: Dateianhänge. → index.html: ANHANG_API

@@ -1,10 +1,17 @@
-// Tests für chat/lib/chat.js und die Nachbildung chat/dev/mock.mjs. Start: node --test chat/test/chat.test.mjs
+// Tests für team/n8n/C_Chat.js (bis 02.12.2026 chat/lib/chat.js) und die Nachbildung chat/dev/mock.mjs. Start: npm run test:team:chat
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { chatAnfrage, chatAntwort, CHAT_NICHT_EINGERICHTET, CHAT_BEARBEITEN_FEHLT, CHAT_REAKTIONEN_FEHLT, CHAT_REAKTIONEN } from '../lib/chat.js';
-import { C_ChatDbNachbildung, chatAntwortMock } from '../dev/mock.mjs';
+import { C_Chat } from '../n8n/C_Chat.js';
+import { sdkBauen, VARIANTEN } from '../n8n/bauen-chat.mjs';
+import { C_ChatDbNachbildung, chatAntwortMock, httpErgebnis } from '../../chat/dev/mock.mjs';
+
+// Kurzformen (Namen wie vor dem Umzug nach team/n8n, 02.12.2026)
+const { NICHT_EINGERICHTET: CHAT_NICHT_EINGERICHTET, BEARBEITEN_FEHLT: CHAT_BEARBEITEN_FEHLT, REAKTIONEN_FEHLT: CHAT_REAKTIONEN_FEHLT, REAKTIONEN: CHAT_REAKTIONEN } = C_Chat;
+const chatAnfrage = (ich, aktion, daten) => C_Chat.anfrage(ich, aktion, daten);
+// Antwort der Datenbank im PostgREST-Format (wie früher) → ergebnis-Form → C_Chat.antwort
+const chatAntwort = (a, http) => C_Chat.antwort(a, httpErgebnis(http));
 
 const timo = { mitglied_id: 'm_timo', rolle: 'admin', status: 'aktiv', typ: 'mensch' };
 const claude = { mitglied_id: 'agent-claude', rolle: 'agent', status: 'aktiv', typ: 'agent' };
@@ -156,25 +163,27 @@ test('Antworten und Reaktionen: Form prüfen, Verweis nur wenn gesetzt, Smiley u
 	assert.deepEqual(auf('b', 'verlauf', { chat_id: id, nach: kurtBis })[1].bearbeitete.map(n => n.nachricht_id), [frage.nachricht_id]);
 });
 
-test('Deploy-Datei „Antworten und Reaktionen“ ist aktuell und ändert nur die zwei Code-Knoten', async () => {
-	const { deployBauen } = await import('../n8n/bauen-deploy-reaktionen.mjs');
-	const datei = JSON.parse(readFileSync(new URL('../n8n/deploy/reaktionen-deploy.json', import.meta.url), 'utf8'));
-	assert.deepEqual(datei, JSON.parse(JSON.stringify(deployBauen())), 'neu bauen: node chat/n8n/bauen-deploy-reaktionen.mjs');
+test('Deploy-Datei „Antworten und Reaktionen“ (am 24.11.2026 eingespielt) ist in sich stimmig und ändert nur die zwei Code-Knoten', () => {
+	// Die Datei hält fest, was eingespielt wurde; das Skript, das sie gebaut hat, gibt es seit dem Umzug nach team/n8n nicht mehr.
+	const datei = JSON.parse(readFileSync(new URL('../../chat/n8n/deploy/reaktionen-deploy.json', import.meta.url), 'utf8'));
 	assert.equal(datei.workflowId, 'EjzNbDUU28ngwKQi'); assert.match(datei.versionName, /^Claude Code: /);
 	assert.deepEqual(datei.operations.map(o => [o.type, o.nodeName, o.path]), [['setNodeParameter', 'Anfrage prüfen', '/jsCode'], ['setNodeParameter', 'Antwort bauen', '/jsCode']]);
 	assert.ok(datei.operations[0].value.includes("fn: 'team_chat_reagieren'"));
 	assert.doesNotMatch(JSON.stringify(datei), /service_role|eyJ[\w-]{20,}/);
 });
 
-test('Eingebetteter Code läuft ohne URL und ohne require (wie im n8n-Code-Knoten)', () => {
-	const lib = readFileSync(new URL('../lib/chat.js', import.meta.url), 'utf8').replace(/^export \{[^}]*\};?\s*$/m, '').replace(/^export /gm, '');
+test('Eingebetteter Code läuft ohne URL und ohne require (wie im n8n-Code-Knoten); n8n-Dateien aktuell', () => {
+	const lib = readFileSync(new URL('../n8n/C_Chat.js', import.meta.url), 'utf8').replace(/^export /gm, '');
 	const kiste = vm.createContext({ JSON, String, Number, Math, Array, Object, RegExp });
-	vm.runInContext(lib + '\nthis.f = { chatAnfrage, chatAntwort };', kiste);
+	vm.runInContext(lib + '\nthis.C = C_Chat;', kiste);
 	assert.equal(vm.runInContext('typeof URL + typeof require', kiste), 'undefinedundefined');
-	const a = kiste.f.chatAnfrage(timo, 'senden', { chat_id: C, text: 'Hallo', erwaehnt: ['m_kurt'], whatsapp: ['m_kurt'] });
+	const a = kiste.C.anfrage(timo, 'senden', { chat_id: C, text: 'Hallo', erwaehnt: ['m_kurt'], whatsapp: ['m_kurt'] });
 	assert.equal(a.fn, 'team_chat_senden');
-	assert.equal(kiste.f.chatAntwort(a, { statusCode: 200, body: { nachricht: { nachricht_id: 1 } } }).code, 200);
-	const gen = readFileSync(new URL('../n8n/chat.workflow.gen.js', import.meta.url), 'utf8');
-	assert.ok(gen.includes(JSON.stringify(lib)), 'Generierte n8n-Datei ist aktuell (node chat/n8n/bauen-chat.mjs)');
+	assert.equal(kiste.C.antwort(a, { ok: true, wert: { nachricht: { nachricht_id: 1 } }, status: 200 }).code, 200);
+	for (const [kennung, v] of Object.entries(VARIANTEN)) {
+		const gen = readFileSync(new URL('../n8n/' + v.gen, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+		assert.equal(gen, sdkBauen(kennung), v.gen + ' neu bauen: npm run team:bauen-chat');
+		assert.ok(gen.includes(JSON.stringify(lib.trim()).slice(1, -1)), kennung + ': C_Chat eingebettet');
+	}
 	assert.ok(!/require\(|crypto/.test(lib));
 });

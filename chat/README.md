@@ -22,7 +22,7 @@ Gruppen-, Direkt- und Projekt-Chats für das Momentum-Team, im Register **Chat**
 ```
 Portal (Browser)  ──POST { token, aktion, daten }──▶  n8n „TEAM: Chat (Portal)“ (Webhook team-chat)
                                                         1. Mitglied per Token in Supabase prüfen (Agenten: 403)
-                                                        2. Eingaben prüfen (chat/lib/chat.js); Absender = angemeldetes Mitglied
+                                                        2. Eingaben prüfen (team/n8n/C_Chat.js); Absender = angemeldetes Mitglied
                                                         3. Supabase-Funktion team_chat_liste | _verlauf | _senden | _anlegen | _aendern
                                                         4. Fehlt die Datenbank: „liste“ → leere Liste, sonst Hinweis
 ```
@@ -30,8 +30,8 @@ Portal (Browser)  ──POST { token, aktion, daten }──▶  n8n „TEAM: Cha
 | Datei | Zweck |
 |---|---|
 | `supabase/team_chat.sql` | Tabellen `team_chats`, `team_chat_mitglieder`, `team_chat_nachrichten` und Funktionen `team_chat_*`. Prüft Mitgliedschaft in jeder Funktion. Markierung → `team_msgs_senden` (falls eingerichtet), WhatsApp-Haken → `kom_benachrichtigungen` mit `art = 'chat_erwaehnung'` (falls eingerichtet). |
-| `chat/lib/chat.js` | Logik des Servers: Anfragen prüfen, Antworten auswerten. Läuft in n8n (ohne `URL`, ohne `require`) und im Test. |
-| `chat/n8n/bauen-chat.mjs` | baut `chat/n8n/chat.workflow.gen.js` (n8n-SDK-Datei), Muster wie `nachrichten/` |
+| `team/n8n/C_Chat.js` | Logik des Servers (Namespace-Klasse, bis 02.12.2026 `chat/lib/chat.js`): Anfragen prüfen, Datenbank-Aufträge über `C_DataBase`, Antworten auswerten. Läuft in n8n (ohne `URL`, ohne `require`) und im Test. |
+| `team/n8n/bauen-chat.mjs` | baut je Datenbank-Variante die n8n-SDK-Datei (`team/n8n/chat.workflow.gen.js` Supabase, Webhook `team-chat`; `team/n8n/chat.postgre.workflow.gen.js` PostgreSQL, Webhook `team-chat-pg`), gemeinsamer Bau `team/n8n/bauen-rpc.mjs`; Wahl im Portal über `DATENBANK` in `docs/team/konfig.js` |
 | `supabase/team_wa_nur_dringend.sql` | WhatsApp bei neuer Aufgabe nur noch, wenn ein Mensch sie anlegt oder Prio 1–2 (Schalter `team_mitglieder.wa_nur_dringend`, für Timo an). KI-Aufgaben mit Prio 3–10 landen nur im Portal. Entscheidung 30.11.2026. |
 | `chat/n8n/deploy/kom-whatsapp-chat-vorlage.json` | Änderung am bestehenden Workflow „KOM: WhatsApp an Team bei neuer Aufgabe“: Vorlage je Art (`neue_aufgabe` oder `chat_erwaehnung`) |
 | `chat/dev/mock.mjs` | Nachbildung der SQL-Funktionen im Speicher für den Testserver (`/api/chat`) |
@@ -43,7 +43,7 @@ Portal (Browser)  ──POST { token, aktion, daten }──▶  n8n „TEAM: Cha
    `Hallo {{1}}, {{2}} hat dich im Team-Chat „{{3}}“ erwähnt. Schau im Team-Portal nach.` und auf die Freigabe warten.
 2. **n8n „KOM: WhatsApp an Team bei neuer Aufgabe“** (`QG7TlVF1CzjlmnDf`): `chat/n8n/deploy/kom-whatsapp-chat-vorlage.json` einspielen (vorher Abgleich `sha256_live_vorher`). Ohne diesen Schritt bekäme eine Chat-Markierung den Text „neue Aufgabe“.
 3. **Supabase:** `supabase/team_chat.sql` im SQL Editor ausführen. Die Kontrollabfrage am Ende zeigt die drei Tabellen.
-4. **n8n „TEAM: Chat (Portal)“** neu anlegen aus `chat/n8n/chat.workflow.gen.js` (`node chat/n8n/bauen-chat.mjs`), Credential „Supabase account“ in beiden HTTP-Knoten setzen, veröffentlichen.
+4. **n8n „TEAM: Chat (Portal)“** neu anlegen aus `team/n8n/out/chat.<variante>.workflow.json` (`npm run team:bauen-chat`), Credential „Supabase account“ in beiden HTTP-Knoten setzen, veröffentlichen.
 5. **PR mergen**, GitHub Pages liefert das Register aus.
 
 Bis Schritt 3 und 4 erledigt sind, zeigt das Register „Der Team-Chat ist noch nicht eingerichtet …“, sonst passiert nichts.

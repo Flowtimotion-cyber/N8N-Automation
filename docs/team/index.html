@@ -499,7 +499,7 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 <body>
 <div id="app"><div class="loading">Lade Team-Portal …</div></div>
 <!-- Konfiguration (n8n-Webhooks, Supabase, Adressen, Einstellungen). Nach Änderungen an konfig.js die Versionsnummer erhöhen. -->
-<script src="konfig.js?v=4"></script>
+<script src="konfig.js?v=5"></script>
 <!-- Meldungen (Hinweise, Warnungen, Fehler). Nach Änderungen an C_Meldung.js die Versionsnummer erhöhen. -->
 <script src="C_Meldung.js?v=1"></script>
 <dialog id="dlg"><div class="dlg" id="dlgInner"></div></dialog>
@@ -2008,11 +2008,11 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 	// @-Markierte bekommen einen Hinweis im Posteingang, eine WhatsApp nur mit Haken beim Senden.
 	const CHAT_API = WH.chat.url;
 	const CHAT_LISTE_TAKT_MS = 60000, CHAT_VERLAUF_TAKT_MS = 5000, CHAT_TEXT_MAX = 8000;
-	// Gleicher Text wie in chat/lib/chat.js (Antwort des Servers, wenn die Datenbank fehlt)
+	// Gleicher Text wie in team/n8n/C_Chat.js (NICHT_EINGERICHTET, Antwort des Servers, wenn die Datenbank fehlt)
 	const CHAT_NICHT_EINGERICHTET = 'Der Team-Chat ist noch nicht eingerichtet. Wie das geht, steht im Repo N8N-Automation in der Datei chat/README.md, Abschnitt „Einrichten“. Bitte gib Timo Bescheid.';
 	const CH = { liste: null, vorhanden: null, fehler: '', laedt: false, offen: null, verlauf: {}, sendet: false, q: '', listeTimer: null, verlaufTimer: null, entwurf: {},
 		korrRunde: {}, korrVorher: {}, mstat: {}, aufnahme: null, diktat: null, antwort: {}, wahl: null };
-	// Smiley-Reaktionen (Timo 24.11.2026: sechs feste; gleiche Liste wie chat/lib/chat.js und supabase/team_chat_reaktionen.sql)
+	// Smiley-Reaktionen (Timo 24.11.2026: sechs feste; gleiche Liste wie team/n8n/C_Chat.js (REAKTIONEN) und supabase/team_chat_reaktionen.sql)
 	const CHAT_REAKTIONEN = ['👍', '❤️', '😂', '😮', '🙏', '✅'];
 	// Chat-Helfer: 🎙️ Sprachnachricht → Text im Eingabefeld, Haken „KI korrigieren“ (n8n „TEAM: Chat-Helfer (Portal)“, chat/lib/helfer.js).
 	// Timo 23.11.2026: Sprachnachricht dürfen alle im Team; mit Haken korrigiert die KI beim Senden erst, zeigt die Fassung, das zweite Senden schickt.
