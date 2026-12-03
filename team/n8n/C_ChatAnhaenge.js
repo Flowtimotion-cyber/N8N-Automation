@@ -154,10 +154,19 @@ export class C_ChatAnhaenge {
 		return { code: 200, antwort: { ok: true, anhang_id: n.db.anhang_id, mime: n.db.mime, url: s.url, kopf: medienSpeicher.uploadKopf(), gueltig_sek: C_ChatAnhaenge.UPLOAD_SEK } };
 	}
 
-	/** Je Datei ein Lese-Auftrag (herunterladen: mit Dateinamen, damit der Browser speichert statt anzeigt). */
+	/**
+	 * Je Datei ein Lese-Auftrag. herunterladen: mit Dateinamen, damit der Browser speichert statt anzeigt.
+	 * Ansehen: Originalname als Anzeigename, damit „Speichern“ im PDF-/Bild-Viewer nicht den Pfadnamen (Umlaute → _) vorschlägt.
+	 */
 	static linkAuftraege(liste, medienSpeicher, herunterladen) {
 		const A = C_ChatAnhaenge;
-		return (liste || []).map(x => ({ anhang_id: x.anhang_id, speicher: medienSpeicher.leseAdresseHolen(A.BUCKET, x.pfad, A.LINK_SEK, herunterladen ? (x.name || 'datei') : undefined) }));
+		return (liste || []).map(x => {
+			const name = x.name || 'datei';
+			const speicher = herunterladen
+				? medienSpeicher.leseAdresseHolen(A.BUCKET, x.pfad, A.LINK_SEK, name)
+				: medienSpeicher.leseAdresseHolen(A.BUCKET, x.pfad, A.LINK_SEK, undefined, name);
+			return { anhang_id: x.anhang_id, speicher };
+		});
 	}
 
 	/**

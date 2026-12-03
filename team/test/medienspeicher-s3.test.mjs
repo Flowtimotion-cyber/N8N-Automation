@@ -109,6 +109,11 @@ test('Herunterladen: Dateiname als response-content-disposition mitsigniert (auc
 	assert.throws(() => S3.signierteAdresse({ ...s.leseAdresseHolen('medien-roh', 'a.mp4', 3600).signieren, abfrage: { 'X-Amz-Expires': '999999' } }, ZUGANG, JETZT), /ungültiger Parameter/);
 	// ohne Dateiname: Adresse wie bisher
 	assert.equal(s.leseAdresseHolen('medien-roh', 'a.mp4', 3600).signieren.abfrage, undefined);
+	// Anzeigename: inline (ansehen), Speichern im Viewer unter dem Originalnamen
+	const inline = s.leseAdresseHolen('medien-roh', 'a/Plan_M_rz.pdf', 3600, undefined, 'Plan März.pdf').signieren.abfrage['response-content-disposition'];
+	assert.equal(inline, 'inline; filename="Plan M_rz.pdf"; filename*=UTF-8\'\'Plan%20M%C3%A4rz.pdf');
+	// herunterladen hat Vorrang
+	assert.match(s.leseAdresseHolen('medien-roh', 'a.pdf', 3600, 'x.pdf', 'y.pdf').signieren.abfrage['response-content-disposition'], /^attachment; filename="x\.pdf"/);
 });
 
 test('Aufträge: kein Geheimnis nötig, Bucket und Ordner aus dem Bereich', () => {

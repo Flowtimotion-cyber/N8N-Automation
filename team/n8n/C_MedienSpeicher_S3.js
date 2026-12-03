@@ -49,15 +49,16 @@ class C_MedienSpeicher_S3 extends C_MedienSpeicher {
 
 	// sekunden: Gültigkeit der Adresse (1 Minute bis 24 Stunden, wie bei Supabase)
 	// herunterladen: Dateiname → S3-Parameter response-content-disposition (attachment) wird mitsigniert
-	leseAdresseHolen(bereich, pfad, sekunden, herunterladen) {
+	// anzeigeName (ohne herunterladen): ebenso, aber „inline“ – Anzeige im Browser, Speichern unter diesem Namen
+	leseAdresseHolen(bereich, pfad, sekunden, herunterladen, anzeigeName) {
 		const s = Math.round(Number(sekunden));
 		if (!(s >= 60 && s <= 86400)) throw new Error('C_MedienSpeicher_S3: ungültige Gültigkeit „' + sekunden + '“ (60 bis 86400 Sekunden)');
 		const a = this.auftrag(null, 'GET', 'extern', bereich, pfad, s);
-		if (herunterladen) {
-			const name = C_MedienSpeicher.dateiname(herunterladen);
+		if (herunterladen || anzeigeName) {
+			const name = C_MedienSpeicher.dateiname(herunterladen || anzeigeName);
 			// RFC 6266: einfacher Name (ASCII) und filename* mit UTF-8
 			const ascii = name.replace(/[^\x20-\x7e]/g, '_');
-			a.signieren.abfrage = { 'response-content-disposition': 'attachment; filename="' + ascii + '"; filename*=UTF-8\'\'' + C_MedienSpeicher_S3.kodieren(name) };
+			a.signieren.abfrage = { 'response-content-disposition': (herunterladen ? 'attachment' : 'inline') + '; filename="' + ascii + '"; filename*=UTF-8\'\'' + C_MedienSpeicher_S3.kodieren(name) };
 		}
 		return a;
 	}

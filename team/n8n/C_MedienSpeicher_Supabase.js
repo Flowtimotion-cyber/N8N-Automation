@@ -25,7 +25,8 @@ class C_MedienSpeicher_Supabase extends C_MedienSpeicher {
 	}
 
 	// sekunden: Gültigkeit der Adresse (1 Minute bis 24 Stunden)
-	leseAdresseHolen(bereich, pfad, sekunden, herunterladen) {
+	// anzeigeName: von Supabase-Storage nicht unterstützt (download= erzwingt Herunterladen) → ohne Wirkung
+	leseAdresseHolen(bereich, pfad, sekunden, herunterladen, anzeigeName) {
 		this.bereich(bereich);
 		if (herunterladen) {
 			const a = this.leseAdresseHolen(bereich, pfad, sekunden);

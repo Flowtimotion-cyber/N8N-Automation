@@ -210,7 +210,7 @@ test('Workflow PostgreSQL+S3: Chat, Datei vorbereiten, senden, Links (ansehen + 
 	const [l] = r.antwort.links;
 	assert.equal(l.name, 'Plan März.pdf');
 	assert.match(l.url, /^https:\/\/speicher\.hm-storage\.de\/privat\/team-anhaenge\/.*X-Amz-Expires=3600&/);
-	assert.doesNotMatch(l.url, /response-content-disposition/, 'Ansehen: ohne Download-Namen');
+	assert.match(l.url, /&response-content-disposition=inline%3B%20filename%3D%22Plan%20M_rz\.pdf%22%3B%20filename%2A%3DUTF-8%27%27Plan%2520M%25C3%25A4rz\.pdf&X-Amz-Signature=/, 'Ansehen: Originalname für „Speichern“ im Viewer');
 	assert.match(l.download, /&response-content-disposition=attachment%3B%20filename%3D%22Plan%20M_rz\.pdf%22%3B%20filename%2A%3DUTF-8%27%27Plan%2520M%25C3%25A4rz\.pdf&X-Amz-Signature=/, 'Herunterladen: Dateiname mitsigniert');
 
 	assert.equal((await laufPg('kurt', 'entfernen', { chat_id: cid, anhang_id: id })).code, 400, 'nur wer die Datei geschickt hat');

@@ -32,7 +32,9 @@ class C_MedienSpeicher {
 	// Auftrag: befristete Adresse holen, unter der der Browser eine Datei ansehen oder herunterladen kann (auch in privaten Bereichen).
 	// herunterladen: Dateiname → die Adresse lädt die Datei unter diesem Namen herunter, statt sie im Browser zu öffnen
 	// (die Adresse ist dann fertig; nichts mehr anhängen, sonst passt z. B. bei S3 die Signatur nicht mehr)
-	leseAdresseHolen(bereich, pfad, sekunden, herunterladen) { this.fehlt('leseAdresseHolen'); }
+	// anzeigeName: nur ohne herunterladen – Datei wird angezeigt, „Speichern“ im Viewer schlägt aber diesen Namen vor
+	// (sonst nimmt der Browser den letzten Teil des Pfads, in dem z. B. Umlaute ersetzt sind); wo der Speicher das nicht kann, ohne Wirkung
+	leseAdresseHolen(bereich, pfad, sekunden, herunterladen, anzeigeName) { this.fehlt('leseAdresseHolen'); }
 
 	// Dateiname für „herunterladen“: nur unproblematische Zeichen, sonst 'datei'
 	static dateiname(name) {
