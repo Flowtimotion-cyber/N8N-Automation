@@ -85,6 +85,26 @@ und in n8n die Ausführung des betroffenen Workflows ansehen (ID reicht, den Res
 - [x] **H2** (03.12.) Vorher in n8n `team/n8n/out/social-kommentare.postgre.workflow.json` importieren → „TEAM: Social-Kommentare (Portal, PostgreSQL)“ (Webhook `team-social-kommentare-pg`), Credential „Postgres account“, Error Workflow „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“ (siehe A6), veröffentlichen; Portal mit Strg+F5 (`konfig.js?v=8`).
   Kalender: am Eintrag „💬 Kommentar“ oder im Editor des Beitrags „💬 Kommentare“ → Kommentar schreiben, „Nur kommentieren“ → erscheint am Eintrag (💬 1); „Änderung wünschen“ → Beitrag geht auf „In Arbeit“; Ben sieht beide nach Neuladen.
   (Bei veröffentlichten Beiträgen bietet das Portal „Änderung wünschen“ gar nicht an; die Sperre in der Datenbank prüft der automatische Test.)
+- [x] **H3** (03.12.) Öffentliche Medien. Vorher:
+  1. Server: neue Tabelle in `portal_dev` anlegen (Datei `supabase/team_social_medien.sql` auf den Server bringen):
+     `psql "host=127.0.0.1 dbname=portal_dev user=portal_test" -f team_social_medien.sql`
+  2. n8n: `team/n8n/out/social.postgre.workflow.json` neu importieren (über „TEAM: Social-Upload (PostgreSQL, S3)“, Credentials wie bisher, veröffentlichen); Portal mit Strg+F5.
+
+  Social Media → Karte „🌐 Öffentliche Medien für Beiträge“ → „+ Medium hochladen“ (oder im Video-Dialog „Fertig für einen Beitrag (öffentlich)“), ein .jpg und ein .mp4 (je bis 300 MB)
+  → nach dem Upload steht die URL `https://hm-storage.de/TeamPortalDB/social-medien/JJJJ/MM/med_…` im Dialog, „URL kopieren“; das Medium erscheint in der Liste mit Datum, Name und URL.
+  Die URL im privaten Browserfenster öffnen (ohne Anmeldung): Bild bzw. Video erscheint. URL im Beitrag ins Feld „Medien“ einfügen → Vorschau im Editor.
+  Ben (dozent) sieht Annas Medium, aber ohne „Löschen“; Ben löscht sein eigenes; Anna (admin) löscht Bens → danach liefert die URL 404.
+  Gegenprobe: .png im öffentlichen Weg → Meldung „Instagram nimmt Bilder nur als JPEG“. Der private Weg (Rohmaterial) arbeitet wie in H1.
+- [x] **H4** (03.12.) Social-Hintergrundläufe als PostgreSQL-Varianten (gesperrt, **keine** Testläufe). Bauen: `node team/n8n/bauen-social-hintergrund.mjs`. Importiert:
+  „SOCIAL: Freigabe-Erinnerung täglich (Momentum, PostgreSQL)“ und „SOCIAL: Plan & Änderungen (intern, Claude, PostgreSQL)“ (Webhook `social-plan-luecken-intern-pg`);
+  je Credential „Postgres account“ an den Knoten „…: Datenbank“, Error Workflow „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“, veröffentlicht.
+  Jeder Lauf bricht im Knoten „VORLÄUFIG gesperrt“ ab und meldet das per E-Mail (die Erinnerung täglich 08:31 → eine Mail am Tag).
+- [x] **H5** (03.12., importiert) Veröffentlicher Instagram als PostgreSQL-Variante (gesperrt, **keine** Testläufe). Quelle: Export der Live-Fassung „SOCIAL: Veröffentlicher Instagram (Momentum)“
+  in `team/n8n/social-veroeffentlicher-instagram.vorlage.json`. Importieren: `out/social-veroeffentlicher-instagram.postgre.workflow.json` → „SOCIAL: Veröffentlicher Instagram (Momentum, PostgreSQL)“.
+  Credential „Postgres account“ an den sechs Knoten „…: Datenbank“ prüfen (Instagram- und Telegram-Knoten behalten ihre Zugänge), Error Workflow wie oben.
+  Veröffentlichen nur, wenn alle 15 Minuten eine Sperr-Meldung in Kauf genommen wird (die Spam-Bremse schickt nach den ersten Mails nur noch etwa alle 6 Stunden eine);
+  sonst importieren und erst zum Test veröffentlichen.
+  Vor dem echten Test (postet auf das echte Instagram-Konto): Telegram-Knoten melden an Timos Chat – ggf. vorher umstellen.
 
 ## I. Was noch an Supabase hängt (Fehler hier sind erwartet)
 

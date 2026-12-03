@@ -122,6 +122,32 @@ test('Bild zu einer Idee: Endung, Größe, Pfad, öffentliche Adresse', () => {
 	assert.equal(speicher('https://p.supabase.co/storage/v1').oeffentlicheAdresse('social-ideen', ''), null);
 });
 
+test('Öffentliches Medium (medien_url, medien_fertig, medien_loeschen): Prüfungen, Aufträge, Rechte', () => {
+	const ok = { dateiname: 'Reel Übung.MP4', groesse: 1000, einwilligung: true };
+	assert.equal(C_Social.anfrage(lilli, 'medien_url', { ...ok, dateiname: 'bild.png' }).code, 400, 'Instagram nimmt Bilder nur als JPEG');
+	assert.equal(C_Social.anfrage(lilli, 'medien_url', { ...ok, groesse: 301 * 1024 * 1024 }).code, 400, 'über 300 MB');
+	assert.equal(C_Social.anfrage(lilli, 'medien_url', { ...ok, einwilligung: false }).code, 400, 'ohne Einwilligung');
+	assert.equal(C_Social.anfrage(claude, 'medien_url', ok).code, 403, 'Agenten laden nichts hoch');
+	const sp = speicher('https://p.supabase.co/storage/v1/');
+	const db = { lesen: () => ({}), funktion: (name, p) => ({ methode: 'POST', pfad: 'rpc/' + name, body: p }) };
+	const r = C_Social.auftraege(C_Social.anfrage(lilli, 'medien_url', ok, JETZT), db, sp);
+	assert.equal(r.upload.bucket, 'social-medien'); assert.match(r.upload.pfad, /^2026\/10\/med_[a-z0-9]+_Reel-uebung\.MP4$/); assert.equal(r.upload.mime, 'video/mp4');
+	assert.equal(r.bild_url, 'https://p.supabase.co/storage/v1/object/public/social-medien/' + r.upload.pfad);
+	assert.equal(r.upload.url, r.bild_url);
+	assert.ok(r.db && r.speicher);
+	assert.equal(C_Social.anfrage(lilli, 'medien_url', { ...ok, dateiname: 'a.jpeg', mime: 'image/jpeg' }, JETZT).upload.mime, 'image/jpeg');
+	assert.equal(C_Social.anfrage(lilli, 'medien_fertig', { medien_id: 'up_abcdef' }).code, 400);
+	assert.equal(C_Social.anfrage(lilli, 'medien_loeschen', { medien_id: 'kaputt' }).code, 400);
+	const a = C_Social.anfrage(lilli, 'medien_loeschen', { medien_id: 'med_abcdef' });
+	const z = { medien_id: 'med_abcdef', bucket: 'social-medien', pfad: '2026/10/med_abcdef_a.mp4', status: 'hochgeladen', erstellt_von: 'm_timo' };
+	assert.equal(C_Social.uploadAuftraege(a, z, db, sp).code, 403, 'fremdes Medium');
+	assert.equal(C_Social.uploadAuftraege(a, { ...z, erstellt_von: lilli.mitglied_id }, db, sp).aktion, 'loeschen', 'eigenes Medium');
+	assert.equal(C_Social.uploadAuftraege({ ...a, admin: true }, z, db, sp).aktion, 'loeschen', 'Admin');
+	assert.equal(C_Social.uploadAuftraege(a, { ...z, status: 'geloescht' }, db, sp).code, 404);
+	const M = C_Social.ladenAntwort([], [], lilli, sp, [z, { ...z, medien_id: 'med_x', status: 'hochladen' }]).medien;
+	assert.deepEqual(M.map(m => [m.medien_id, m.url]), [['med_abcdef', 'https://p.supabase.co/storage/v1/object/public/social-medien/2026/10/med_abcdef_a.mp4']]);
+});
+
 test('Helfer', () => {
 	assert.match(C_Social.neueId('idee'), /^idee_[a-z0-9]{10,20}$/);
 	assert.ok(C_Social.linkGueltig('https://www.linkedin.com/feed/update/urn:li:activity:1')); assert.ok(!C_Social.linkGueltig('ftp://x.de/a')); assert.ok(!C_Social.linkGueltig('https://localhost/a'));

@@ -4,6 +4,8 @@
 // Start: node team/n8n/bauen-social.mjs   (schreibt zusätzlich team/n8n/out/social.<variante>.workflow.json zum Import)
 //
 // Aktionen: laden, idee_speichern, idee_loeschen, idee_bild_url (signierte Upload-URL für ein Bild im öffentlichen Bereich social-ideen),
+// medien_url (Eintrag in team_social_medien + signierte Upload-URL im öffentlichen Bereich social-medien, Antwort mit öffentlicher URL),
+// medien_fertig (Upload fertig → „hochgeladen“), medien_loeschen (wer hochgeladen hat oder Admin: Datei + Status geloescht),
 // upload_url (signierte Upload-URL für den privaten Bereich medien-roh), upload_status (hochgeladen | beauftragt | geschnitten | fehler),
 // upload_loeschen (wer hochgeladen hat oder Admin: Datei + Status geloescht), upload_ansehen (befristete Lese-Adresse: wer hochgeladen hat,
 // Admin, alle bei Freigabe im Team), upload_teilen (nur wer hochgeladen hat: Freigabe im Team setzen oder zurücknehmen).
@@ -34,7 +36,8 @@ const FEHLER_WORKFLOW = 'pka7MaqDJwuhjHpY';
 // Bereiche im S3-Speicher (rclone serve s3, team/server/): privat verschlüsselt, öffentlich im Webspace von hm-storage.de
 export const S3_BEREICHE = {
 	'medien-roh':   { oeffentlich: false, bucket: 'privat' },
-	'social-ideen': { oeffentlich: true,  bucket: 'oeffentlich', adresse: 'https://hm-storage.de/TeamPortalDB' }
+	'social-ideen': { oeffentlich: true,  bucket: 'oeffentlich', adresse: 'https://hm-storage.de/TeamPortalDB' },
+	'social-medien': { oeffentlich: true, bucket: 'oeffentlich', adresse: 'https://hm-storage.de/TeamPortalDB' }
 };
 
 export const VARIANTEN = {
@@ -93,9 +96,12 @@ export function sdkBauen(kennung, optionen = {}) {
 	const fall = (key, werte = [key]) => `{ outputKey: '${key}', conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'strict' }, conditions: [${werte.map(w => `{ leftValue: expr('{{ $json.aktion }}'), operator: { type: 'string', operation: 'equals' }, rightValue: '${w}' }`).join(', ')}], combinator: '${werte.length > 1 ? 'or' : 'and'}' } }`;
 	const A = "$('Anfrage prüfen').first().json";
 	const L = "$('Upload prüfen').first().json";
-	const UPLOAD_AKTIONEN = ['upload_loeschen', 'upload_ansehen', 'upload_teilen'];
+	const UPLOAD_AKTIONEN = ['upload_loeschen', 'upload_ansehen', 'upload_teilen', 'medien_loeschen'];
 	const AKTIONEN = ['laden', 'idee_speichern', 'idee_loeschen', 'upload_url', 'upload_status', 'upload', 'fehler', 'idee_bild_url'];
-	const fallAktion = key => key === 'upload' ? fall(key, UPLOAD_AKTIONEN) : fall(key);
+	// Öffentliche Medien laufen über dieselben Zweige: medien_url wie upload_url (Eintrag + Adresse), medien_fertig wie upload_status,
+	// medien_loeschen wie upload_loeschen (Zeile lesen, Rechte prüfen, Datei löschen, Eintrag „geloescht“)
+	const MIT = { upload: UPLOAD_AKTIONEN, upload_url: ['upload_url', 'medien_url'], upload_status: ['upload_status', 'medien_fertig'] };
+	const fallAktion = key => MIT[key] ? fall(key, MIT[key]) : fall(key);
 	const db = (name, auftrag) => K.db(v.db, name, auftrag);
 	// Speicher: S3 braucht zum Löschen zwei Knoten (signieren, abrufen)
 	const sp = (name, id, abruf) => K.speicher(v.speicher, name, id, { abruf });
@@ -131,10 +137,12 @@ const ideen = E('Ideen laden', a.db.ideen);
 if (!ideen.ok) return dbFehler(ideen);
 const uploads = E('Uploads laden', a.db.uploads);
 if (!uploads.ok) return dbFehler(uploads);
+// öffentliche Medien: fehlt die Tabelle (SQL noch nicht eingespielt), bleibt die Liste leer
+const medien = E('Medien laden', a.db.medien);
 // Kalender: fehlt eine Tabelle, bleibt die Liste leer (das Portal zeigt dann einen Hinweis statt Zahlen)
 const kalender = {};
 for (const [feld, knoten] of ${JSON.stringify(KALENDER)}) { const e = E(knoten, a.db[feld]); kalender[feld] = e.ok ? e.zeilen : []; }
-return [{ json: { code: 200, antwort: C_Social.ladenAntwort(ideen.zeilen, uploads.zeilen, a.ich, medienSpeicher), kalender } }];`;
+return [{ json: { code: 200, antwort: C_Social.ladenAntwort(ideen.zeilen, uploads.zeilen, a.ich, medienSpeicher, medien.ok ? medien.zeilen : []), kalender } }];`;
 	const JS_KALENDER = `${KLIB}
 const a = $input.first().json || {};
 if (!a.antwort || a.antwort.ok === false || !a.kalender) return [{ json: { code: a.code, antwort: a.antwort } }];
@@ -157,7 +165,9 @@ const d = E('Upload anlegen', a.db);
 if (!d.ok) return dbFehler(d);
 const s = SE(${JSON.stringify(speicherAusgabe(v, 'Upload-Adresse signieren', false))}, a.speicher);
 if (!s.ok) return speicherFehler(s);
-return [{ json: { code: 200, antwort: { ok: true, upload_id: a.upload.upload_id, bucket: a.upload.bucket, pfad: a.upload.pfad, mime: a.upload.mime, url: s.url, kopf: medienSpeicher.uploadKopf(), gueltig_sek: 7200 } } }];`;
+const medium = a.aktion === 'medien_url';
+return [{ json: { code: 200, antwort: { ok: true, upload_id: a.upload.upload_id, medien_id: medium ? a.upload.upload_id : undefined, bucket: a.upload.bucket, pfad: a.upload.pfad, mime: a.upload.mime, url: s.url,
+	bild_url: medium ? a.bild_url : undefined, kopf: medienSpeicher.uploadKopf(), gueltig_sek: 7200 } } }];`;
 	const JS_BILD_URL = `${LIB}
 const a = ${A};
 const s = SE(${JSON.stringify(speicherAusgabe(v, 'Bild-Adresse signieren', false))}, a.speicher);
@@ -167,14 +177,14 @@ return [{ json: { code: 200, antwort: { ok: true, bucket: a.bild.bucket, pfad: a
 const a = ${A};
 const e = E('Upload suchen', a.db);
 if (!e.ok) return dbFehler(e);
-const z = e.zeilen.find(x => x && x.upload_id);
+const z = e.zeilen.find(x => x && (x.upload_id || x.medien_id));
 return [{ json: C_Social.uploadAuftraege(a, z, dataBase, medienSpeicher) }];`;
 	// Löschen: Ist die Datei schon weg oder antwortet der Speicher nicht, wird der Eintrag trotzdem als gelöscht markiert (wie bisher)
 	const JS_GELOESCHT = `${LIB}
 const l = ${L};
 const e = E('Als gelöscht markieren', l.db);
 if (!e.ok) return dbFehler(e);
-return [{ json: { code: 200, antwort: { ok: true, id: l.upload_id, hinweis: 'Rohvideo gelöscht. Der Eintrag bleibt als „gelöscht“ sichtbar.' } } }];`;
+return [{ json: { code: 200, antwort: { ok: true, id: l.upload_id, hinweis: l.hinweis || 'Rohvideo gelöscht. Der Eintrag bleibt als „gelöscht“ sichtbar.' } } }];`;
 	const JS_ANSEHEN = `${LIB}
 const l = ${L};
 const s = SE(${JSON.stringify(speicherAusgabe(v, 'Lese-Adresse signieren', false))}, l.speicher);
@@ -192,7 +202,7 @@ return [{ json: { code: 200, antwort: { ok: true, id: l.upload_id, im_team: l.im
 		: 'S3 (rclone auf dem Hetzner-Server): Rohvideos im privaten Bereich (verschlüsselt), Bilder zu Ideen öffentlich unter https://hm-storage.de/TeamPortalDB';
 	return `// GENERIERT von team/n8n/bauen-social.mjs (Variante „${kennung}“) – nicht von Hand ändern.
 // ${v.name}. Webhook ${v.webhook}, aufgerufen vom Team-Portal (docs/team/index.html, Register „Social Media“).
-// Aktionen: laden, idee_speichern, idee_loeschen, idee_bild_url, upload_url, upload_status, upload_loeschen, upload_ansehen, upload_teilen.
+// Aktionen: laden, idee_speichern, idee_loeschen, idee_bild_url, medien_url, medien_fertig, medien_loeschen, upload_url, upload_status, upload_loeschen, upload_ansehen, upload_teilen.
 // Zugriff: aktive Teammitglieder mit Portal-Token; Agenten nur laden und upload_status. Ein Video ansehen: wer es hochgeladen hat, Admins,
 // und alle, wenn es im Team freigegeben ist; freigeben nur, wer es hochgeladen hat; löschen, wer es hochgeladen hat, und Admins.
 // Datenbank: ${dbBeschreibung}. Speicher: ${spBeschreibung}.
@@ -214,6 +224,7 @@ const antwort = node({ type: 'n8n-nodes-base.respondToWebhook', version: 1.5, co
 // laden (mit Posting-Kalender)
 const ideenLaden = ${db('Ideen laden', A + '.db.ideen')};
 const uploadsLaden = ${db('Uploads laden', A + '.db.uploads')};
+const medienLaden = ${db('Medien laden', A + '.db.medien')};
 ${KALENDER.map(([feld, name], i) => `const kalenderLesen${i} = ${db(name, A + '.db.' + feld)};`).join('\n')}
 const ladenBauen = ${code('Laden bauen', JS_LADEN)};
 const kalenderAnhaengen = ${code('Kalender anhängen', JS_KALENDER)};
@@ -223,7 +234,8 @@ const ideeMelden = ${code('Idee melden', JS_IDEE)};
 // idee_loeschen → Papierkorb (team_loeschen, Art „idee“)
 const ideeWeg = ${db('Idee in Papierkorb', A + '.db')};
 const ideeWegMelden = ${code('Papierkorb melden', JS_IDEE_WEG)};
-// upload_url: Eintrag anlegen, dann befristete Upload-Adresse holen (der Browser lädt damit direkt in den Speicher)
+// upload_url, medien_url: Eintrag anlegen (team_social_uploads bzw. team_social_medien), dann befristete Upload-Adresse holen
+// (der Browser lädt damit direkt in den Speicher); medien_url liefert zusätzlich die öffentliche URL (bild_url)
 const uploadAnlegen = ${db('Upload anlegen', A + '.db')};
 const urlVorbereiten = ${code('Upload-Adresse vorbereiten', JS_URL_VORBEREITEN)};
 ${upSign.kopf}
@@ -250,7 +262,7 @@ const freigabeMelden = ${code('Freigabe melden', JS_GETEILT)};
 export default workflow('${v.webhook}', '${v.name}')
 	.add(api).to(eingang).to(mitglied).to(anfrage)
 	.to(wasTun
-		.onCase(0, ideenLaden.to(uploadsLaden)${KALENDER.map((x, i) => `.to(kalenderLesen${i})`).join('')}.to(ladenBauen).to(kalenderAnhaengen).to(antwort))
+		.onCase(0, ideenLaden.to(uploadsLaden).to(medienLaden)${KALENDER.map((x, i) => `.to(kalenderLesen${i})`).join('')}.to(ladenBauen).to(kalenderAnhaengen).to(antwort))
 		.onCase(1, ideeSpeichern.to(ideeMelden).to(antwort))
 		.onCase(2, ideeWeg.to(ideeWegMelden).to(antwort))
 		.onCase(3, uploadAnlegen.to(urlVorbereiten).to(${upSign.kette}).to(urlMelden).to(antwort))

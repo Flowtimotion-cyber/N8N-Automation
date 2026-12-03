@@ -42,7 +42,7 @@ export function sdkNachJson(datei, einstellungen) {
 	const liste = [...wf.knoten.values()];
 	const nodes = liste.map((n, i) => {
 		const { name, parameters = {}, credentials, ...rest } = n.config;
-		const k = { id: randomUUID(), name, type: n.type, typeVersion: n.version, position: [250 * (i % 8), 200 * Math.floor(i / 8)], parameters: wert(parameters) };
+		const k = { id: randomUUID(), name, type: n.type, typeVersion: n.version, position: rest.position || [250 * (i % 8), 200 * Math.floor(i / 8)], parameters: wert(parameters) };
 		for (const f of ['executeOnce', 'alwaysOutputData', 'onError', 'retryOnFail', 'maxTries', 'waitBetweenTries']) if (rest[f] !== undefined) k[f] = rest[f];
 		if (credentials) k.credentials = zugaenge(credentials);
 		return k;
@@ -52,9 +52,11 @@ export function sdkNachJson(datei, einstellungen) {
 		const zu = z => z ? [{ node: z.name, type: 'main', index: 0 }] : [];
 		const ausgaenge = n.type === 'n8n-nodes-base.switch'
 			? (n.config.parameters.rules.values).map((_, i) => zu(n.faelle[i]))
-			: n.type === 'n8n-nodes-base.if'
-				? [zu(n.faelle[0]), zu(n.faelle[1])]   // Ausgang 0 = wahr, 1 = falsch
+			: n.type === 'n8n-nodes-base.if' || n.type === 'n8n-nodes-base.splitInBatches'
+				? [zu(n.faelle[0]), zu(n.faelle[1])]   // if: 0 = wahr, 1 = falsch; Schleife: 0 = fertig, 1 = je Durchgang
 				: [n.weiter.map(z => ({ node: z.name, type: 'main', index: 0 }))];
+		// Fehlerausgang (onError: 'continueErrorOutput') ist der zweite Ausgang
+		if (n.fehler) ausgaenge[1] = zu(n.fehler);
 		if (ausgaenge.some(a => a.length)) connections[n.name] = { main: ausgaenge };
 	}
 	return { name: wf.name, nodes, connections, settings: einstellungen };

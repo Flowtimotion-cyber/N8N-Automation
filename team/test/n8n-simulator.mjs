@@ -18,6 +18,7 @@ import vm from 'node:vm';
 export function workflowLaden(datei) {
 	const quelle = readFileSync(datei, 'utf8').replace(/\r\n/g, '\n')
 		.replace(/^import .*from '@n8n\/workflow-sdk';$/m, '')
+		.replace(/^export (const|function|class) /gm, '$1 ')
 		.replace(/^export default /m, 'return ');
 	const knoten = new Map();
 	let kopfdaten = {};
@@ -30,15 +31,26 @@ export function workflowLaden(datei) {
 		n.onCase = (i, x) => { n.faelle[i] = kopf(x); return n; };
 		n.onTrue = x => { n.faelle[0] = kopf(x); return n; };
 		n.onFalse = x => { n.faelle[1] = kopf(x); return n; };
+		// Fehlerausgang (onError: 'continueErrorOutput'): zweiter Ausgang des Knotens
+		n.onError = x => { n.fehler = kopf(x); return n; };
+		// Schleife (splitInBatches v3): Ausgang 0 = fertig, Ausgang 1 = je Durchgang
+		n.onEachBatch = x => { n.faelle[1] = kopf(x); return n; };
+		n.onDone = x => { n.faelle[0] = kopf(x); return n; };
 		knoten.set(n.name, n);
 		return n;
 	};
+	let notizen = 0;
 	const sdk = {
 		workflow: (id, name) => { kopfdaten = { id, name }; return { add: n => kette(n, n) }; },
 		node: neu,
 		trigger: neu,
 		switchCase: def => neu({ type: 'n8n-nodes-base.switch', ...def }),
 		ifElse: def => neu({ type: 'n8n-nodes-base.if', ...def }),
+		splitInBatches: def => neu({ type: 'n8n-nodes-base.splitInBatches', ...def }),
+		// nächster Durchgang: Verbindung zurück zum Eingang der Schleife
+		nextBatch: n => n,
+		// Notizzettel (nur für den Bau von Workflow-JSON; ohne Verbindungen)
+		sticky: (text, _knoten, opt) => neu({ type: 'n8n-nodes-base.stickyNote', version: 1, config: { name: 'Notiz' + (++notizen > 1 ? ' ' + notizen : ''), parameters: { content: text, ...(opt && opt.color ? { color: opt.color } : {}) } } }),
 		expr: s => ({ ausdruck: s }),
 		newCredential: name => ({ neu: name })
 	};
@@ -54,7 +66,7 @@ export async function ausfuehren(wf, { body, antworten = {}, kontext = {}, daten
 	const anfragen = [];
 	const trigger = start ? wf.knoten.get(start) : [...wf.knoten.values()].find(n => /webhook$/.test(n.type));
 	if (!trigger) throw new Error('Trigger „' + start + '“ gibt es nicht');
-	ausgaben[trigger.name] = [{ json: start ? {} : { body } }];
+	ausgaben[trigger.name] = [{ json: start && body === undefined ? {} : { body } }];
 	const $ = name => {
 		if (!ausgaben[name]) throw new Error('Knoten „' + name + '“ ist (noch) nicht gelaufen');
 		return { first: () => ausgaben[name][0], all: () => ausgaben[name] };

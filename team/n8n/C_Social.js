@@ -9,9 +9,10 @@ export class C_Social {
 		throw new Error('C_Social ist ein Namespace (nur statische Elemente) und wird nicht angelegt.');
 	}
 
-	static AKTIONEN       = ['laden', 'idee_speichern', 'idee_loeschen', 'idee_bild_url', 'upload_url', 'upload_status', 'upload_loeschen', 'upload_ansehen', 'upload_teilen'];
+	static AKTIONEN       = ['laden', 'idee_speichern', 'idee_loeschen', 'idee_bild_url', 'medien_url', 'medien_fertig', 'medien_loeschen', 'upload_url', 'upload_status', 'upload_loeschen', 'upload_ansehen', 'upload_teilen'];
 	// Aktionen an einem bestehenden Upload: erst die Zeile lesen, dann entscheidet C_Social.uploadAuftraege über die Rechte
-	static UPLOAD_AKTIONEN = { upload_loeschen: 'loeschen', upload_ansehen: 'ansehen', upload_teilen: 'teilen' };
+	static UPLOAD_AKTIONEN = { upload_loeschen: 'loeschen', upload_ansehen: 'ansehen', upload_teilen: 'teilen', medien_loeschen: 'loeschen' };
+	static MEDIEN_ID_RE   = /^med_[a-z0-9]{6,30}$/;
 	static ANSEHEN_SEK    = 3600;                                  // Gültigkeit der Adresse zum Ansehen (1 Stunde)
 	static AGENT_AKTIONEN = ['laden', 'upload_status'];            // Agenten (Medien-Cutter) lesen und melden den Stand
 	static KANAELE        = ['LinkedIn', 'Instagram', 'YouTube', 'TikTok', 'Facebook', 'Sonstiges'];
@@ -23,9 +24,12 @@ export class C_Social {
 	static MAX_BILD_BYTES = 20 * 1024 * 1024;                      // 20 MB je Bild im Bucket „social-ideen“
 	static BUCKET         = 'medien-roh';                          // privat: Rohvideos
 	static BILD_BUCKET    = 'social-ideen';                        // öffentlich: Bilder zu Ideen (Screenshots fremder Beiträge, eigene Motive)
+	static MEDIEN_BUCKET  = 'social-medien';                       // öffentlich: fertige Bilder und Videos für Beiträge (Instagram holt sie über die öffentliche URL)
+	static MEDIEN_ENDUNGEN = ['jpg', 'jpeg', 'mp4', 'mov'];          // was Instagram annimmt: Bilder nur als JPEG, Videos als MP4 oder MOV
+	static MAX_MEDIEN_BYTES = 300 * 1024 * 1024;                   // 300 MB je Datei
 	static BILD_PFAD_RE   = /^ideen\/\d{4}\/\d{2}\/bild_[a-z0-9]{6,30}_[A-Za-z0-9._-]{1,80}$/;
 	// Bereiche im Medienspeicher (Namen = Feld „bucket“ in den Tabellen), siehe C_MedienSpeicher
-	static BEREICHE       = { [C_Social.BUCKET]: { oeffentlich: false }, [C_Social.BILD_BUCKET]: { oeffentlich: true } };
+	static BEREICHE       = { [C_Social.BUCKET]: { oeffentlich: false }, [C_Social.BILD_BUCKET]: { oeffentlich: true }, [C_Social.MEDIEN_BUCKET]: { oeffentlich: true } };
 
 	/** Text bereinigen: Zeilenenden vereinheitlichen, trimmen, auf n Zeichen kürzen. */
 	static txt(v, n) { return String(v == null ? '' : v).replace(/\r\n/g, '\n').trim().slice(0, n); }
@@ -118,6 +122,33 @@ export class C_Social {
 			r.bild = { bucket: S.BILD_BUCKET, pfad: 'ideen/' + S.uploadPfad(id, dateiname, jetzt), dateiname, groesse, mime: S.bildMime(e, d.mime) };
 			return r;
 		}
+		if (aktion === 'medien_url') {
+			// Fertiges Medium für einen Beitrag: direkt in den öffentlichen Bereich, ohne Schnitt. Eintrag in team_social_medien
+			// (Status „hochladen“, nach dem Upload „hochgeladen“ über medien_fertig). Die öffentliche URL gehört ins Feld „Medien“ des Beitrags.
+			const dateiname = S.txt(d.dateiname, 200);
+			const groesse = Number(d.groesse) || 0;
+			const e = S.endung(dateiname);
+			if (!S.MEDIEN_ENDUNGEN.includes(e)) return S.fehler(400, 'Öffentlich gehen nur ' + S.MEDIEN_ENDUNGEN.map(x => '.' + x).join(', ') + ' (Instagram nimmt Bilder nur als JPEG).');
+			if (groesse <= 0) return S.fehler(400, 'Die Datei ist leer.');
+			if (groesse > S.MAX_MEDIEN_BYTES) return S.fehler(400, 'Die Datei ist größer als 300 MB. Bitte vorher kürzen oder komprimieren.');
+			if (d.einwilligung !== true) return S.fehler(400, 'Ohne das Häkchen „Die gezeigten Personen sind einverstanden“ wird nichts hochgeladen.');
+			const video = ['mp4', 'mov'].includes(e);
+			const id = S.neueId('med');
+			// Feldname upload_id: derselbe Ablauf wie upload_url (Eintrag anlegen, Adresse signieren)
+			r.upload = { upload_id: id, bucket: S.MEDIEN_BUCKET, pfad: S.uploadPfad(id, dateiname, jetzt), dateiname, groesse, mime: video ? S.mimeFuer(e, d.mime) : S.bildMime(e, d.mime), einwilligung: true };
+			return r;
+		}
+		if (aktion === 'medien_fertig') {
+			if (!S.MEDIEN_ID_RE.test(String(d.medien_id || ''))) return S.fehler(400, 'Medium nicht gefunden.');
+			r.upload_id = String(d.medien_id); r.status = 'hochgeladen';
+			return r;
+		}
+		if (aktion === 'medien_loeschen') {
+			// Wer löschen darf, steht erst nach dem Lesen der Zeile fest (C_Social.uploadAuftraege)
+			if (!S.MEDIEN_ID_RE.test(String(d.medien_id || ''))) return S.fehler(400, 'Medium nicht gefunden.');
+			r.upload_id = String(d.medien_id);
+			return r;
+		}
 		if (aktion === 'upload_url') {
 			const dateiname = S.txt(d.dateiname, 200);
 			const groesse = Number(d.groesse) || 0;
@@ -198,7 +229,7 @@ export class C_Social {
 
 	/**
 	 * Ergebnis von C_Social.anfrage um die Aufträge der Aktion ergänzen:
-	 *   r.db        Datenbank-Auftrag (bei „laden“: { ideen, uploads, kennzahlen, posts, konto, auswertung })
+	 *   r.db        Datenbank-Auftrag (bei „laden“: { ideen, uploads, medien, kennzahlen, posts, konto, auswertung })
 	 *   r.speicher  Speicher-Auftrag (befristete Upload-Adresse)
 	 */
 	static auftraege(r, dataBase, medienSpeicher) {
@@ -207,6 +238,8 @@ export class C_Social {
 				r.db = {
 					ideen:   dataBase.lesen('team_social_ideen', { sortierung: ['geaendert desc'], limit: 200 }),
 					uploads: dataBase.lesen('team_social_uploads', { wo: [['status', '<>', 'geloescht']], sortierung: ['erstellt desc'], limit: 50 }),
+					// Öffentliche Medien (supabase/team_social_medien.sql). Fehlt die Tabelle, bleibt die Liste leer.
+					medien:  dataBase.lesen('team_social_medien', { wo: [['status', '=', 'hochgeladen']], sortierung: ['erstellt desc'], limit: 200 }),
 					// Posting-Kalender (team/n8n/social-kalender.js, supabase/team_social_kennzahlen.sql). Fehlen die Tabellen, bleibt „laden“ heil (leere Listen).
 					kennzahlen: dataBase.lesen('team_social_kennzahlen', { sortierung: ['veroeffentlicht desc'], limit: 200 }),
 					posts:      dataBase.lesen('team_social', { spalten: ['post_id', 'permalink', 'thema', 'hook', 'quelle', 'format'], wo: [['permalink', 'nicht leer']], limit: 500 }),
@@ -227,6 +260,17 @@ export class C_Social {
 				r.db = dataBase.funktion('team_upload_anlegen', { p: r.upload, p_von: r.wer });
 				r.speicher = medienSpeicher.uploadAdresseHolen(r.upload.bucket, r.upload.pfad);
 				break;
+			case 'medien_url':
+				r.upload.url = r.bild_url = medienSpeicher.oeffentlicheAdresse(r.upload.bucket, r.upload.pfad);
+				r.db = dataBase.funktion('team_medium_anlegen', { p: r.upload, p_von: r.wer });
+				r.speicher = medienSpeicher.uploadAdresseHolen(r.upload.bucket, r.upload.pfad);
+				break;
+			case 'medien_fertig':
+				r.db = dataBase.funktion('team_medium_status', { p_id: r.upload_id, p_status: 'hochgeladen', p_von: r.wer });
+				break;
+			case 'medien_loeschen':
+				r.db = dataBase.lesen('team_social_medien', { spalten: ['medien_id', 'bucket', 'pfad', 'status', 'erstellt_von'], wo: [['medien_id', '=', r.upload_id]] });
+				break;
 			case 'upload_status':
 				r.db = dataBase.funktion('team_upload_status', { p_id: r.upload_id, p_status: r.status, p_von: r.wer, p_run: r.run_id || null, p_fehler: r.fehler || null });
 				break;
@@ -244,12 +288,23 @@ export class C_Social {
 	 *   loeschen: wer hochgeladen hat, und Admins     → Datei löschen, Eintrag als „geloescht“ markieren
 	 *   ansehen:  wer hochgeladen hat, Admins, und alle, wenn das Video im Team freigegeben ist → befristete Lese-Adresse
 	 *   teilen:   nur wer hochgeladen hat               → Freigabe im Team setzen oder zurücknehmen
+	 * Öffentliche Medien (medien_loeschen, Zeile aus team_social_medien): löschen wie oben.
 	 * a = Ergebnis von „Anfrage prüfen“, zeile = gefundene Upload-Zeile oder undefined.
 	 */
 	static uploadAuftraege(a, zeile, dataBase, medienSpeicher) {
 		const S = C_Social;
 		const was = S.UPLOAD_AKTIONEN[a.aktion];
 		if (!was) return S.fehler(400, 'Unbekannte Aktion.');
+		if (a.aktion === 'medien_loeschen') {
+			if (!zeile || zeile.status === 'geloescht') return S.fehler(404, 'Medium nicht gefunden.');
+			if (!(zeile.erstellt_von && zeile.erstellt_von === a.wer) && !a.admin) return S.fehler(403, 'Löschen darf nur, wer das Medium hochgeladen hat, oder ein Admin.');
+			let speicher;
+			try { speicher = medienSpeicher.loeschen(zeile.bucket || S.MEDIEN_BUCKET, zeile.pfad); }
+			catch (e) { return S.fehler(409, 'Das Medium hat keinen gültigen Dateipfad und wurde nicht gelöscht.'); }
+			return { aktion: 'loeschen', upload_id: zeile.medien_id, bucket: zeile.bucket || S.MEDIEN_BUCKET, pfad: zeile.pfad, wer: a.wer, speicher,
+				db: dataBase.funktion('team_medium_status', { p_id: zeile.medien_id, p_status: 'geloescht', p_von: a.wer }),
+				hinweis: 'Medium gelöscht. Die öffentliche URL funktioniert nicht mehr; Beiträge, die sie noch nutzen, bitte anpassen.' };
+		}
 		if (!zeile || zeile.status === 'geloescht') return S.fehler(404, 'Upload nicht gefunden.');
 		const eigen = !!zeile.erstellt_von && zeile.erstellt_von === a.wer;
 		const bucket = zeile.bucket || S.BUCKET;
@@ -285,7 +340,7 @@ export class C_Social {
 	}
 
 	/** Antwort für „laden“: Listen aufbereiten, nichts Sensibles (Tokens gibt es hier nicht, Pfade sind intern). */
-	static ladenAntwort(ideen, uploads, ich, medienSpeicher) {
+	static ladenAntwort(ideen, uploads, ich, medienSpeicher, medien) {
 		const S = C_Social;
 		const admin = !!(ich && ich.rolle === 'admin');
 		const I = (ideen || []).filter(x => x && x.idee_id).sort((a, b) => String(b.geaendert || '').localeCompare(String(a.geaendert || '')))
@@ -295,6 +350,13 @@ export class C_Social {
 				run_id: u.run_id || null, post_id: u.post_id || null, fehler: u.fehler || null, erstellt: u.erstellt, erstellt_von: u.erstellt_von, aufbewahren_bis: u.aufbewahren_bis,
 				im_team: u.im_team === true,
 				pfad: admin || (ich && ich.typ === 'agent') ? u.pfad : undefined, bucket: u.bucket }));
-		return { ok: true, ideen: I, uploads: U, kanaele: S.KANAELE, idee_status: S.IDEE_STATUS, max_bytes: S.MAX_BYTES, max_bild_bytes: S.MAX_BILD_BYTES, stand: new Date().toISOString() };
+		// Öffentliche Medien: URL aus Bereich und Pfad (gespeicherte URL nur, wenn der Pfad fehlt)
+		const M = (medien || []).filter(x => x && x.medien_id && x.status === 'hochgeladen').sort((a, b) => String(b.erstellt || '').localeCompare(String(a.erstellt || '')))
+			.map(m => {
+				let url = m.url || '';
+				try { if (m.pfad) url = medienSpeicher.oeffentlicheAdresse(m.bucket || S.MEDIEN_BUCKET, m.pfad); } catch (e) { /* unbekannter Bereich: gespeicherte URL */ }
+				return { medien_id: m.medien_id, dateiname: m.dateiname, groesse: Number(m.groesse) || 0, mime: m.mime, url, erstellt: m.erstellt, erstellt_von: m.erstellt_von };
+			});
+		return { ok: true, ideen: I, uploads: U, medien: M, max_medien_bytes: S.MAX_MEDIEN_BYTES, kanaele: S.KANAELE, idee_status: S.IDEE_STATUS, max_bytes: S.MAX_BYTES, max_bild_bytes: S.MAX_BILD_BYTES, stand: new Date().toISOString() };
 	}
 }

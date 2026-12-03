@@ -4869,6 +4869,8 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 	function socialKarten() {
 		return '<div class="card" id="upBox"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0">🎬 Eigenes Video hochladen</h2><button class="btn sec" id="up_neu">+ Video hochladen</button></div>' +
 			'<p class="small muted">Rohvideo rein (Handy, Zoom, Dreh). Der Medien-Cutter schneidet im Momentum-Stil: Untertitel, Bauchbinden, Grafiken, Logo, 9:16 und 16:9. Er legt Entwürfe zur Abnahme ab, veröffentlicht wird nichts ohne Timo.</p><div id="upListe"><p class="empty small">Lädt …</p></div></div>' +
+			'<div class="card" id="medBox"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0">🌐 Öffentliche Medien für Beiträge</h2><button class="btn sec" id="med_neu">+ Medium hochladen</button></div>' +
+			'<p class="small muted">Fertige Bilder (.jpg) und Videos (.mp4, .mov), öffentlich abrufbar unter der angezeigten URL. Die URL gehört ins Feld „Medien“ des Beitrags; Instagram holt die Datei dort ab. Löschen kann, wer hochgeladen hat, und ein Admin.</p><div id="medListe"><p class="empty small">Lädt …</p></div></div>' +
 			'<div class="card" id="ideenBox"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0">💡 Ideen &amp; starke Mitbewerber-Posts</h2><button class="btn sec" id="id_neu">+ Link einfügen</button></div>' +
 			'<p class="small muted">Links zu Beiträgen, die gut funktionieren (Mitbewerber, Vorbilder, eigene Treffer), Screenshots oder einfach eine Idee in zwei Sätzen: Was ist daran stark, welches Thema wird daraus für uns? Der Social-Planer leitet Themen ab – Text oder Bild kopieren nie.</p>' +
 			'<div class="tools"><select id="id_st"><option value="offen"' + (SF.status === 'offen' ? ' selected' : '') + '>Neu und geprüft</option><option value="alle"' + (SF.status === 'alle' ? ' selected' : '') + '>Alle</option>' + ISTATUS.map(s => '<option value="' + s + '"' + (SF.status === s ? ' selected' : '') + '>' + esc(s) + '</option>').join('') + '</select></div>' +
@@ -4876,10 +4878,11 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 	}
 	function bindSocialKarten() {
 		$('#up_neu').onclick = () => uploadDialog();
+		$('#med_neu').onclick = () => uploadDialog('oeff');
 		$('#id_neu').onclick = () => ideeDialog(null);
 		$('#id_st').onchange = e => { SF.status = e.target.value; ls.set('mt-ideenstatus', SF.status); socialListen(); };
 		// Ohne Social-Daten: Grund in beiden Listen (rot) und als Fehlermeldung, sonst sieht es nur nach einer leeren Liste aus
-		socialLaden().then(d => { SD = d; if (tab === 'social') socialListen(); }).catch(e => { if (tab !== 'social') return; const h = '<p class="empty small" style="color:#8a1c1c">⚠ Social-Daten nicht geladen: ' + esc(C_Meldung.textVon(e)) + '</p>'; if ($('#upListe')) $('#upListe').innerHTML = h; if ($('#idListe')) $('#idListe').innerHTML = h; C_Meldung.fehler(e, 'Social-Daten nicht geladen'); });
+		socialLaden().then(d => { SD = d; if (tab === 'social') socialListen(); }).catch(e => { if (tab !== 'social') return; const h = '<p class="empty small" style="color:#8a1c1c">⚠ Social-Daten nicht geladen: ' + esc(C_Meldung.textVon(e)) + '</p>'; if ($('#upListe')) $('#upListe').innerHTML = h; if ($('#medListe')) $('#medListe').innerHTML = h; if ($('#idListe')) $('#idListe').innerHTML = h; C_Meldung.fehler(e, 'Social-Daten nicht geladen'); });
 	}
 	// Rechte wie in n8n (C_Social.uploadAuftraege): ansehen = eigenes Video, Admin oder im Team freigegeben; freigeben nur das eigene;
 	// löschen = eigenes Video oder Admin. n8n prüft noch einmal, die Knöpfe sind nur die Anzeige dazu.
@@ -4944,6 +4947,19 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 		if (!SD || !$('#upListe')) return;
 		const U = SD.uploads || [];
 		$('#upListe').innerHTML = U.length ? U.slice(0, 8).map(uploadRow).join('') + (U.length > 8 ? '<p class="small muted">… und ' + (U.length - 8) + ' ältere.</p>' : '') : '<p class="empty small">Noch kein Video hochgeladen.</p>';
+		const M = SD.medien || [];
+		$('#medListe').innerHTML = M.length ? M.slice(0, 30).map(mediumRow).join('') + (M.length > 30 ? '<p class="small muted">… und ' + (M.length - 30) + ' ältere.</p>' : '') : '<p class="empty small">Noch kein öffentliches Medium.</p>';
+		const medium = id => M.find(m => m.medien_id === id);
+		document.querySelectorAll('[data-medkopie]').forEach(b => b.onclick = async () => {
+			const m = medium(b.dataset.medkopie); if (!m) return;
+			try { await navigator.clipboard.writeText(m.url); toast('URL kopiert'); } catch (x) { C_Meldung.warnung('Kopieren ging nicht. Die URL: ' + m.url); }
+		});
+		document.querySelectorAll('[data-meddel]').forEach(b => b.onclick = async () => {
+			if (!b.dataset.sicher) { b.dataset.sicher = '1'; b.textContent = 'Wirklich löschen? Die URL geht dann nicht mehr.'; return; }
+			b.disabled = true;
+			try { const x = await socialApi('medien_loeschen', { medien_id: b.dataset.meddel }); toast(x.hinweis || 'Medium gelöscht'); await socialNeu(); }
+			catch (e) { C_Meldung.fehler(e); b.disabled = false; }
+		});
 		let I = SD.ideen || [];
 		if (SF.status === 'offen') I = I.filter(i => i.status === 'neu' || i.status === 'geprüft'); else if (SF.status !== 'alle') I = I.filter(i => i.status === SF.status);
 		$('#idListe').innerHTML = I.length ? I.slice(0, 30).map(ideeRow).join('') : '<p class="empty small">Noch keine Links gesammelt. Jeder im Team darf hier starke Beiträge einfügen.</p>';
@@ -4963,6 +4979,16 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 			try { const r = await socialApi('upload_teilen', { upload_id: u.upload_id, im_team: !u.im_team }); toast(r.hinweis || 'Gespeichert'); await socialNeu(); }
 			catch (e) { C_Meldung.fehler(e); b.disabled = false; }
 		});
+	}
+	function mediumRow(m) {
+		const video = /^video\//.test(m.mime || '') || /\.(mp4|mov)$/i.test(m.dateiname || '');
+		const knopf = (attr, text, stil) => '<button type="button" class="btn ghost" ' + attr + '="' + esc(m.medien_id) + '"' + (stil ? ' style="' + stil + '"' : '') + '>' + text + '</button>';
+		return '<div class="post" data-med="' + esc(m.medien_id) + '" style="cursor:default"><div class="date"><span>' + (video ? '🎞️' : '🖼️') + '</span></div>' +
+			'<div style="min-width:0"><div style="font-weight:600">' + esc(m.dateiname || m.medien_id) + '</div>' +
+			'<div class="meta"><span>' + esc(fmtDT(m.erstellt)) + ' · ' + esc(mitglied(m.erstellt_von).name || m.erstellt_von || '') + (m.groesse ? ' · ' + fmtBytes(m.groesse) : '') + '</span></div>' +
+			'<div class="small" style="overflow-wrap:anywhere"><a href="' + esc(m.url) + '" target="_blank" rel="noopener">' + esc(m.url) + '</a></div></div>' +
+			'<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">' + knopf('data-medkopie', 'URL kopieren') +
+			(eigenesVideo(m) || istAdmin() ? knopf('data-meddel', 'Löschen', 'color:var(--red)') : '') + '</div></div>';
 	}
 	async function socialNeu() { SD = await socialLaden(true); if (tab === 'social') socialListen(); }
 	// Auftragstext für den Medien-Cutter (gleiche Fassung wie C_Social.auftragsText in team/n8n/C_Social.js)
@@ -4993,37 +5019,75 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 			x.send(datei);
 		});
 	}
-	function uploadDialog() {
+	// Zwei Wege: Rohmaterial für den Schnitt (privat, medien-roh, Auftrag an den Medien-Cutter) oder fertiges Medium für einen
+	// Beitrag (öffentlich, social-medien, Eintrag in team_social_medien): Danach steht die öffentliche URL im Dialog, sie gehört ins Feld
+	// „Medien“ des Beitrags; das Medium erscheint unter „Öffentliche Medien“. ziel = 'oeff' wählt den öffentlichen Weg vor.
+	function uploadDialog(ziel) {
 		const max = (SD && SD.max_bytes) || 2147483648;
+		const MAX_OEFF = 300 * 1024 * 1024;	// wie C_Social.MAX_MEDIEN_BYTES
 		$('#dlgInner').innerHTML = '<h2>Eigenes Video hochladen</h2><form id="upf">' +
-			'<div class="f"><label for="up_f">Videodatei (.mp4, .mov, .webm, .mkv, .m4v – bis 2 GB)</label><input id="up_f" type="file" accept=".mp4,.mov,.webm,.mkv,.m4v" required></div>' +
-			'<div class="f"><label for="up_t">Thema (worum geht es, eine Zeile)</label><input id="up_t" required minlength="3" maxlength="160" placeholder="z. B. Werkstatt-Dreh: Warum Routinearbeit teuer ist"></div>' +
+			'<div class="f"><label>Wohin?</label>' +
+			'<label style="display:flex;gap:8px;align-items:flex-start;font-weight:500"><input type="radio" name="up_z" value="roh"' + (ziel === 'oeff' ? '' : ' checked') + ' style="margin-top:3px"><span>Rohmaterial für den Schnitt (privat; der Medien-Cutter im KI Office macht daraus Entwürfe)</span></label>' +
+			'<label style="display:flex;gap:8px;align-items:flex-start;font-weight:500"><input type="radio" name="up_z" value="oeff"' + (ziel === 'oeff' ? ' checked' : '') + ' style="margin-top:3px"><span>Fertig für einen Beitrag (öffentlich; du bekommst sofort die öffentliche URL für das Feld „Medien“)</span></label></div>' +
+			'<div class="f"><label for="up_f" id="up_fl"></label><input id="up_f" type="file" required></div>' +
+			'<div id="up_roh"><div class="f"><label for="up_t">Thema (worum geht es, eine Zeile)</label><input id="up_t" minlength="3" maxlength="160" placeholder="z. B. Werkstatt-Dreh: Warum Routinearbeit teuer ist"></div>' +
 			'<div class="f2"><div class="f"><label for="up_k">Kanal</label><select id="up_k">' + opt(upKanaele(), 'LinkedIn') + '</select></div><div class="f"><label>Stil</label><input value="Momentum (Untertitel, Bauchbinden, Logo)" disabled></div></div>' +
-			'<div class="f"><label for="up_x">Kontext für den Schnitt (was passiert, worauf achten, welche Stellen sind stark)</label><textarea id="up_x" rows="3" maxlength="2000"></textarea></div>' +
+			'<div class="f"><label for="up_x">Kontext für den Schnitt (was passiert, worauf achten, welche Stellen sind stark)</label><textarea id="up_x" rows="3" maxlength="2000"></textarea></div></div>' +
 			'<div class="f"><label style="display:flex;gap:8px;align-items:flex-start;font-weight:500"><input id="up_e" type="checkbox" required style="margin-top:3px"><span>Die gezeigten Personen sind mit Aufnahme und Veröffentlichung einverstanden (Dozenten, Teilnehmer, Gäste). Ohne Häkchen wird nichts hochgeladen.</span></label></div>' +
 			'<div id="up_s" class="small muted" style="min-height:1.4em"></div><progress id="up_p" max="100" value="0" style="width:100%;display:none"></progress>' +
-			'<p class="small muted">Nach dem Upload entsteht ein Auftrag an den Medien-Cutter im KI Office. Rohmaterial wird 90 Tage aufbewahrt, dann gelöscht.</p>' +
-			'<div class="dlgbtns"><button type="button" class="btn sec" id="up_c">Abbrechen</button><button class="btn" type="submit">Hochladen</button></div></form>';
+			'<div id="up_ergebnis" hidden><div class="f"><label for="up_url">Öffentliche URL (ins Feld „Medien“ des Beitrags)</label><input id="up_url" readonly></div>' +
+			'<div class="dlgbtns"><button type="button" class="btn sec" id="up_zu">Schließen</button><button type="button" class="btn" id="up_kopie">URL kopieren</button></div></div>' +
+			'<p class="small muted" id="up_info"></p>' +
+			'<div class="dlgbtns" id="up_knoepfe"><button type="button" class="btn sec" id="up_c">Abbrechen</button><button class="btn" type="submit">Hochladen</button></div></form>';
 		const dlg = openDlg(true);
+		const oeff = () => document.querySelector('[name=up_z]:checked').value === 'oeff';
+		const zielZeigen = () => {
+			const o = oeff();
+			$('#up_roh').hidden = o; $('#up_t').required = !o;
+			$('#up_f').accept = o ? '.jpg,.jpeg,.mp4,.mov' : '.mp4,.mov,.webm,.mkv,.m4v';
+			$('#up_fl').textContent = o ? 'Datei (Bild .jpg/.jpeg oder Video .mp4/.mov – bis 300 MB; Instagram nimmt Bilder nur als JPEG)' : 'Videodatei (.mp4, .mov, .webm, .mkv, .m4v – bis 2 GB)';
+			$('#up_info').textContent = o ? 'Die Datei ist danach für jeden mit der URL abrufbar (Instagram holt sie dort ab). Sie bleibt, bis sie unter „Öffentliche Medien“ gelöscht wird.' : 'Nach dem Upload entsteht ein Auftrag an den Medien-Cutter im KI Office. Rohmaterial wird 90 Tage aufbewahrt, dann gelöscht.';
+		};
+		document.querySelectorAll('[name=up_z]').forEach(r => r.onchange = zielZeigen);
+		zielZeigen();
 		$('#up_c').onclick = () => dlg.close();
+		$('#up_zu').onclick = () => dlg.close();
+		$('#up_kopie').onclick = async () => { try { await navigator.clipboard.writeText($('#up_url').value); toast('URL kopiert'); } catch (x) { $('#up_url').select(); toast('URL markiert, bitte mit Strg+C kopieren'); } };
 		$('#upf').onsubmit = async ev => {
 			ev.preventDefault();
 			const btn = ev.target.querySelector('[type=submit]'); const f = $('#up_f').files[0]; const s = $('#up_s'), p = $('#up_p');
+			const o = oeff();
 			// Fehler bleiben im Dialog stehen (rot) und erscheinen zusätzlich als auffällige Meldung
 			const fehler = t => { s.textContent = '⚠ ' + t; s.style.color = '#8a1c1c'; C_Meldung.fehler(t); };
 			s.textContent = ''; s.style.color = '';
-			if (!f) { fehler('Datei: Bitte eine Videodatei wählen.'); return; }
-			// dieselben Endungen wie C_Social.VIDEO_ENDUNGEN (n8n prüft noch einmal)
+			if (!f) { fehler('Datei: Bitte eine Datei wählen.'); return; }
+			// dieselben Endungen wie C_Social.VIDEO_ENDUNGEN bzw. C_Social.MEDIEN_ENDUNGEN (n8n prüft noch einmal)
 			const endung = (f.name.match(/\.([^.]+)$/) || [])[1] || '';
-			if (!/^(mp4|mov|webm|mkv|m4v)$/i.test(endung)) { fehler('Dateityp: ' + (endung ? '.' + endung.toLowerCase() + '-Dateien gehen' : 'Dateien ohne Endung gehen') + ' nicht. Erlaubt sind .mp4, .mov, .webm, .mkv und .m4v.'); return; }
-			if (f.size > max) { fehler('Dateigröße: Die Datei ist größer als 2 GB. Bitte vorher kürzen oder komprimieren.'); return; }
+			const erlaubt = o ? /^(jpe?g|mp4|mov)$/i : /^(mp4|mov|webm|mkv|m4v)$/i;
+			if (!erlaubt.test(endung)) { fehler('Dateityp: ' + (endung ? '.' + endung.toLowerCase() + '-Dateien gehen' : 'Dateien ohne Endung gehen') + ' hier nicht. Erlaubt sind ' + (o ? '.jpg, .jpeg, .mp4 und .mov.' : '.mp4, .mov, .webm, .mkv und .m4v.')); return; }
+			if (f.size > (o ? MAX_OEFF : max)) { fehler('Dateigröße: Die Datei ist größer als ' + (o ? '300 MB' : '2 GB') + '. Bitte vorher kürzen oder komprimieren.'); return; }
 			if (!$('#up_e').checked) { fehler('Einwilligung: Ohne das Häkchen zur Einwilligung wird nichts hochgeladen.'); return; }
 			btn.disabled = true; $('#up_c').disabled = true; dlgGeaendert = true;
+			const fortschritt = q => { p.value = Math.round(q * 100); s.textContent = 'Lädt hoch … ' + Math.round(q * 100) + ' %'; };
 			try {
 				s.textContent = 'Upload-Adresse holen …';
+				if (o) {
+					const u = await socialApi('medien_url', { dateiname: f.name, groesse: f.size, mime: f.type, einwilligung: true });
+					p.style.display = ''; s.textContent = 'Lädt hoch … 0 %';
+					await dateiHochladen(u.url, f, u.mime, fortschritt, u.kopf);
+					s.textContent = 'Hochgeladen, wird eingetragen …';
+					await socialApi('medien_fertig', { medien_id: u.medien_id });
+					dlgGeaendert = false; p.style.display = 'none';
+					socialNeu().catch(() => {});
+					s.textContent = '✓ Hochgeladen. Die URL ist öffentlich abrufbar.';
+					$('#up_url').value = u.bild_url;
+					$('#up_ergebnis').hidden = false; $('#up_knoepfe').hidden = true;
+					$('#up_url').select();
+					return;
+				}
 				const u = await socialApi('upload_url', { dateiname: f.name, groesse: f.size, mime: f.type, thema: $('#up_t').value, kanal: $('#up_k').value, kontext: $('#up_x').value, einwilligung: true });
 				p.style.display = ''; s.textContent = 'Lädt hoch … 0 %';
-				await dateiHochladen(u.url, f, u.mime, q => { p.value = Math.round(q * 100); s.textContent = 'Lädt hoch … ' + Math.round(q * 100) + ' %'; }, u.kopf);
+				await dateiHochladen(u.url, f, u.mime, fortschritt, u.kopf);
 				s.textContent = 'Hochgeladen, Auftrag wird angelegt …';
 				await socialApi('upload_status', { upload_id: u.upload_id, status: 'hochgeladen' });
 				let hinweis = 'Video hochgeladen.';

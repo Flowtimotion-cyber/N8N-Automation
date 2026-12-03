@@ -106,6 +106,39 @@ test('PostgreSQL+S3: Bild zu einer Idee – signierte Upload-Adresse im öffentl
 	assert.deepEqual(r.anfragen.map(a => a.knoten), ['Mitglied prüfen', 'Bild-Adresse signieren']);
 });
 
+test('PostgreSQL+S3: öffentliches Medium – Eintrag, öffentliche URL, Liste, löschen nur selbst oder Admin', async t => {
+	if (!pg) return t.skip(grund);
+	let r = await lauf('lilli', 'medien_url', { dateiname: 'Reel.mp4', groesse: 10, einwilligung: true });
+	assert.equal(r.code, 200, JSON.stringify(r.antwort));
+	const id = r.antwort.medien_id;
+	assert.match(id, /^med_[a-z0-9]+$/);
+	assert.match(r.antwort.url, new RegExp('^https://speicher\\.hm-storage\\.de/oeffentlich/social-medien/2026/09/' + id + '_Reel\\.mp4\\?X-Amz-'));
+	const url = 'https://hm-storage.de/TeamPortalDB/social-medien/2026/09/' + id + '_Reel.mp4';
+	assert.equal(r.antwort.bild_url, url);
+	assert.deepEqual(r.anfragen.map(a => a.knoten), ['Mitglied prüfen', 'Upload anlegen', 'Upload-Adresse signieren']);
+	assert.deepEqual(await zeile('select status, erstellt_von, url, mime from team_social_medien where medien_id = $1', [id]), { status: 'hochladen', erstellt_von: 'm_lillien', url, mime: 'video/mp4' });
+	assert.deepEqual((await lauf('lilli', 'laden')).antwort.medien, [], 'erst nach medien_fertig in der Liste');
+	assert.notEqual((await lauf('murat', 'medien_fertig', { medien_id: id })).code, 200, 'fertig melden nur, wer hochgeladen hat (die Datenbank lehnt ab)');
+	r = await lauf('lilli', 'medien_fertig', { medien_id: id });
+	assert.equal(r.code, 200, JSON.stringify(r.antwort));
+	r = await lauf('murat', 'laden');
+	assert.deepEqual(r.antwort.medien.map(m => [m.medien_id, m.erstellt_von, m.url, m.dateiname]), [[id, 'm_lillien', url, 'Reel.mp4']], 'alle sehen die Liste');
+	assert.equal((await lauf('murat', 'medien_loeschen', { medien_id: id })).code, 403);
+	r = await lauf('timo', 'medien_loeschen', { medien_id: id });
+	assert.equal(r.code, 200, JSON.stringify(r.antwort));
+	assert.match(r.antwort.hinweis, /öffentliche URL funktioniert nicht mehr/);
+	const abruf = r.anfragen.find(a => a.knoten === 'Datei löschen: abrufen');
+	assert.match(abruf.url, new RegExp('^http://127\\.0\\.0\\.1:8333/oeffentlich/social-medien/2026/09/' + id + '_Reel\\.mp4\\?X-Amz-'));
+	assert.equal((await zeile('select status from team_social_medien where medien_id = $1', [id])).status, 'geloescht');
+	assert.deepEqual((await lauf('lilli', 'laden')).antwort.medien, []);
+	assert.equal((await lauf('lilli', 'medien_loeschen', { medien_id: id })).code, 404, 'schon gelöscht');
+	// eigenes Medium darf man selbst löschen (Zeit und Zufall sind im Test fest, die neue ID ist dieselbe: alte Zeile vorher entfernen)
+	await pg.query('delete from team_social_medien where medien_id = $1', [id]);
+	r = await lauf('murat', 'medien_url', { dateiname: 'bild.jpg', groesse: 10, einwilligung: true });
+	await lauf('murat', 'medien_fertig', { medien_id: r.antwort.medien_id });
+	assert.equal((await lauf('murat', 'medien_loeschen', { medien_id: r.antwort.medien_id })).code, 200);
+});
+
 test('PostgreSQL+S3: Video hochladen, im Team freigeben, ansehen, löschen', async t => {
 	if (!pg) return t.skip(grund);
 	let r = await lauf('lilli', 'upload_url', { dateiname: 'Dreh ä.mov', groesse: 5, einwilligung: true, thema: 'Werkstatt' });

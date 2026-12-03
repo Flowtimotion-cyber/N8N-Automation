@@ -59,7 +59,7 @@ test('C_MedienSpeicher_Supabase: Aufträge und Adressen wie bisher im Workflow',
 	]`)));
 	assert.deepEqual(r, [
 		'supabase',
-		{ 'medien-roh': { oeffentlich: false }, 'social-ideen': { oeffentlich: true } },
+		{ 'medien-roh': { oeffentlich: false }, 'social-ideen': { oeffentlich: true }, 'social-medien': { oeffentlich: true } },
 		{ methode: 'POST', pfad: 'object/upload/sign/medien-roh/2026/10/up_a_Dreh%20%C3%A4.mov', body: {} },
 		{ methode: 'DELETE', pfad: 'object/medien-roh/2026/10/up_a_x.mov', body: {} },
 		STORAGE + 'object/upload/sign/medien-roh/a.mov?token=t',
@@ -84,6 +84,7 @@ test('C_Social.auftraege: jeder Datenbank- und Speicher-Knoten des Workflows bek
 			'Mitglied prüfen': C_Social.mitgliedLesen(dataBase, 'abc'),
 			'Ideen laden': A('laden').db.ideen,
 			'Uploads laden': A('laden').db.uploads,
+			'Medien laden': A('laden').db.medien,
 			'Idee speichern': A('idee_speichern', { warum_stark: 'x' }).db,
 			'Idee in Papierkorb': A('idee_loeschen', { idee_id: 'idee_abcdef' }).db,
 			'Upload anlegen': A('upload_url', { dateiname: 'a.mov', groesse: 1, einwilligung: true, thema: 'Test' }).db,
@@ -140,6 +141,7 @@ const antworten = (extra = {}) => Object.assign({
 	'Mitglied prüfen': r => { const t = /token=eq\.([^&]*)/.exec(r.url)[1]; return MITGLIED[t] ? [MITGLIED[t]] : []; },
 	'Ideen laden': () => [{ idee_id: 'idee_1', geaendert: '2026-09-01', bild_pfad: 'ideen/2026/09/bild_abcdef_a b.png' }],
 	'Uploads laden': () => [{ upload_id: 'up_1', pfad: '2026/09/up_1_x.mov', status: 'hochgeladen', erstellt: '2026-09-02', bucket: 'medien-roh' }],
+	'Medien laden': () => [{ medien_id: 'med_1', bucket: 'social-medien', pfad: '2026/09/med_1_r.mp4', status: 'hochgeladen', erstellt: '2026-09-03', erstellt_von: 'm_lillien', dateiname: 'r.mp4' }],
 	'Idee speichern': () => [{}], 'Idee in Papierkorb': () => [{}], 'Upload anlegen': () => [{}], 'Upload-Status setzen': () => [{}],
 	'Upload-Adresse signieren': () => [{ url: '/object/upload/sign/medien-roh/x?token=t' }],
 	'Bild-Adresse signieren': () => [{ url: '/object/upload/sign/social-ideen/y?token=u' }],
@@ -182,6 +184,7 @@ test('Workflow: laden', async () => {
 	assert.deepEqual(ohneMitglied(r), [
 		['Ideen laden', 'GET', SUPA + 'team_social_ideen?select=*&order=geaendert.desc&limit=200', '{}'],
 		['Uploads laden', 'GET', SUPA + 'team_social_uploads?select=*&status=neq.geloescht&order=erstellt.desc&limit=50', '{}'],
+		['Medien laden', 'GET', SUPA + 'team_social_medien?select=*&status=eq.hochgeladen&order=erstellt.desc&limit=200', '{}'],
 		['Kennzahlen laden', 'GET', SUPA + 'team_social_kennzahlen?select=*&order=veroeffentlicht.desc&limit=200', '{}'],
 		['Beiträge mit Link laden', 'GET', SUPA + 'team_social?select=post_id,permalink,thema,hook,quelle,format&permalink=not.is.null&limit=500', '{}'],
 		['Konto laden', 'GET', SUPA + 'team_social_konto_tag?select=*&order=datum.desc&limit=90', '{}'],
@@ -196,6 +199,7 @@ test('Workflow: laden', async () => {
 	assert.equal(r.antwort.konto[0].follower, 50);
 	assert.deepEqual(r.antwort.auswertung.regeln, ['b']);
 	assert.ok(Array.isArray(r.antwort.ideen) && Array.isArray(r.antwort.uploads), 'Ideen und Uploads bleiben');
+	assert.deepEqual(r.antwort.medien.map(m => [m.medien_id, m.url]), [['med_1', STORAGE + 'object/public/social-medien/2026/09/med_1_r.mp4']]);
 	assert.equal(r.antwort.ideen[0].bild_url, STORAGE + 'object/public/social-ideen/ideen/2026/09/bild_abcdef_a%20b.png');
 	assert.equal(r.antwort.uploads[0].pfad, undefined, 'Teammitglied sieht keinen Pfad');
 });
@@ -240,6 +244,19 @@ test('Workflow: Bild zu einer Idee (signierte Adresse + öffentliche Adresse)', 
 	assert.deepEqual([knoten, methode], ['Bild-Adresse signieren', 'POST']);
 	assert.match(url, /^https:\/\/llhwmzhvhluamxwemaqx\.supabase\.co\/storage\/v1\/object\/upload\/sign\/social-ideen\/ideen\/2026\/09\/bild_[a-z0-9]+_Shot-1\.PNG$/);
 	assert.equal(r.antwort.bild_url, url.replace('/object/upload/sign/', '/object/public/'));
+});
+
+test('Workflow: öffentliches Medium (medien_url) – Eintrag team_medium_anlegen, Adresse im Bucket social-medien, öffentliche URL', async () => {
+	const r = await lauf('lilli', 'medien_url', { dateiname: 'Reel.mp4', groesse: 10, einwilligung: true });
+	const a = ohneMitglied(r);
+	assert.deepEqual(a.map(x => x.slice(0, 2)), [['Upload anlegen', 'POST'], ['Upload-Adresse signieren', 'POST']]);
+	assert.equal(a[0][2], SUPA + 'rpc/team_medium_anlegen');
+	const p = JSON.parse(a[0][3]).p;
+	assert.match(a[1][2], new RegExp('object/upload/sign/social-medien/2026/09/' + p.upload_id + '_Reel\\.mp4$'));
+	assert.equal(r.code, 200, JSON.stringify(r.antwort));
+	assert.equal(r.antwort.medien_id, p.upload_id);
+	assert.equal(r.antwort.bild_url, STORAGE + 'object/public/social-medien/2026/09/' + p.upload_id + '_Reel.mp4');
+	assert.equal(p.url, r.antwort.bild_url, 'URL steht im Eintrag');
 });
 
 test('Workflow: Status melden', async () => {

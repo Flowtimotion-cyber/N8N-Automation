@@ -41,7 +41,8 @@ export const REIHENFOLGE = [
 	'team_wa_nur_dringend.sql',
 	'team_social_kennzahlen.sql',
 	'team_social_freigabe.sql',
-	'team_social_kommentare.sql'          // 30.11.2026
+	'team_social_kommentare.sql',         // 30.11.2026
+	'team_social_medien.sql'              // 03.12.2026
 ];
 
 const lies = p => readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
