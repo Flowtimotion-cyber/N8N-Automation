@@ -69,7 +69,7 @@ Wunsch Timo: direkt im Kalender kommentieren, wenn er etwas anders haben möchte
 | Teil | Wo | Was |
 |---|---|---|
 | SQL | `supabase/team_social_kommentare.sql` | Tabelle `team_social_kommentare`, Funktionen `social_kommentar_speichern`, `social_kommentare_liste`, `social_aenderungen_offen`, `social_aenderung_umsetzen` |
-| Portal-API | n8n `5ycEJzTTwsxgtLYN` „TEAM: Social-Kommentare (Portal)“, Webhook `team-social-kommentare` | Aktionen `liste`, `speichern` (nur Menschen). Logik `team/n8n/social-kommentare.js`, Quelle `team/n8n/bauen-social-kommentare.mjs` |
+| Portal-API | n8n `5ycEJzTTwsxgtLYN` „TEAM: Social-Kommentare (Portal)“, Webhook `team-social-kommentare`; PostgreSQL-Variante „TEAM: Social-Kommentare (Portal, PostgreSQL)“, Webhook `team-social-kommentare-pg` (Wahl in `docs/team/konfig.js`, DATENBANK) | Aktionen `liste`, `speichern` (nur Menschen). Logik `team/n8n/C_SocialKommentare.js`, Quelle `team/n8n/bauen-social-kommentare.mjs` |
 | Intern (Claude) | n8n `rV6mADVJkLNhdFh1` „SOCIAL: Plan & Änderungen (intern, Claude)“ | `{aktion:"luecken"}`, `{aktion:"aenderungen"}` (offene Wünsche mit Beitrag), `{aktion:"umsetzen", post_id, felder, antwort}` → Status „Zur Freigabe“, nie „Geplant“ |
 | Portal | `docs/team/index.html` | Beitrag antippen oder „✎“: Dialog mit „📅 Verschieben“ (Datum/Uhrzeit), Kommentar-Verlauf, „Nur kommentieren“ und „✎ Änderung wünschen“. Ziehen & Ablegen auf einen anderen Tag verschiebt ebenfalls (nicht in die Vergangenheit, Rückfrage bei schon belegtem Tag). Abzeichen „✎ Änderung gewünscht“ und „💬 n“ |
 

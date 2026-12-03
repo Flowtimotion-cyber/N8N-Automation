@@ -103,6 +103,11 @@ function teamPortalKonfig() {
 		supabase: { url: N8N_WEBHOOK_BASIS + 'team-social',    workflow: 'TEAM: Social-Upload',                   id: 'ZfStqgtH3IZugnv5' },
 		postgre:  { url: N8N_WEBHOOK_BASIS + 'team-social-pg', workflow: 'TEAM: Social-Upload (PostgreSQL, S3)', id: '' }
 	};
+	// Kommentare und Änderungswünsche im Social-Kalender je Variante (team/n8n/bauen-social-kommentare.mjs)
+	const SKOMMENTAR_API = {
+		supabase: { url: N8N_WEBHOOK_BASIS + 'team-social-kommentare',    workflow: 'TEAM: Social-Kommentare (Portal)',             id: '5ycEJzTTwsxgtLYN' },
+		postgre:  { url: N8N_WEBHOOK_BASIS + 'team-social-kommentare-pg', workflow: 'TEAM: Social-Kommentare (Portal, PostgreSQL)', id: '' }
+	};
 
 	const n8n = {
 		instanz:       N8N_INSTANZ,
@@ -112,7 +117,7 @@ function teamPortalKonfig() {
 		// Eigene PostgreSQL-Datenbank und n8n-Credential dazu (siehe POSTGRE oben)
 		postgre:       POSTGRE,
 		portalApis:    PORTAL_API,
-		// Fehler-Workflow, den alle TEAM-Workflows in ihren Einstellungen eingetragen haben
+		// Fehler-Workflow, den alle TEAM-Workflows in ihren Einstellungen eingetragen haben („⚠️ Überwacher – Fehler-Benachrichtigung“)
 		fehlerWorkflowId: 'pka7MaqDJwuhjHpY',
 
 		// Endpunkte des Portals. Je Eintrag: url, Workflow-Name in n8n, Workflow-ID, Konstante in index.html.
@@ -150,7 +155,8 @@ function teamPortalKonfig() {
 			// Workflow je nach DATENBANK (oben). → index.html: SOCIAL_API
 			social:      Object.prototype.hasOwnProperty.call(SOCIAL_API, DATENBANK) ? SOCIAL_API[DATENBANK] : SOCIAL_API.supabase,
 			// Register „Social Media“ (Kommentare und Änderungswünsche im Kalender). → index.html: SKOMMENTAR_API
-			skommentare: { url: N8N_WEBHOOK_BASIS + 'team-social-kommentare', workflow: 'TEAM: Social-Kommentare (Portal)',               id: '5ycEJzTTwsxgtLYN' },
+			// Workflow je nach DATENBANK (oben). → index.html: SKOMMENTAR_API
+			skommentare: Object.prototype.hasOwnProperty.call(SKOMMENTAR_API, DATENBANK) ? SKOMMENTAR_API[DATENBANK] : SKOMMENTAR_API.supabase,
 			// Register „KI Office“. → index.html: OFFICE_API
 			office:      { url: N8N_WEBHOOK_BASIS + 'office-api',       workflow: 'TEAM: Office-API',                                    id: 'NuK6m10yIGKMRWxC' }
 		}

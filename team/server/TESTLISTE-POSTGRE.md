@@ -13,8 +13,8 @@ und in n8n die Ausführung des betroffenen Workflows ansehen (ID reicht, den Res
 - [x] **A2 n8n:** zwei neue Workflows aus `team/n8n/out/` importieren (vorher lokal `npm run team:bauen-chat-helfer` und `npm run team:bauen-chat-anhaenge`):
   - `chat-helfer.postgre.workflow.json` → „TEAM: Chat-Helfer (Portal, PostgreSQL)“ (Webhook `team-chat-helfer-pg`)
   - `chat-anhaenge.postgre.workflow.json` → „TEAM: Anhänge (Portal, PostgreSQL, S3)“ (Webhook `team-anhang-pg`, dazu Zeitplan täglich 03:40)
-- [x] **A3 n8n:** in beiden prüfen, dass die Credentials gewählt sind: „Postgres account“ (Postgres-Knoten), „OpenAI account“ (Helfer), „S3 account“ (Knoten „… signieren“ bei den Anhängen); Settings → Error Workflow `pka7MaqDJwuhjHpY`; veröffentlichen.
-- [x] **A4 Portal:** TesterProxy läuft (`TesterProxy-Start.bat`), Seite mit **Strg+F5** neu laden (`konfig.js?v=7`).
+- [x] **A3 n8n:** in beiden prüfen, dass die Credentials gewählt sind: „Postgres account“ (Postgres-Knoten), „OpenAI account“ (Helfer), „S3 account“ (Knoten „… signieren“ bei den Anhängen); Settings → Error Workflow „⚠️ Überwacher – Fehler-Benachrichtigung“ (`pka7MaqDJwuhjHpY`); veröffentlichen.
+- [x] **A4 Portal:** TesterProxy läuft (`TesterProxy-Start.bat`), Seite mit **Strg+F5** neu laden (`konfig.js?v=8`).
 - [x] **A5 Zugänge:** Codes aus `portal_dev` holen und zwei Fenster öffnen (das zweite als privates Fenster oder anderer Browser):
   ```bash
   psql "host=127.0.0.1 dbname=portal_dev user=portal_test" -c "select mitglied_id, name, rolle, token from team_mitglieder order by name"
@@ -78,9 +78,12 @@ und in n8n die Ausführung des betroffenen Workflows ansehen (ID reicht, den Res
 ## H. Social Media (schon getestet, kurz gegenprüfen)
 
 - [x] **H1** Register lädt (Kalender, Ideen); Idee anlegen; Video hochladen (Chrome), ansehen, herunterladen, freigeben, löschen.
+- [ ] **H2** (03.12.) Vorher in n8n `team/n8n/out/social-kommentare.postgre.workflow.json` importieren → „TEAM: Social-Kommentare (Portal, PostgreSQL)“ (Webhook `team-social-kommentare-pg`), Credential „Postgres account“, Error Workflow „⚠️ Überwacher – Fehler-Benachrichtigung“ (`pka7MaqDJwuhjHpY`), veröffentlichen; Portal mit Strg+F5 (`konfig.js?v=8`).
+  Kalender: am Eintrag „💬 Kommentar“ oder im Editor des Beitrags „💬 Kommentare“ → Kommentar schreiben, „Nur kommentieren“ → erscheint am Eintrag (💬 1); „Änderung wünschen“ → Beitrag geht auf „In Arbeit“; Ben sieht beide nach Neuladen.
+  (Bei veröffentlichten Beiträgen bietet das Portal „Änderung wünschen“ gar nicht an; die Sperre in der Datenbank prüft der automatische Test.)
 
 ## I. Was noch an Supabase hängt (Fehler hier sind erwartet)
 
-WhatsApp-Inbox und -Vorlage, Diktat, Vertrieb (Twenty), ChatGPT-Werbung, KI Office, Kommentare im Social-Kalender, Klassenbuch, Webseiten-Statistik.
+WhatsApp-Inbox und -Vorlage, Diktat, Vertrieb (Twenty), ChatGPT-Werbung, KI Office, Klassenbuch, Webseiten-Statistik.
 Diese Register zeigen Fehler oder „Zugang ungültig“, bis sie umgestellt sind. **Nicht erwartet** ist eine solche Meldung im Hintergrund
 auf der Übersicht, im Posteingang oder im Chat (das wäre ein Fehler, bitte melden).

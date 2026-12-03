@@ -499,7 +499,7 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 <body>
 <div id="app"><div class="loading">Lade Team-Portal …</div></div>
 <!-- Konfiguration (n8n-Webhooks, Supabase, Adressen, Einstellungen). Nach Änderungen an konfig.js die Versionsnummer erhöhen. -->
-<script src="konfig.js?v=7"></script>
+<script src="konfig.js?v=8"></script>
 <!-- Meldungen (Hinweise, Warnungen, Fehler). Nach Änderungen an C_Meldung.js die Versionsnummer erhöhen. -->
 <script src="C_Meldung.js?v=1"></script>
 <dialog id="dlg"><div class="dlg" id="dlgInner"></div></dialog>
@@ -4604,7 +4604,7 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 					(frei ? '<span class="ok">✓ freigegeben</span>' : '') +
 					(wunsch ? '<span class="kom wunsch">✎ Änderung gewünscht</span>' : '') + (KM.length ? '<span class="kom">💬 ' + KM.length + '</span>' : '') +
 					(offen ? '<span class="fr">' + (eilt ? '⚠ jetzt freigeben' : '⏳ Freigabe nötig') + '</span>' : '') +
-					(beweglich ? '<div class="sakt">' + (offen && istAdmin() && p.kanal === 'Instagram' ? '<button type="button" class="sok" data-ok="' + esc(p.post_id) + '">✓ Freigeben</button>' : '') + '<button type="button" class="sed" data-ed="' + esc(p.post_id) + '" title="Kommentieren, Änderung wünschen oder verschieben">✎</button></div>' : '') + '</div>';
+					(beweglich ? '<div class="sakt">' + (offen && istAdmin() && p.kanal === 'Instagram' ? '<button type="button" class="sok" data-ok="' + esc(p.post_id) + '">✓ Freigeben</button>' : '') + '<button type="button" class="sed" data-ed="' + esc(p.post_id) + '" title="Kommentieren, Änderung wünschen oder verschieben">💬 Kommentar</button></div>' : '') + '</div>';
 			}).concat(H.map(k => '<div role="button" tabindex="0" class="spi s-ver" data-kz="' + esc(k.media_id) + '" title="Auf Instagram gepostet, ohne Eintrag im Portal (z. B. von Hand)"><b>' + (FSYM[k.typ] || '•') + ' ' + esc(new Date(k.veroeffentlicht).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })) + ' · ohne Portal-Eintrag · ' + zahl(k.reichweite) + ' erreicht</b><span>' + esc(k.hook) + '</span></div>'))
 			.concat((LU[iso] && !P.some(p => p.kanal === 'Instagram' && p.status !== 'Idee') && (!F.kanal || F.kanal === 'Instagram')) ? ['<div role="button" tabindex="0" class="spi s-luecke" data-lu="' + iso + '" title="Freier Platz im Takt. Die tägliche Content-Aufgabe füllt ihn; du kannst auch selbst einen Beitrag anlegen."><b>＋ Platz frei</b><span>' + (LU[iso].format === 'Reel' ? '🎬 Reel 12:30' : '🖼️ Feed 18:30') + '</span></div>'] : []);
 			const kl = ['tag', iso === isoTag(h) ? 'heute' : '', d < h ? 'vorbei' : '', zaehlt > 1 ? 'voll' : '', items.length ? '' : 'leer'].filter(Boolean).join(' ');
@@ -4810,12 +4810,16 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 			'<div class="f"><label for="p_l">Link (Entwurf, Canva, fertiger Beitrag)</label><input id="p_l" type="url" placeholder="https://…" value="' + esc(p.link) + '"></div>' +
 			'<div class="f"><label for="p_q">Inspiration / Quelle</label><input id="p_q" maxlength="400" value="' + esc(p.quelle) + '"></div>' +
 			'<p class="small muted" id="p_hint">' + (auto ? 'Instagram: Auf „Geplant“ gesetzt, wird der Beitrag zum Termin automatisch veröffentlicht. „Geplant“ ist deine Freigabe.' : 'Dieser Kanal wird noch nicht automatisch veröffentlicht.') + (p.freigegeben_von ? ' Freigegeben von ' + esc((mitglied(p.freigegeben_von).name || p.freigegeben_von)) + (p.freigegeben_am ? ' am ' + new Date(p.freigegeben_am).toLocaleString('de-DE') : '') + '.' : '') + '</p>' +
-			'<div class="dlgbtns">' + (!neu ? '<button type="button" class="btn danger left" id="p_del">Löschen</button>' : '') + '<button type="button" class="btn sec" id="p_c">Abbrechen</button>' +
+			'<div class="dlgbtns">' + (!neu ? '<button type="button" class="btn danger left" id="p_del">Löschen</button>' : '') +
+			// Kommentare und Änderungswünsche: eigener Dialog (beitragAktionen), auch vom ✎ am Kalendereintrag erreichbar
+			(!neu && SKOMMENTAR_API ? '<button type="button" class="btn sec" id="p_kom" title="Kommentare lesen und schreiben, Änderung wünschen (Änderungen hier vorher speichern)">💬 Kommentare' + (kommentareZu(p.post_id).length ? ' (' + kommentareZu(p.post_id).length + ')' : '') + '</button>' : '') +
+			'<button type="button" class="btn sec" id="p_c">Abbrechen</button>' +
 			(p.status === 'Zur Freigabe' ? '<button type="button" class="btn sec" id="p_ok">Freigeben &amp; planen</button>' : '') +
 			'<button class="btn" type="submit">Speichern</button></div></form>';
 		const dlg = openDlg(true); bindEditor('p_x');
 		$('#p_m').oninput = () => { $('#p_mv').innerHTML = medienVorschau(medienListe({ medien: $('#p_m').value }), true); };
 		$('#p_c').onclick = () => dlg.close();
+		if ($('#p_kom')) $('#p_kom').onclick = async () => { dlg.close(); await kommentareLaden(); beitragAktionen(p); };
 		if (!neu) $('#p_del').onclick = async () => {
 			if (!$('#p_del').dataset.sicher) { $('#p_del').dataset.sicher = '1'; $('#p_del').textContent = 'Wirklich löschen?'; return; }
 			try { await api('social_loeschen', { post_id: p.post_id }); dlg.close(); toast('In den Papierkorb verschoben, 30 Tage wiederherstellbar'); await laden(true); } catch (e) { C_Meldung.fehler(e); }
