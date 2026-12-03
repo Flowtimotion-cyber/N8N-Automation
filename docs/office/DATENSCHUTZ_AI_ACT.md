@@ -166,7 +166,7 @@ Bis diese Punkte geklärt sind, bekommt der PA-Assistent keinen Ausführer mit P
 |---|---|---|---|---|---|---|
 | Rechtsgrundlage für Kontaktdaten und Gesprächsinhalte in Twenty | DSGVO Art. 6 Abs. 1 lit. b/f | ja | 🔶 wie bisherige Vertriebsnotizen; Diktat ändert die Datenart nicht, nur den Eingabeweg | – | Datenschutzerklärung für Interessenten: OpenAI als Empfänger für Gesprächsnotizen ergänzen | Timo |
 | Drittlandtransfer Audio und Text an OpenAI | Art. 44 ff.; DPF (siehe oben) | ja | ⬜ | – | OpenAI-DPA, EU-Projekt (`eu.api.openai.com`) prüfen; bis dahin Datensparsamkeit: keine Namen Dritter im Diktat, die nicht nötig sind | Timo |
-| Keine Speicherung von Audio | Art. 5 Abs. 1 lit. c, e | ja | ✅ n8n speichert Erfolgsausführungen nicht; Audio wird nur durchgereicht; Browser hält die Aufnahme nur im Arbeitsspeicher | `vertrieb/n8n/diktat.workflow.gen.js` (Einstellungen), Workflow-Settings | Fehlerausführungen (14 Tage) können Audio enthalten: `EXECUTIONS_DATA_MAX_AGE` setzen | Timo |
+| Keine Speicherung von Audio | Art. 5 Abs. 1 lit. c, e | ja | ✅ n8n speichert Erfolgsausführungen nicht; Audio wird nur durchgereicht; Browser hält die Aufnahme nur im Arbeitsspeicher | `team/n8n/bauen-diktat.mjs` (EINSTELLUNGEN), Workflow-Settings | Fehlerausführungen (14 Tage) können Audio enthalten: `EXECUTIONS_DATA_MAX_AGE` setzen | Timo |
 | Mitschnitte nur mit Einwilligung | § 201 StGB; Art. 6, 13 DSGVO | ja | ✅ Standard ist Diktat ohne Mitschnitt; Mitschnitt nur über Häkchen mit Hinweis; Kennzeichnung in der Aktivität | Portal-Dialog, `aktivitaetBauen` | Kurze Teamregel schriftlich | Timo |
 | Zugriff nur Vertriebsrollen | Art. 25, 32 | ja | ✅ serverseitig (`diktatAnfrage`), Tests | `vertrieb/test/diktat.test.mjs` | – | – |
 
@@ -180,7 +180,7 @@ Timos Entscheidung (24.11.2026): Im Diktat ist „PC-Ton mit aufnehmen“ **stan
 | Mitschnitt von Meetings nur mit Einwilligung aller | § 201 StGB; Art. 6, 13 DSGVO | ja | 🔶 Team fragt selbst; Hinweis im Portal („Mitschnitte nur mit Einverständnis aller; YouTube und Workshops nur intern“); Aktivität gekennzeichnet „Mitschnitt mit Computerton“; Balken „PC“ zeigt sichtbar, dass Ton aufgenommen wird | `docs/team/index.html` (`diktatBox`), `aktivitaetBauen` | Teamregel schriftlich: vor jedem Meeting ansagen und Zustimmung einholen, sonst Haken aus | Timo |
 | Inhalte Dritter (YouTube, Workshops) | UrhG §§ 44a, 53 | ja | 🔶 nur Hinweis: interner Gebrauch, nicht weitergeben | Portal-Hinweis | – | Team |
 | Drittlandtransfer (OpenAI) | Art. 44 ff. | ja | wie oben (⬜): Meeting-Mitschnitte enthalten mehr Stimmen Dritter als ein Diktat | – | OpenAI-DPA/EU-Projekt vor breitem Einsatz klären | Timo |
-| Keine Speicherung von Audio | Art. 5 | ja | ✅ unverändert: Stücke (je ca. 4 Min.) werden nur durchgereicht, das Bild der Bildschirmfreigabe wird nie aufgenommen | `vertrieb/lib/diktat.js` | wie oben (`EXECUTIONS_DATA_MAX_AGE`) | Timo |
+| Keine Speicherung von Audio | Art. 5 | ja | ✅ unverändert: Stücke (je ca. 4 Min.) werden nur durchgereicht, das Bild der Bildschirmfreigabe wird nie aufgenommen | `team/n8n/C_Diktat.js` | wie oben (`EXECUTIONS_DATA_MAX_AGE`) | Timo |
 
 Keine Rechtsberatung; Einordnung als Arbeitshilfe.
 

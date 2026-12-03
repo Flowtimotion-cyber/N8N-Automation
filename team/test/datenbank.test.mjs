@@ -73,6 +73,28 @@ test('PostgreSQL: neu (eine und mehrere Zeilen, mit zurueck), lesen mit leer / n
 	assert.deepEqual([e.ok, e.zeilen], [true, []], 'keine Zeilen: leere Liste, kein Fehler');
 });
 
+test('PostgreSQL: aendernWo mit mehreren Bedingungen, mit und ohne zurueck', async t => {
+	if (!db) return t.skip(grund);
+	const D = PG.dataBase;
+	await lauf(D.neu('team_projekte', [{ projekt_id: 'pw1', name: 'W 1' }, { projekt_id: 'pw2', name: 'W 2', farbe: 'blau' }]));
+	let e = await lauf(D.aendernWo('team_projekte', [['projekt_id', 'in', ['pw1', 'pw2']], ['farbe', 'leer']], { name: 'W 1 neu', farbe: 'grün' }, { zurueck: true }));
+	assert.deepEqual(e.zeilen.map(z => [z.projekt_id, z.name, z.farbe]), [['pw1', 'W 1 neu', 'grün']], 'nur die Zeile, auf die alle Bedingungen passen');
+	e = await lauf(D.aendernWo('team_projekte', [['projekt_id', '=', 'pw2'], ['farbe', '=', 'rot']], { name: 'nein' }, { zurueck: true }));
+	assert.deepEqual([e.ok, e.zeilen], [true, []], 'nichts geändert: keine Zeilen');
+	e = await lauf(D.aendernWo('team_projekte', [['projekt_id', '=', 'pw2']], { name: 'W 2 neu' }));
+	assert.deepEqual([e.ok, e.zeilen], [true, []]);
+	e = await lauf(D.lesen('team_projekte', { spalten: ['name'], wo: [['projekt_id', '=', 'pw2']] }));
+	assert.equal(e.zeilen[0].name, 'W 2 neu');
+	wirft(() => D.aendernWo('team_projekte', [], { name: 'x' }), /Bedingung fehlt/);
+	// Supabase (Sperre umgangen): dieselben Filter wie bei lesen
+	const K = SB.C_DataBase_Supabase, alt = K.UNGETESTET;
+	K.UNGETESTET = {};
+	try {
+		assert.deepEqual(j(SB.dataBase.aendernWo('t', [['a', '=', 'x y'], ['b', 'leer']], { c: 1 }, { zurueck: true })), { methode: 'PATCH', pfad: 't?a=eq.x%20y&b=is.null', body: { c: 1 }, kopf: { Prefer: 'return=representation' } });
+		assert.equal(SB.dataBase.aendernWo('t', [['a', '=', 'x']], { c: 1 }).kopf.Prefer, 'return=minimal');
+	} finally { K.UNGETESTET = alt; }
+});
+
 test('PostgreSQL: ersetzen (Upsert) mit einer und mehreren Zeilen', async t => {
 	if (!db) return t.skip(grund);
 	const D = PG.dataBase;
@@ -138,7 +160,8 @@ test('Supabase: bekannte Aufträge unverändert, Neues ist VORLÄUFIG gesperrt (
 	wirft(() => D.funktion('f', {}, { zeilen: true }), gesperrt);
 	wirft(() => D.lesen('t', { wo: [['a', 'leer']] }), gesperrt);
 	wirft(() => D.ergebnis([{ statusCode: 200, body: '[]' }], D.lesen('t', {})), gesperrt);
-	assert.deepEqual(j(Object.keys(SB.C_DataBase_Supabase.UNGETESTET).sort()), ['ergebnis', 'ersetzen', 'funktion zeilen', 'lesen leer', 'neu mit Liste/zurueck'],
+	wirft(() => D.aendernWo('t', [['a', '=', 'x']], { b: 1 }), gesperrt);
+	assert.deepEqual(j(Object.keys(SB.C_DataBase_Supabase.UNGETESTET).sort()), ['aendernWo', 'ergebnis', 'ersetzen', 'funktion zeilen', 'lesen leer', 'neu mit Liste/zurueck'],
 		'Liste der noch zu testenden Supabase-Funktionen (nach einem Test hier und in UNGETESTET austragen)');
 	// Speicher: ergebnis ebenso gesperrt
 	const ms = new SB.C_MedienSpeicher_Supabase('https://x.supabase.co/storage/v1/', { roh: { oeffentlich: false } });

@@ -61,12 +61,13 @@ export function workflowLaden(datei) {
 // Läuft den Workflow ab dem Knoten nach dem Trigger. kontext: zusätzliche Globale für vm (z. B. festes Date, Math).
 // datenbank: async (sql, params) → Zeilen (für Postgres-Knoten); s3: { klasse, zugang, jetzt } (für den Signier-Knoten)
 // start: Name des Triggers, an dem der Lauf beginnt (Standard: der Webhook)
-export async function ausfuehren(wf, { body, antworten = {}, kontext = {}, datenbank = null, s3 = null, start = null }) {
+// binaer: Binärdaten des Webhooks (wie n8n: { feldname: { mimeType, fileSize, fileName, data } }), z. B. für Audio-Uploads
+export async function ausfuehren(wf, { body, antworten = {}, kontext = {}, datenbank = null, s3 = null, start = null, binaer = null }) {
 	const ausgaben = {};
 	const anfragen = [];
 	const trigger = start ? wf.knoten.get(start) : [...wf.knoten.values()].find(n => /webhook$/.test(n.type));
 	if (!trigger) throw new Error('Trigger „' + start + '“ gibt es nicht');
-	ausgaben[trigger.name] = [{ json: start && body === undefined ? {} : { body } }];
+	ausgaben[trigger.name] = [Object.assign({ json: start && body === undefined ? {} : { body } }, binaer ? { binary: binaer } : {})];
 	const $ = name => {
 		if (!ausgaben[name]) throw new Error('Knoten „' + name + '“ ist (noch) nicht gelaufen');
 		return { first: () => ausgaben[name][0], all: () => ausgaben[name] };
@@ -93,6 +94,9 @@ export async function ausfuehren(wf, { body, antworten = {}, kontext = {}, daten
 			const f = antworten[n.name];
 			if (!f) throw new Error('Keine Testantwort für HTTP-Knoten „' + n.name + '“');
 			const voll = !!(p.options && p.options.response && p.options.response.response && p.options.response.response.fullResponse);
+			// Antwortformat Text (C_DataBaseKnoten): body als Text; sonst wie n8n bei JSON-Antworten als Objekt
+			const alsText = !!(voll && p.options.response.response.responseFormat === 'text');
+			const koerper = x => alsText ? JSON.stringify(x) : x;
 			// executeOnce: einmal mit dem ersten Item; sonst je Item (n8n-Standard)
 			const indizes = n.config.executeOnce ? [0] : eingabe.map((x, i) => i);
 			aus = [];
@@ -107,10 +111,10 @@ export async function ausfuehren(wf, { body, antworten = {}, kontext = {}, daten
 					const erstes = liste[0];
 					if (erstes && erstes.statusCode !== undefined) {
 						const { statusCode, ...rest } = erstes;
-						aus.push({ json: { statusCode: Number(statusCode), body: Object.keys(rest).length ? JSON.stringify(rest) : '' } });
+						aus.push({ json: { statusCode: Number(statusCode), body: Object.keys(rest).length ? koerper(rest) : '' } });
 					} else {
 						const tabelle = /\/rest\/v1\/(?!rpc\/)/.test(String(anfrage.url));
-						aus.push({ json: { statusCode: 200, body: JSON.stringify(tabelle ? liste : (erstes === undefined ? null : erstes)) } });
+						aus.push({ json: { statusCode: 200, body: koerper(tabelle ? liste : (erstes === undefined ? null : erstes)) } });
 					}
 				} else {
 					const L = liste.map(json => ({ json }));
@@ -155,9 +159,9 @@ export async function ausfuehren(wf, { body, antworten = {}, kontext = {}, daten
 			if (!n) return { anfragen, code: null, antwort: null, ausgaben };
 			continue;
 		} else if (n.type === 'n8n-nodes-base.switch') {
-			const wert = eingabe[0].json.aktion;
-			// Regeln vergleichen $json.aktion mit festen Werten; mehrere Bedingungen mit „or“ oder „and“ verknüpft
-			const passt = r => { const c = r.conditions; const t = x => x.rightValue === wert; return c.combinator === 'or' ? c.conditions.some(t) : c.conditions.every(t); };
+			// Regeln vergleichen einen Ausdruck (meist $json.aktion) mit festen Werten; mehrere Bedingungen mit „or“ oder „and“ verknüpft
+			const links = x => { const v = auswerten(x.leftValue, eingabe); return typeof v === 'string' && v.startsWith('=') ? v.slice(1) : v; };
+			const passt = r => { const c = r.conditions; const t = x => x.rightValue === links(x); return c.combinator === 'or' ? c.conditions.some(t) : c.conditions.every(t); };
 			const i = p.rules.values.findIndex(passt);
 			ausgaben[n.name] = eingabe;
 			n = i >= 0 ? n.faelle[i] : null;

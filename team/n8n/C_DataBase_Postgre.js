@@ -34,6 +34,12 @@ class C_DataBase_Postgre extends C_DataBase {
 		return C_DataBase_Postgre.mitSql({ art: 'aendernViele', tab, pk, ids: ids.map(String), body: row });
 	}
 
+	aendernWo(tab, wo, row, optionen) {
+		const a = C_DataBase.abfrage(tab, { wo });
+		if (!a.wo.length) throw new Error('C_DataBase.aendernWo: Bedingung fehlt');
+		return C_DataBase_Postgre.mitSql({ art: 'aendernWo', tab: a.tab, wo: a.wo, body: row, zurueck: !!(optionen && optionen.zurueck) });
+	}
+
 	loeschen(tab, pk, id) {
 		return C_DataBase_Postgre.mitSql({ art: 'loeschen', tab, pk, id: String(id), body: {} });
 	}
@@ -95,6 +101,22 @@ class C_DataBase_Postgre extends C_DataBase {
 		return s;
 	}
 
+	// Bedingungen (Form aus C_DataBase.abfrage) → SQL-Text mit AND; Werte hinten an params (Nummern $n laufen weiter).
+	// Vergleiche ohne Typumwandlung: PostgreSQL leitet den Typ des Parameters aus der Spalte ab (wie PostgREST).
+	// NULL erfüllt keinen Vergleich, auch nicht <> (wie PostgREST neq). praefix: z. B. 'z.' für die Tabelle in UPDATE … FROM.
+	static bedingungen(wo, params, praefix) {
+		const N = s => (praefix || '') + C_DataBase_Postgre.name(s);
+		return wo.map(([spalte, vergleich, wert]) => {
+			if (!C_DataBase.VERGLEICHE.includes(vergleich)) throw new Error('C_DataBase_Postgre: unbekannter Vergleich „' + vergleich + '“');
+			if (vergleich === 'leer') return N(spalte) + ' IS NULL';
+			if (vergleich === 'nicht leer') return N(spalte) + ' IS NOT NULL';
+			params.push(vergleich === 'in' ? JSON.stringify(wert) : wert);
+			return vergleich === 'in'
+				? N(spalte) + '::text IN (SELECT json_array_elements_text($' + params.length + '::json))'
+				: N(spalte) + ' ' + vergleich + ' $' + params.length;
+		}).join(' AND ');
+	}
+
 	// Beschreibung → { sql, params } für den Postgres-Knoten
 	static sql(op) {
 		const N = C_DataBase_Postgre.name;
@@ -129,6 +151,16 @@ class C_DataBase_Postgre extends C_DataBase {
 					params: [JSON.stringify(body), op.art === 'aendern' ? op.id : JSON.stringify(op.ids)]
 				};
 			}
+			case 'aendernWo': {
+				if (!spalten.length) throw new Error('C_DataBase_Postgre: Änderung an ' + op.tab + ' ohne Spalten');
+				if (!(op.wo || []).length) throw new Error('C_DataBase_Postgre: aendernWo ohne Bedingung');
+				const params = [JSON.stringify(body)];
+				const wo = C_DataBase_Postgre.bedingungen(op.wo, params, 'z.');
+				return {
+					sql: 'UPDATE ' + N(op.tab) + ' AS z SET ' + spalten.map(s => s + ' = r.' + s).join(', ') + ' FROM ' + zeile + ' AS r WHERE ' + wo + (op.zurueck ? ' RETURNING z.*' : ''),
+					params
+				};
+			}
 			case 'loeschen':
 				return { sql: 'DELETE FROM ' + N(op.tab) + ' WHERE ' + N(op.pk) + '::text = $1', params: [op.id] };
 			case 'funktion': {
@@ -142,24 +174,13 @@ class C_DataBase_Postgre extends C_DataBase {
 				};
 			}
 			case 'lesen': {
-				// Vergleiche ohne Typumwandlung: PostgreSQL leitet den Typ des Parameters aus der Spalte ab (wie PostgREST).
-				// NULL erfüllt keinen Vergleich, auch nicht <> (wie PostgREST neq).
-				// op kommt aus lesen() (schon geprüft); Namen prüft N() hier noch einmal, Vergleich und Limit ebenso.
+				// Bedingungen: siehe bedingungen(). op kommt aus lesen() (schon geprüft); Namen, Vergleich und Limit werden hier noch einmal geprüft.
 				const a = op;
 				if (a.limit && !Number.isInteger(a.limit)) throw new Error('C_DataBase_Postgre: ungültiges Limit „' + a.limit + '“');
 				const params = [];
-				const bedingung = ([spalte, vergleich, wert]) => {
-					if (!C_DataBase.VERGLEICHE.includes(vergleich)) throw new Error('C_DataBase_Postgre: unbekannter Vergleich „' + vergleich + '“');
-					if (vergleich === 'leer') return N(spalte) + ' IS NULL';
-					if (vergleich === 'nicht leer') return N(spalte) + ' IS NOT NULL';
-					params.push(vergleich === 'in' ? JSON.stringify(wert) : wert);
-					return vergleich === 'in'
-						? N(spalte) + '::text IN (SELECT json_array_elements_text($' + params.length + '::json))'
-						: N(spalte) + ' ' + vergleich + ' $' + params.length;
-				};
 				return {
 					sql: 'SELECT ' + (a.spalten.length ? a.spalten.map(N).join(', ') : '*') + ' FROM ' + N(a.tab)
-						+ (a.wo.length ? ' WHERE ' + a.wo.map(bedingung).join(' AND ') : '')
+						+ (a.wo.length ? ' WHERE ' + C_DataBase_Postgre.bedingungen(a.wo, params, '') : '')
 						+ (a.sortierung.length ? ' ORDER BY ' + a.sortierung.map(([spalte, richtung]) => N(spalte) + (richtung === 'desc' ? ' DESC' : ' ASC')).join(', ') : '')
 						+ (a.limit ? ' LIMIT ' + a.limit : ''),
 					params

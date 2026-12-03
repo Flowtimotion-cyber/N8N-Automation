@@ -17,6 +17,7 @@ class C_DataBase_Supabase extends C_DataBase {
 		'ersetzen': 'POST mit on_conflict und Prefer: resolution=merge-duplicates',
 		'funktion zeilen': 'rpc mit Zeilen als Ergebnis (RETURNS SETOF)',
 		'lesen leer': 'Vergleiche is.null / not.is.null',
+		'aendernWo': 'PATCH mit Filtern wie bei lesen (ggf. Prefer: return=representation)',
 		'ergebnis': 'Antwort des allgemeinen HTTP-Ausführungsknotens (fullResponse, Text) auswerten'
 	};
 
@@ -38,6 +39,15 @@ class C_DataBase_Supabase extends C_DataBase {
 
 	aendernViele(tab, pk, ids, row) {
 		return { methode: 'PATCH', pfad: tab + '?' + pk + '=in.(' + ids.map(C_DataBase_Supabase.enc).join(',') + ')', body: row };
+	}
+
+	aendernWo(tab, wo, row, optionen) {
+		this.vorlaeufig('aendernWo');
+		const a = C_DataBase.abfrage(tab, { wo });
+		if (!a.wo.length) throw new Error('C_DataBase.aendernWo: Bedingung fehlt');
+		const filter = this.lesen(tab, { wo }).pfad.replace(/^[^?]*\?select=\*&?/, '');
+		const zurueck = !!(optionen && optionen.zurueck);
+		return { methode: 'PATCH', pfad: a.tab + '?' + filter, body: row, kopf: { Prefer: zurueck ? 'return=representation' : 'return=minimal' } };
 	}
 
 	loeschen(tab, pk, id) {

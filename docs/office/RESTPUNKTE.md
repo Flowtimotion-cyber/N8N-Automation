@@ -106,8 +106,8 @@ Die Aufgabe nannte den Branch `feature/ki-office`; die Sitzungsumgebung hatte zu
 |---|---|---|
 | A | Workflow „TEAM: Diktat“ (`Zvn018lfOXFuzenF`) aktivieren und einen echten Satz einsprechen; Ergebnis in n8n prüfen (Binärfeld, Modelle) | SETUP.md Abschnitt Diktat |
 | A | Datenschutzerklärung: OpenAI als Empfänger für Vertriebsnotizen; Teamregel zu Mitschnitten (§ 201 StGB) | DATENSCHUTZ_AI_ACT.md |
-| B | Falls `gpt-5-mini` `response_format: json_object` ablehnt oder abgeschaltet wird: Modellkonstante in `vertrieb/lib/diktat.js` ändern, `npm run vertrieb:bauen`, Workflow per MCP aktualisieren | `vertrieb/lib/diktat.js` |
-| B | Wörterbuch (Fachbegriffe, Namen) pflegen: `WOERTERBUCH` in `vertrieb/lib/diktat.js` | – |
+| B | Falls `gpt-5-mini` `response_format: json_object` ablehnt oder abgeschaltet wird: Modellkonstante in `team/n8n/C_Diktat.js` ändern, `npm run team:bauen-diktat`, Workflow neu importieren | `team/n8n/C_Diktat.js` |
+| B | Wörterbuch (Fachbegriffe, Namen) pflegen: `C_Diktat.WOERTERBUCH` in `team/n8n/C_Diktat.js` | – |
 | C | Sprecher-Trennung (`gpt-4o-transcribe-diarize`) für Mitschnitte, wie in WhisperM | Vorbild WhisperM |
 | B | Register „Diktat“: nach dem ersten echten Speichern mit neuer E-Mail prüfen, ob die Vertriebs-API bei `speichern` die ID liefert (sonst greift die Suche per E-Mail/Name) | `docs/team/index.html`, `dkZiel` |
 | C | Diktat auch für Aufgaben-Kommentare und Notizen außerhalb des Vertriebs anbieten (gleicher Workflow, anderer Speicherort) | Team-Portal |

@@ -106,8 +106,35 @@ und in n8n die Ausführung des betroffenen Workflows ansehen (ID reicht, den Res
   sonst importieren und erst zum Test veröffentlichen.
   Vor dem echten Test (postet auf das echte Instagram-Konto): Telegram-Knoten melden an Timos Chat – ggf. vorher umstellen.
 
-## I. Was noch an Supabase hängt (Fehler hier sind erwartet)
+## I. Diktat (Webhook `team-diktat-pg`, OpenAI, kleine Kosten)
 
-WhatsApp-Inbox und -Vorlage, Diktat, Vertrieb (Twenty), ChatGPT-Werbung, KI Office, Klassenbuch, Webseiten-Statistik.
+Vorher:
+1. Server: prüfen, ob die Tabelle da ist: `psql "host=127.0.0.1 dbname=portal_dev user=portal_test" -c "\d team_diktate"`.
+   Fehlt sie: Datei `supabase/team_diktate.sql` auf den Server bringen und mit `-f team_diktate.sql` ausführen.
+2. n8n: `team/n8n/out/diktat.postgre.workflow.json` importieren → „TEAM: Diktat (PostgreSQL)“; Credential „Postgres account“ an „Mitglied prüfen“ und
+   „Diktate (Datenbank)“, „OpenAI account“ an den beiden OpenAI-Knoten; Error Workflow „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“; veröffentlichen.
+   Portal mit Strg+F5 (`konfig.js?v=9`).
+
+- [x] **I1** Anna (admin): Register Diktat → kurze Aufnahme (ein, zwei Sätze), ⏹ → bereinigter Text und Zusammenfassung erscheinen; die Aufnahme steht unter „Letzte Diktate“.
+- [x] **I2** „Ganzes Transkript“ öffnen → Text und Rohtranskript; „Neu zusammenfassen“ mit einer Vorlage (z. B. Aufgaben) → neue Zusammenfassung, **keine** zweite Zeile in der Liste.
+- [x] **I3** Haken „KI darf lesen“ an und wieder aus (bleibt nach Neuladen so). Zuordnen zu einer Verkaufschance braucht die Liste aus der Vertriebs-API (noch Supabase, siehe K) und kann darum noch scheitern.
+- [x] **I4** Ben (dozent) sieht das Register Diktat, aber **nicht** Annas Aufnahme. Clara (team) sieht das Register gar nicht (so gewollt: Diktat, Vertrieb, WhatsApp nur für admin, dozent, vertrieb).
+- [x] **I5** Anna löscht die Aufnahme → verschwindet aus der Liste.
+- [x] **I6** (optional) Längere Aufnahme mit Computerton (über 1 Minute): Stücke kommen an, am Ende eine Zusammenfassung, eine Zeile in der Liste.
+
+## J. Anmelden, Abmelden, Person wechseln (Portal, unabhängig von der Datenbank)
+
+Portal mit Strg+F5 neu laden (`konfig.js?v=9`, `index.html` geändert).
+
+- [x] **J1** Oben rechts auf Bild/Name klicken → Menü mit Name und Rolle, „✏️ Meine Daten ändern“, „🔗 Mein Link kopieren“, „⎋ Abmelden“. Klick daneben oder Esc schließt es.
+- [ ] **J2** „Meine Daten ändern“ öffnet den Dialog „Meine Daten“; „Mein Link kopieren“ meldet „Dein persönlicher Link ist kopiert“. (03.12.: Link zeigte auf die öffentliche Adresse statt auf den Testserver → korrigiert, bitte nochmal)
+- [ ] **J3** Als Clara angemeldet: in der Adresszeile im selben Tab Bens Link (`…/team/#z=<Code Ben>`) eingeben, Enter → Seite lädt neu, oben steht Ben. (03.12.: blieb bei Clara → korrigiert, bitte nochmal)
+- [x] **J4** „Abmelden“ → Anmeldeseite mit „Du bist abgemeldet …“; Bens Code ins Feld einfügen, „Anmelden“ → Ben ist angemeldet. Neu laden (F5) bleibt bei Ben.
+- [x] **J5** Abmelden mit offenem, geändertem Dialog (z. B. Aufgabe bearbeitet, nicht gespeichert) → Rückfrage „ungespeicherte Änderungen“.
+- [x] **J6** Handy-Breite (schmales Fenster): Name/Menü passt, Rolle ausgeblendet, Menü vollständig sichtbar.
+
+## K. Was noch an Supabase hängt (Fehler hier sind erwartet)
+
+WhatsApp-Inbox und -Vorlage, Vertrieb (Twenty), ChatGPT-Werbung, KI Office, Klassenbuch, Webseiten-Statistik.
 Diese Register zeigen Fehler oder „Zugang ungültig“, bis sie umgestellt sind. **Nicht erwartet** ist eine solche Meldung im Hintergrund
 auf der Übersicht, im Posteingang oder im Chat (das wäre ein Fehler, bitte melden).

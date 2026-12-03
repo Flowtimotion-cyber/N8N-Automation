@@ -16,6 +16,18 @@ header{background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0
 .htitle{font-weight:700;font-size:15px;color:var(--mut);border-left:1px solid var(--line);padding-left:14px}
 .who{margin-left:auto;display:flex;align-items:center;gap:10px;font-size:14px;color:var(--mut)}
 .who b{color:var(--ink)}
+/* Menü am eigenen Namen (oben rechts): Meine Daten, Mein Link, Abmelden */
+.ichbox{position:relative}
+.ichknopf{display:flex;align-items:center;gap:8px;background:none;border:1px solid transparent;border-radius:10px;padding:3px 8px;cursor:pointer;color:var(--mut);font-size:14px}
+.ichknopf:hover,.ichknopf[aria-expanded="true"]{background:var(--soft);border-color:var(--line)}
+.ichknopf .pfeil{font-size:11px}
+.ichmenue{position:absolute;right:0;top:calc(100% + 6px);min-width:230px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(20,18,58,.15);padding:6px;z-index:40}
+.ichmenue[hidden]{display:none}
+.ichmenue .kopf{padding:6px 10px 8px;border-bottom:1px solid var(--line);margin-bottom:4px;font-size:13px;color:var(--mut)}
+.ichmenue .kopf b{display:block;color:var(--ink);font-size:14px}
+.ichmenue button{display:block;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:8px 10px;cursor:pointer;color:var(--ink);font-size:14px}
+.ichmenue button:hover,.ichmenue button:focus-visible{background:var(--soft);outline:none}
+.ichmenue button.weg{color:var(--red)}
 .msgs-slot{display:inline-flex}.msgs-slot:empty{display:none}
 .msgs-ico{position:relative;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:#fff;cursor:pointer;padding:0}
 .msgs-ico.grau{color:#8E8BAA}.msgs-ico.rot{color:var(--red);border-color:#F3B8AE;background:#FDF1EF}.msgs-ico:hover{border-color:var(--acc)}
@@ -499,7 +511,7 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 <body>
 <div id="app"><div class="loading">Lade Team-Portal …</div></div>
 <!-- Konfiguration (n8n-Webhooks, Supabase, Adressen, Einstellungen). Nach Änderungen an konfig.js die Versionsnummer erhöhen. -->
-<script src="konfig.js?v=8"></script>
+<script src="konfig.js?v=9"></script>
 <!-- Meldungen (Hinweise, Warnungen, Fehler). Nach Änderungen an C_Meldung.js die Versionsnummer erhöhen. -->
 <script src="C_Meldung.js?v=1"></script>
 <dialog id="dlg"><div class="dlg" id="dlgInner"></div></dialog>
@@ -524,7 +536,10 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 		return;
 	}
 	const API = WH.portal.url;
-	const PORTAL = KONFIG.adressen.portal;
+	// Adresse des Portals für Links (eigener Link, Links für andere, Verweise in Nachrichten). Auf einem lokalen Testserver
+	// (http://127.0.0.1:… bzw. localhost, z. B. TesterProxy mit der PostgreSQL-Testdatenbank) die aufgerufene Adresse: Dort gelten die Codes
+	// der Testdatenbank, die das öffentliche Portal nicht kennt. Die Handy-App (https://localhost bzw. capacitor://) behält die öffentliche Adresse.
+	const PORTAL = location.protocol === 'http:' && /^(127\.0\.0\.1|localhost)$/.test(location.hostname) ? location.origin + location.pathname.replace(/index\.html$/, '') : KONFIG.adressen.portal;
 	const projOpts = cur => { const l = projektNamen(); return cur && !l.includes(cur) ? l.concat([cur]) : l; };
 	const STATUS = ['Offen', 'Geplant', 'In Arbeit', 'Wartet', 'Wird getestet', 'Erledigt'];
 	const BOARD = ['Offen', 'Geplant', 'In Arbeit', 'Wartet', 'Wird getestet'];
@@ -544,9 +559,36 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 		del(k) { try { localStorage.removeItem(k); } catch (e) {} }
 	};
 	let TOKEN = null;
+	// Beim Personenwechsel: was in diesem Browser nur der bisherigen Person gehört (lokaler Diktat-Verlauf mit Text, „gesehen“-Stand der Neuigkeiten)
+	const personenDatenLoeschen = () => { ls.del('mt-diktate'); ls.del('mt-fd-gesehen'); };
 	const m = /[#&?]z=([a-f0-9]{20,64})/i.exec(location.hash + '&' + location.search);
-	if (m) { TOKEN = m[1].toLowerCase(); ls.set('mt-token', TOKEN); history.replaceState(null, '', location.pathname + (/^#\//.test(location.hash) ? location.hash : '')); }
+	if (m) { TOKEN = m[1].toLowerCase(); if (ls.get('mt-token') && ls.get('mt-token') !== TOKEN) personenDatenLoeschen(); ls.set('mt-token', TOKEN); history.replaceState(null, '', location.pathname + (/^#\//.test(location.hash) ? location.hash : '')); }
 	else TOKEN = ls.get('mt-token');
+	// Wird im selben Tab nur der Teil hinter # geändert (anderer persönlicher Link), lädt der Browser die Seite nicht neu:
+	// dann den neuen Code übernehmen und neu laden, damit nichts von der vorigen Person stehen bleibt.
+	// Der Browser meldet erst popstate, dann hashchange; beide hier abfangen, BEVOR nachHash (weiter unten) die Adresse auf ein Register zurücksetzt.
+	const neuerCodeInAdresse = ev => {
+		const z = /[#&?]z=([a-f0-9]{20,64})/i.exec(location.hash);
+		if (!z) return;
+		ev.stopImmediatePropagation();
+		const neu = z[1].toLowerCase();
+		try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+		if (neu === TOKEN) return;
+		personenDatenLoeschen();
+		ls.set('mt-token', neu);
+		location.reload();
+	};
+	window.addEventListener('popstate', neuerCodeInAdresse);
+	window.addEventListener('hashchange', neuerCodeInAdresse);
+	// Abmelden: Code löschen und die Seite neu laden (stoppt alle Abrufe der bisherigen Person); danach die Anmeldeseite
+	function abmelden() {
+		if (typeof verwerfenOk === 'function' && D && !verwerfenOk()) return;
+		ls.del('mt-token');
+		personenDatenLoeschen();
+		try { sessionStorage.setItem('mt-abgemeldet', '1'); } catch (e) {}
+		try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+		location.reload();
+	}
 
 	let D = null;            // Daten vom Server
 	let tab = ls.get('mt-tab') || 'start';
@@ -648,7 +690,11 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 	}
 
 	async function laden(still) {
-		if (!TOKEN) return ohneZugang();
+		if (!TOKEN) {
+			let ab = false;
+			try { ab = sessionStorage.getItem('mt-abgemeldet') === '1'; sessionStorage.removeItem('mt-abgemeldet'); } catch (e) {}
+			return ohneZugang(ab ? 'Du bist abgemeldet. Zum Anmelden (auch als andere Person) den persönlichen Link öffnen oder den Code unten einfügen.' : undefined);
+		}
 		try {
 			D = await api('laden');
 			laden.nachgefragt = false;
@@ -711,13 +757,43 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 		};
 	}
 
+	// ---------- Menü am eigenen Namen (oben rechts) ----------
+	function ichMenueHtml(i) {
+		const mensch = (i.typ || 'mensch') !== 'agent';
+		return '<div class="ichbox"><button type="button" class="ichknopf" id="ichknopf" aria-haspopup="menu" aria-expanded="false" title="Mein Konto">' + av(i.mitglied_id) +
+			'<span><b>' + esc(i.name) + '</b> <span class="r">· ' + esc(ROLLEN[i.rolle] || i.rolle) + '</span></span><span class="pfeil" aria-hidden="true">▾</span></button>' +
+			'<div class="ichmenue" id="ichmenue" role="menu" hidden><div class="kopf"><b>' + esc(i.name) + '</b>' + esc(ROLLEN[i.rolle] || i.rolle) + '</div>' +
+			(mensch ? '<button type="button" role="menuitem" data-ich="profil">✏️ Meine Daten ändern</button><button type="button" role="menuitem" data-ich="link">🔗 Mein Link kopieren</button>' : '') +
+			'<button type="button" role="menuitem" data-ich="ab" class="weg">⎋ Abmelden</button></div></div>';
+	}
+	function ichMenueVerbinden() {
+		const k = $('#ichknopf'), m = $('#ichmenue');
+		if (!k || !m) return;
+		const zu = () => { m.hidden = true; k.setAttribute('aria-expanded', 'false'); };
+		k.onclick = ev => { ev.stopPropagation(); const auf = m.hidden; m.hidden = !auf; k.setAttribute('aria-expanded', String(auf)); if (auf) { const b = m.querySelector('button'); if (b) b.focus(); } };
+		m.querySelectorAll('[data-ich]').forEach(b => b.onclick = async () => {
+			zu();
+			if (b.dataset.ich === 'profil') return profilDialog();
+			if (b.dataset.ich === 'ab') return abmelden();
+			const url = PORTAL + '#z=' + TOKEN;
+			try { await navigator.clipboard.writeText(url); toast('Dein persönlicher Link ist kopiert'); }
+			catch (e) { window.prompt('Dein persönlicher Link (nicht weitergeben):', url); }
+		});
+		if (!ichMenueVerbinden.global) {
+			ichMenueVerbinden.global = true;
+			document.addEventListener('click', ev => { const mm = $('#ichmenue'); if (mm && !mm.hidden && !ev.target.closest('.ichbox')) { mm.hidden = true; const kk = $('#ichknopf'); if (kk) kk.setAttribute('aria-expanded', 'false'); } });
+			document.addEventListener('keydown', ev => { const mm = $('#ichmenue'); if (ev.key === 'Escape' && mm && !mm.hidden) { mm.hidden = true; const kk = $('#ichknopf'); if (kk) { kk.setAttribute('aria-expanded', 'false'); kk.focus(); } } });
+		}
+	}
+
 	// ---------- Gerüst ----------
 	function render() {
 		const i = D.ich;
 		$('#app').innerHTML = '<header><div class="wrap"><div class="hrow"><img class="logo" src="../logo_h96.png" srcset="../logo_h48.png 1x, ../logo_h96.png 2x, ../logo_h144.png 3x" alt="Momentum KI Akademie"><span class="htitle">Team-Portal</span>' + zkKopf() +
-			'<div class="who"><span id="msgsSlot" class="msgs-slot">' + MsgsList_User.iconHtml() + '</span>' + av(i.mitglied_id) + '<span><b>' + esc(i.name) + '</b> <span class="r">· ' + esc(ROLLEN[i.rolle] || i.rolle) + '</span></span></div></div>' +
+			'<div class="who"><span id="msgsSlot" class="msgs-slot">' + MsgsList_User.iconHtml() + '</span>' + ichMenueHtml(i) + '</div></div>' +
 			'<div class="tabsbox"><button type="button" class="tabpfeil links" data-tp="-1" aria-label="Weitere Register links" tabindex="-1" hidden><span>‹</span></button><nav class="tabs" role="tablist">' + TABS.filter(([k]) => (!['vertrieb', 'diktat', 'whatsapp'].includes(k) || darfVertrieb()) && (k !== 'werbung' || darfWerbung())).map(([k, l]) => '<button role="tab" data-tab="' + k + '" class="' + (k === tab ? 'on' : '') + '">' + l + '</button>').join('') + '</nav><button type="button" class="tabpfeil rechts" data-tp="1" aria-label="Weitere Register rechts" tabindex="-1" hidden><span>›</span></button></div></div><div class="bar"></div></header>' +
 			'<main class="wrap" id="main"></main>';
+	ichMenueVerbinden();
 	MsgsList_User.iconAktualisieren();
 	chTabZahl();
 	tabPfeile();
@@ -5738,7 +5814,7 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 			try { await navigator.clipboard.writeText(url); toast('Dein persönlicher Link ist kopiert'); }
 			catch (e) { window.prompt('Dein persönlicher Link (nicht weitergeben):', url); }
 		};
-		$('#logout').onclick = () => { ls.del('mt-token'); TOKEN = null; MsgsList_User.leeren(); ohneZugang('Du bist abgemeldet.'); };
+		$('#logout').onclick = abmelden;
 		if (admin) {
 			$('#neum').onclick = () => mitgliedDialog(null); $('#neua').onclick = () => mitgliedDialog(null, true);
 			document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => mitgliedDialog(mitglied(b.dataset.m)));

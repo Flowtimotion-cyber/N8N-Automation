@@ -93,6 +93,11 @@ function teamPortalKonfig() {
 		supabase: { url: N8N_WEBHOOK_BASIS + 'team-chat-helfer',    workflow: 'TEAM: Chat-Helfer (Portal)',             id: 'Udi7cuPyYwWUlWGT' },
 		postgre:  { url: N8N_WEBHOOK_BASIS + 'team-chat-helfer-pg', workflow: 'TEAM: Chat-Helfer (Portal, PostgreSQL)', id: '' }
 	};
+	// Diktat (Transkription, Ablage „Letzte Diktate“) je Variante (team/n8n/bauen-diktat.mjs)
+	const DIKTAT_API = {
+		supabase: { url: N8N_WEBHOOK_BASIS + 'team-diktat',    workflow: 'TEAM: Diktat',              id: 'Zvn018lfOXFuzenF' },
+		postgre:  { url: N8N_WEBHOOK_BASIS + 'team-diktat-pg', workflow: 'TEAM: Diktat (PostgreSQL)', id: '' }
+	};
 	// Dateien im Team-Chat je Variante (team/n8n/bauen-chat-anhaenge.mjs); zur Variante 'postgre' gehört der eigene Medienspeicher (S3)
 	const ANHANG_API = {
 		supabase: { url: N8N_WEBHOOK_BASIS + 'team-anhang',    workflow: 'TEAM: Anhänge (Portal)',                  id: '26mU82EnBPDha4Fg' },
@@ -144,7 +149,8 @@ function teamPortalKonfig() {
 			// Register „Vertrieb“ (Twenty CRM). → index.html: VERTRIEB_API
 			vertrieb:    { url: N8N_WEBHOOK_BASIS + 'team-vertrieb',    workflow: 'TEAM: Vertrieb-Pipeline (Twenty)',                    id: 'cWDiokGOeQT5uFsY' },
 			// Register „Diktat“ (Transkription). → index.html: DIKTAT_API
-			diktat:      { url: N8N_WEBHOOK_BASIS + 'team-diktat',      workflow: 'TEAM: Diktat',                                        id: 'Zvn018lfOXFuzenF' },
+			// Workflow je nach DATENBANK (oben). → index.html: DIKTAT_API
+			diktat:      Object.prototype.hasOwnProperty.call(DIKTAT_API, DATENBANK) ? DIKTAT_API[DATENBANK] : DIKTAT_API.supabase,
 			// Register „Webseite“ (Statistik). → index.html: WEB_API
 			webseite:    { url: N8N_WEBHOOK_BASIS + 'team-web',         workflow: 'TEAM: Webseiten-Statistik (Portal)',                  id: 'mkgTfndZQnmnpsdW' },
 			// Register „ChatGPT-Werbung“ (nur Admins). → index.html: ADS_API

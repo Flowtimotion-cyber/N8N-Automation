@@ -22,6 +22,11 @@ class C_DataBase {
 	// Mehrere Zeilen gleich ändern, gefunden über „pk“ in ids
 	aendernViele(tab, pk, ids, row) { this.fehlt('aendernViele'); }
 
+	// Alle Zeilen ändern, für die alle Bedingungen „wo“ gelten (Schreibweise wie bei lesen(), z. B. [['diktat_id', '=', id], ['geloescht_am', 'leer']]).
+	// Ohne Bedingung geht es nicht (Schutz vor „alles ändern“). optionen.zurueck: true → das Ergebnis enthält die geänderten Zeilen
+	// (keine Zeile geändert: zeilen = [])
+	aendernWo(tab, wo, row, optionen) { this.fehlt('aendernWo'); }
+
 	// Eine Zeile löschen, gefunden über „pk“ = id
 	loeschen(tab, pk, id) { this.fehlt('loeschen'); }
 
