@@ -2,7 +2,7 @@
 //
 //	C_Meldung.hinweis(text)            kurz unten (2,6 s), z. B. „Gespeichert“; ein Klick schließt
 //	C_Meldung.mitte(text)              mittig (5 s), z. B. „Pfad kopiert“
-//	C_Meldung.warnung(text)            mittig, orange, 10 s, Knöpfe „Kopieren“ und „Schließen“
+//	C_Meldung.warnung(text)            mittig, rötlich (orange-rot), 10 s, Knöpfe „Kopieren“ und „Schließen“
 //	C_Meldung.fehler(fehler, vorsatz)  mittig, rot, 10 s, Knöpfe „Kopieren“ und „Schließen“;
 //	                                   fehler ist ein Error (dessen message) oder ein Text, vorsatz wird mit „: “ vorangestellt
 //	C_Meldung.amElement(el, text)      Eingabehinweis direkt am Element (schwebend, verschiebt nichts), z. B. „Die Nachricht ist leer.“

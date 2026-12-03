@@ -3,7 +3,7 @@
 //
 // PostgreSQL: Aufträge von C_DataBase_Postgre laufen gegen ein echtes PostgreSQL (PGlite) mit dem ganzen Team-Schema;
 // die Ausgabe wird so nachgebildet, wie der Postgres-Knoten von n8n sie liefert (eine Zeile je Item, ohne Zeilen ein
-// leeres Item, bei Fehler { error }), und mit dataBase.ergebnis gelesen.
+// leeres Item, bei Fehler { message, error }), und mit dataBase.ergebnis gelesen.
 // Supabase: Was noch nicht gegen Supabase getestet ist (C_DataBase_Supabase.UNGETESTET), muss mit „VORLÄUFIG gesperrt“ abbrechen.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -37,12 +37,13 @@ before(async () => {
 	} catch (e) { grund = e.message; db = null; }
 });
 
-// Wie der Postgres-Knoten von n8n: Zeilen als Items, ohne Zeilen ein leeres Item (alwaysOutputData), Fehler als { error }
+// Wie der Postgres-Knoten von n8n: Zeilen als Items, ohne Zeilen ein leeres Item (alwaysOutputData), Fehler wie n8n v2 als
+// { message: <Text der Datenbank>, error: { description: 'Failed query: …' } } (so am 03.12.2026 im echten n8n gesehen)
 async function ausfuehren(auftrag) {
 	try {
 		const r = await db.query(auftrag.sql, auftrag.params);
 		return r.rows.length ? r.rows.map(z => JSON.parse(JSON.stringify(z))) : [{}];
-	} catch (e) { return [{ error: e.message }]; }
+	} catch (e) { return [{ message: e.message, error: { description: 'Failed query: ' + auftrag.sql, level: 'warning' } }]; }
 }
 // Objekte aus dem vm-Kontext haben andere Prototypen: für deepEqual als JSON normalisieren
 const j = x => JSON.parse(JSON.stringify(x));
@@ -176,4 +177,12 @@ test('C_DataBaseKnoten: Ausführungsknoten beider Varianten sind gültiger SDK-C
 	assert.equal(s3Kopf[0].type, 'CUSTOM.medienSpeicherS3');
 	assert.equal(s3Kopf[1].config.parameters.url.ausdruck, '{{ $json.speicher.url }}');
 	assert.throws(() => C_DataBaseKnoten.db('oracle', 'x', 'y'), /unbekannte Datenbank/);
+});
+
+test('PostgreSQL: Fehler aus raise exception kommt als Text der Datenbank an, nicht als „Failed query“', async t => {
+	if (!db) return t.skip('PGlite fehlt: ' + grund);
+	await db.exec("create or replace function test_fehler() returns jsonb language plpgsql as $$ begin raise exception 'Diese Datei lässt sich nicht mehr wiederherstellen.'; end $$");
+	const e = await lauf(PG.dataBase.funktion('test_fehler', {}));
+	assert.equal(e.ok, false);
+	assert.equal(e.fehler, 'Diese Datei lässt sich nicht mehr wiederherstellen.');
 });

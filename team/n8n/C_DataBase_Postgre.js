@@ -58,8 +58,11 @@ class C_DataBase_Postgre extends C_DataBase {
 		const fehlerFelder = ['error', 'message', 'description', 'stack', 'code', 'name', 'context', 'httpCode'];
 		const f = L.find(j => j.error !== undefined && Object.keys(j).every(k => fehlerFelder.includes(k)));
 		if (f) {
+			// Postgres-Knoten mit onError continueRegularOutput liefert { message, error: {…} }: Der Text der Datenbank (z. B. aus
+			// raise exception) steht in message; error.description ist nur „Failed query: SELECT …“ (für Menschen unbrauchbar).
 			const e = f.error;
-			const text = e && typeof e === 'object' ? (e.message || e.description || JSON.stringify(e)) : String(e);
+			const text = (typeof f.message === 'string' && f.message) ||
+				(e && typeof e === 'object' ? (e.message || e.description || JSON.stringify(e)) : String(e));
 			return { ok: false, zeilen: [], wert: null, fehler: String(text).slice(0, 500), status: 0, code: (e && typeof e === 'object' && e.code) || f.code ? String((e && typeof e === 'object' && e.code) || f.code) : null };
 		}
 		const zeilen = L.filter(j => Object.keys(j).length);

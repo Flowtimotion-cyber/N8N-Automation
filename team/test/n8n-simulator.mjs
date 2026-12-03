@@ -114,7 +114,8 @@ export async function ausfuehren(wf, { body, antworten = {}, kontext = {}, daten
 				aus = zeilen.length ? zeilen.map(z => ({ json: JSON.parse(JSON.stringify(z)) })) : [{ json: {} }];
 			} catch (e) {
 				if (n.config.onError !== 'continueRegularOutput') throw e;
-				aus = [{ json: { error: e.message } }];
+				// wie n8n (Postgres-Knoten v2): Text der Datenbank in message, error.description nur „Failed query: …“
+				aus = [{ json: { message: e.message, error: { description: 'Failed query: ' + sql, level: 'warning' } } }];
 			}
 		} else if (n.type === 'CUSTOM.medienSpeicherS3') {
 			if (!s3) throw new Error('Signier-Knoten „' + n.name + '“: keine S3-Testzugangsdaten (Option s3)');
