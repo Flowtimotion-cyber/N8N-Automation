@@ -47,6 +47,7 @@ export function sdkBauen(kennung, optionen = {}) {
 // Formularfelder (oder JSON) und die Audiodatei aus dem Webhook holen. Die Datei liegt im ersten Binärfeld (Name je nach n8n-Version datei, datei0 oder data0).
 let b = $('Helfer-API').first().json.body || {};
 if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { b = {}; } }
+if (!b || typeof b !== 'object' || Array.isArray(b)) b = {};
 const bin = $('Helfer-API').first().binary || {};
 const key = Object.keys(bin)[0] || null;
 const t = String(b.token || '');

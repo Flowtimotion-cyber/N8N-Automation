@@ -13,13 +13,17 @@ und in n8n die Ausführung des betroffenen Workflows ansehen (ID reicht, den Res
 - [x] **A2 n8n:** zwei neue Workflows aus `team/n8n/out/` importieren (vorher lokal `npm run team:bauen-chat-helfer` und `npm run team:bauen-chat-anhaenge`):
   - `chat-helfer.postgre.workflow.json` → „TEAM: Chat-Helfer (Portal, PostgreSQL)“ (Webhook `team-chat-helfer-pg`)
   - `chat-anhaenge.postgre.workflow.json` → „TEAM: Anhänge (Portal, PostgreSQL, S3)“ (Webhook `team-anhang-pg`, dazu Zeitplan täglich 03:40)
-- [x] **A3 n8n:** in beiden prüfen, dass die Credentials gewählt sind: „Postgres account“ (Postgres-Knoten), „OpenAI account“ (Helfer), „S3 account“ (Knoten „… signieren“ bei den Anhängen); Settings → Error Workflow „⚠️ Überwacher – Fehler-Benachrichtigung“ (`pka7MaqDJwuhjHpY`); veröffentlichen.
+- [x] **A3 n8n:** in beiden prüfen, dass die Credentials gewählt sind: „Postgres account“ (Postgres-Knoten), „OpenAI account“ (Helfer), „S3 account“ (Knoten „… signieren“ bei den Anhängen); Settings → Error Workflow „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“ (siehe A6); veröffentlichen.
 - [x] **A4 Portal:** TesterProxy läuft (`TesterProxy-Start.bat`), Seite mit **Strg+F5** neu laden (`konfig.js?v=8`).
 - [x] **A5 Zugänge:** Codes aus `portal_dev` holen und zwei Fenster öffnen (das zweite als privates Fenster oder anderer Browser):
   ```bash
   psql "host=127.0.0.1 dbname=portal_dev user=portal_test" -c "select mitglied_id, name, rolle, token from team_mitglieder order by name"
   ```
   Fenster 1: Anna (admin) `http://127.0.0.1:8788/team/#z=<Code Anna>`, Fenster 2: Ben (dozent) `…#z=<Code Ben>`.
+- [x] **A6 Fehlermeldung (03.12.):** eigener Fehler-Workflow für die PostgreSQL-Entwicklung, meldet per E-Mail (Spam-Bremse wie im „Überwacher“):
+  1. lokal bauen (Adressen stehen nicht im Repo): `node team/n8n/bauen-fehler-meldung.mjs --an <Empfänger>[,<weitere>] --von "n8n Portal-Entwicklung <Absender des SMTP-Zugangs>"`
+  2. `team/n8n/out/fehler-meldung.postgre.workflow.json` importieren → „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“, Credential „SMTP account“ prüfen, **veröffentlichen** (sonst ist er im Dropdown ausgegraut).
+  3. in allen PostgreSQL-Workflows Settings → Error Workflow → diesen wählen → Save (ggf. Publish).
 
 ## B. Grundfunktionen (Portal-API)
 
@@ -78,7 +82,7 @@ und in n8n die Ausführung des betroffenen Workflows ansehen (ID reicht, den Res
 ## H. Social Media (schon getestet, kurz gegenprüfen)
 
 - [x] **H1** Register lädt (Kalender, Ideen); Idee anlegen; Video hochladen (Chrome), ansehen, herunterladen, freigeben, löschen.
-- [ ] **H2** (03.12.) Vorher in n8n `team/n8n/out/social-kommentare.postgre.workflow.json` importieren → „TEAM: Social-Kommentare (Portal, PostgreSQL)“ (Webhook `team-social-kommentare-pg`), Credential „Postgres account“, Error Workflow „⚠️ Überwacher – Fehler-Benachrichtigung“ (`pka7MaqDJwuhjHpY`), veröffentlichen; Portal mit Strg+F5 (`konfig.js?v=8`).
+- [x] **H2** (03.12.) Vorher in n8n `team/n8n/out/social-kommentare.postgre.workflow.json` importieren → „TEAM: Social-Kommentare (Portal, PostgreSQL)“ (Webhook `team-social-kommentare-pg`), Credential „Postgres account“, Error Workflow „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“ (siehe A6), veröffentlichen; Portal mit Strg+F5 (`konfig.js?v=8`).
   Kalender: am Eintrag „💬 Kommentar“ oder im Editor des Beitrags „💬 Kommentare“ → Kommentar schreiben, „Nur kommentieren“ → erscheint am Eintrag (💬 1); „Änderung wünschen“ → Beitrag geht auf „In Arbeit“; Ben sieht beide nach Neuladen.
   (Bei veröffentlichten Beiträgen bietet das Portal „Änderung wünschen“ gar nicht an; die Sperre in der Datenbank prüft der automatische Test.)
 

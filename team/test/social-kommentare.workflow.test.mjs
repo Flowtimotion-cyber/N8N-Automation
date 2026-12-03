@@ -102,4 +102,6 @@ test('PostgreSQL: Kommentar, Änderungswunsch (Beitrag → In Arbeit), Liste, Fe
 	assert.deepEqual([r.code, r.antwort.fehler], [400, 'Beitrag nicht gefunden.']);
 	assert.equal((await laufPg('agent', 'speichern', { post_id: 'p_test01', text: 'Hallo' })).code, 403);
 	assert.equal((await laufPg('kaputt', 'liste')).code, 401);
+	// Anfrage ohne Objekt (z. B. nur „null“): Zugang ungültig statt Absturz im Eingang (am 03.12. im echten n8n gesehen)
+	for (const body of ['null', '[1]', 'kaputt']) assert.equal((await ausfuehren(WF_PG, { body, datenbank: async (sql, params) => (await pg.query(sql, params)).rows })).code, 401, body);
 });

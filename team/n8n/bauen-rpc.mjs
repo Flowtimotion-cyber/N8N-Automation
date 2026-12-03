@@ -37,6 +37,7 @@ export function rpcSdk(bereich, kennung, v, optionen = {}) {
 // Anfrage des Portals lesen: { token, aktion, daten }. Der Token wird nur als Hex-Zeichenkette weitergereicht.
 let b = $(${JSON.stringify(bereich.api)}).first().json.body || {};
 if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { b = {}; } }
+if (!b || typeof b !== 'object' || Array.isArray(b)) b = {};
 const t = String(b.token || '');
 const token = /^[a-f0-9]{20,64}$/.test(t) ? t : 'ungueltig';
 return [{ json: { token, aktion: String(b.aktion || ''), daten: (b.daten && typeof b.daten === 'object') ? b.daten : {}, db: ${K}.mitgliedLesen(dataBase, token) } }];`;
