@@ -165,7 +165,7 @@ Vorher:
 ## M. WhatsApp-Inbox (Webhook `team-inbox-pg`, nur Testgespräche)
 
 Die WhatsApp-Nummer selbst bleibt bei Meta auf dem bisherigen Eingang (Supabase); in portal_dev gibt es darum nur Testgespräche.
-Deren Nummern sind ungültig (+49 0…): Senden wird von Meta abgelehnt, an echte Personen geht nichts.
+Deren Nummern sind ungültig (+49 0…): Meta nimmt das Senden zwar an (ein Haken), stellt aber nichts zu; an echte Personen geht nichts.
 
 Vorher:
 1. Server: `team/server/pg-testdaten-whatsapp.sql` hinbringen und ausführen:
@@ -191,3 +191,29 @@ Vorher:
   Der Haken erscheint nur, wenn Ben WhatsApp erlaubt und eine Nummer hat; in portal_dev vorher (ungültige Nummer, es wird nichts gesendet –
   die Warteschlange in portal_dev arbeitet ohnehin kein Workflow ab): `update team_mitglieder set whatsapp_ok = true, telefon = '+490000000003' where name = 'Ben';`
 - [x] **M8** Clara (team) sieht das Register WhatsApp nicht; Ben (dozent) sieht es und kann die Liste laden.
+
+## N. WhatsApp an Team bei neuer Aufgabe (zeitgesteuert, jede Minute)
+
+Der Workflow holt jede Minute die offenen Einträge aus `kom_benachrichtigungen` (die legt der Trigger beim Zuweisen einer Aufgabe an,
+siehe M7) und schickt die Meta-Vorlage „neue_aufgabe“. Er sendet **wirklich** über Meta – darum vorher sicherstellen, dass in portal_dev
+nur Testnummern eine WhatsApp-Einwilligung haben.
+
+Vorher:
+1. Server, Kontrolle: `psql "host=127.0.0.1 dbname=portal_dev user=portal_test" -c "select name, telefon, whatsapp_ok from team_mitglieder where whatsapp_ok;"`
+   → nur Ben mit `+490000000003` (aus M7). Steht dort eine echte Nummer: **nicht weitermachen**, erst melden.
+2. n8n: `team/n8n/out/wa-team.postgre.workflow.json` importieren → „KOM: WhatsApp an Team bei neuer Aufgabe (PostgreSQL)“; Credential „Postgres account“
+   an „Warteschlange holen“ und „Ergebnis melden“, „Whatsapp Momentum“ an „Vorlage geprüft?“ und „Vorlage senden“;
+   Error Workflow „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“; veröffentlichen.
+   (Den Live-Workflow „KOM: WhatsApp an Team bei neuer Aufgabe“ nicht anfassen.)
+
+Kontrolle jeweils auf dem Server:
+`psql "host=127.0.0.1 dbname=portal_dev user=portal_test" -c "select id, mitglied_id, titel, status, versuche, fehler, gesendet from kom_benachrichtigungen order by id desc limit 5;"`
+
+- [x] **N1** Nach höchstens zwei Minuten: Einträge, die vorher `offen` waren (z. B. die Gegenprobe aus M7), stehen auf `gesendet` mit Zeitpunkt in `gesendet`.
+- [x] **N2** Anna legt eine neue Aufgabe für Ben an, Haken „automatisch per WhatsApp informieren“ **an** → zuerst `offen`, nach höchstens zwei Minuten `gesendet`, versuche = 1.
+- [x] **N3** Anna legt eine Aufgabe für Clara an (keine Einwilligung) → Eintrag `uebersprungen`, fehler „kein Empfänger mit WhatsApp-Einwilligung“.
+  (Der Haken ist für Clara aus und ausgegraut; der Eintrag kann auch „im Portal abgewählt“ heißen – beides in Ordnung.)
+- [x] **N4** n8n: In den Ausführungen des neuen Workflows erscheinen keine Fehler (jede Minute ein grüner Lauf; die Einstellung „erfolgreiche Läufe nicht speichern“
+  übernimmt der Import offenbar nicht). Der Fehler-Workflow „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“ läuft dabei alle 15 Minuten grün –
+  das ist der absichtlich gesperrte „SOCIAL: Veröffentlicher Instagram (Momentum, PostgreSQL)“ und wird nicht gemeldet.
+- [x] **N5** Aufräumen: den neuen Workflow wieder **unpublishen**: öffnen → Menü ⋯ neben „Publish“ → „Unpublish“ (er läuft sonst jede Minute weiter).

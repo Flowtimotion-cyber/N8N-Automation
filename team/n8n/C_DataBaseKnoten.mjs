@@ -98,14 +98,16 @@ export class C_DataBaseKnoten {
 	//   auftrag: JavaScript-Ausdruck, der in n8n den Auftrag liefert, z. B. "$('Anfrage prüfen').first().json.db"
 	// Der Knoten läuft einmal (executeOnce), gibt auch ohne Zeilen ein Item weiter und bricht bei einem Fehler der Datenbank
 	// nicht ab: Das wertet dataBase.ergebnis() aus (ok: false, fehler). Ergebnis lesen also immer mit dataBase.ergebnis.
-	static db(kennung, name, auftrag) {
+	// jeItem: einmal je Eingangs-Item statt einmal (z. B. ein Funktionsaufruf je Nachricht); der Auftrag steht dann meist in $json.
+	static db(kennung, name, auftrag, { jeItem = false } = {}) {
+		const einmal = jeItem ? '' : 'executeOnce: true, ';
 		const d = C_DataBaseKnoten.datenbank(kennung);
 		const x = C_DataBaseKnoten.ausdruck;
 		const A = '(' + auftrag + ')';
 		if (kennung === 'supabase') {
 			// PostgREST: Methode, Pfad, Body und Prefer aus dem Auftrag. Ganze Antwort als Text (fullResponse, neverError),
 			// damit ergebnis() Status und Fehlermeldung sieht und auch Funktionen mit Text-Rückgabe gelesen werden.
-			return `node({ type: 'n8n-nodes-base.httpRequest', version: 4.5, config: { name: ${JSON.stringify(name)}, executeOnce: true, alwaysOutputData: true, ` +
+			return `node({ type: 'n8n-nodes-base.httpRequest', version: 4.5, config: { name: ${JSON.stringify(name)}, ${einmal}alwaysOutputData: true, ` +
 				`parameters: { method: ${x('{{ ' + A + '.methode }}')}, url: ${x(d.rest + '{{ ' + A + '.pfad }}')}, authentication: 'predefinedCredentialType', nodeCredentialType: 'supabaseApi', ` +
 				`sendHeaders: true, headerParameters: { parameters: [{ name: 'Prefer', value: ${x("{{ (" + A + ".kopf && " + A + ".kopf.Prefer) || 'return=minimal' }}")} }] }, ` +
 				`sendBody: true, contentType: 'json', specifyBody: 'json', jsonBody: ${x('{{ JSON.stringify(' + A + '.body === undefined ? {} : ' + A + '.body) }}')}, ` +
@@ -113,7 +115,7 @@ export class C_DataBaseKnoten {
 				`credentials: ${d.zugang}, retryOnFail: true, maxTries: 3, waitBetweenTries: 1000 } })`;
 		}
 		// PostgreSQL: SQL und Parameter stehen fertig im Auftrag (C_DataBase_Postgre). Fehler gehen als { error } weiter.
-		return `node({ type: 'n8n-nodes-base.postgres', version: 2.6, config: { name: ${JSON.stringify(name)}, executeOnce: true, alwaysOutputData: true, onError: 'continueRegularOutput', ` +
+		return `node({ type: 'n8n-nodes-base.postgres', version: 2.6, config: { name: ${JSON.stringify(name)}, ${einmal}alwaysOutputData: true, onError: 'continueRegularOutput', ` +
 			`parameters: { operation: 'executeQuery', query: ${x('{{ ' + A + '.sql }}')}, options: { queryReplacement: ${x('{{ ' + A + '.params }}')} } }, ` +
 			`credentials: ${d.zugang} } })`;
 	}

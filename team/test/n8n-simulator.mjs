@@ -5,8 +5,8 @@
 //     die Antwort liefert der Test (antworten[Knotenname](anfrage) → Liste von json-Objekten). Bei Knoten mit voller Antwort
 //     (fullResponse, wie C_DataBaseKnoten sie baut) wird daraus { statusCode, body } wie bei n8n: Hat das erste Objekt ein
 //     statusCode, gilt es als Fehlerantwort; Tabellen-Abfragen (rest/v1/<tabelle>) bekommen die Liste als body, sonst das erste Objekt.
-//   - Postgres-Knoten: führt SQL und Parameter mit datenbank(sql, params) aus (z. B. PGlite); Zeilen als Items, ohne Zeilen ein
-//     leeres Item, Fehler als { error } (wie onError: continueRegularOutput)
+//   - Postgres-Knoten: führt SQL und Parameter mit datenbank(sql, params) aus (z. B. PGlite), mit executeOnce einmal, sonst je Item;
+//     Zeilen als Items, ohne Zeilen ein leeres Item, Fehler als { error } (wie onError: continueRegularOutput)
 //   - Knoten „Medienspeicher: Adresse signieren“ (CUSTOM.medienSpeicherS3): signiert mit s3.klasse.signierteAdresse und s3.zugang
 //   - HTTP-Knoten ohne executeOnce laufen je Item (eine Anfrage und eine Testantwort je Item), wie in n8n; Ergebnisse mit pairedItem
 //     (mehrere Objekte in der Testantwort = mehrere Seiten bzw. Items zu diesem Eingangs-Item)
@@ -125,15 +125,20 @@ export async function ausfuehren(wf, { body, antworten = {}, kontext = {}, daten
 			}
 		} else if (n.type === 'n8n-nodes-base.postgres') {
 			if (!datenbank) throw new Error('Postgres-Knoten „' + n.name + '“: keine Testdatenbank (Option datenbank)');
-			const sql = auswerten(p.query, eingabe), params = auswerten(p.options && p.options.queryReplacement, eingabe) || [];
-			anfragen.push({ knoten: n.name, sql, params });
-			try {
-				const zeilen = await datenbank(sql, params);
-				aus = zeilen.length ? zeilen.map(z => ({ json: JSON.parse(JSON.stringify(z)) })) : [{ json: {} }];
-			} catch (e) {
-				if (n.config.onError !== 'continueRegularOutput') throw e;
-				// wie n8n (Postgres-Knoten v2): Text der Datenbank in message, error.description nur „Failed query: …“
-				aus = [{ json: { message: e.message, error: { description: 'Failed query: ' + sql, level: 'warning' } } }];
+			// executeOnce: einmal mit dem ersten Item; sonst je Item (n8n-Standard), Ergebnisse mit pairedItem
+			const indizes = n.config.executeOnce ? [0] : eingabe.map((x, i) => i);
+			aus = [];
+			for (const i of indizes) {
+				const sql = auswerten(p.query, eingabe, i), params = auswerten(p.options && p.options.queryReplacement, eingabe, i) || [];
+				anfragen.push({ knoten: n.name, sql, params });
+				try {
+					const zeilen = await datenbank(sql, params);
+					aus.push(...(zeilen.length ? zeilen.map(z => ({ json: JSON.parse(JSON.stringify(z)), pairedItem: { item: i } })) : [{ json: {}, pairedItem: { item: i } }]));
+				} catch (e) {
+					if (n.config.onError !== 'continueRegularOutput') throw e;
+					// wie n8n (Postgres-Knoten v2): Text der Datenbank in message, error.description nur „Failed query: …“
+					aus.push({ json: { message: e.message, error: { description: 'Failed query: ' + sql, level: 'warning' } }, pairedItem: { item: i } });
+				}
 			}
 		} else if (n.type === 'CUSTOM.medienSpeicherS3') {
 			if (!s3) throw new Error('Signier-Knoten „' + n.name + '“: keine S3-Testzugangsdaten (Option s3)');
