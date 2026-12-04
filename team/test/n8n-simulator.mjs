@@ -8,7 +8,8 @@
 //   - Postgres-Knoten: führt SQL und Parameter mit datenbank(sql, params) aus (z. B. PGlite); Zeilen als Items, ohne Zeilen ein
 //     leeres Item, Fehler als { error } (wie onError: continueRegularOutput)
 //   - Knoten „Medienspeicher: Adresse signieren“ (CUSTOM.medienSpeicherS3): signiert mit s3.klasse.signierteAdresse und s3.zugang
-//   - HTTP-Knoten ohne executeOnce laufen je Item (eine Anfrage und eine Testantwort je Item), wie in n8n
+//   - HTTP-Knoten ohne executeOnce laufen je Item (eine Anfrage und eine Testantwort je Item), wie in n8n; Ergebnisse mit pairedItem
+//     (mehrere Objekte in der Testantwort = mehrere Seiten bzw. Items zu diesem Eingangs-Item)
 //   - Switch-Knoten: Regeln „$json.aktion equals …“; Wenn-Knoten (ifElse): Bedingung „boolean true“ auf dem ersten Item
 //   - Respond-to-Webhook beendet den Lauf; ohne Antwort-Knoten (z. B. zeitgesteuert, Option start) endet er am letzten Knoten
 // Abgebildet ist nur, was die Team-Workflows benutzen (executeOnce, alwaysOutputData, onError continueRegularOutput).
@@ -70,7 +71,7 @@ export async function ausfuehren(wf, { body, antworten = {}, kontext = {}, daten
 	ausgaben[trigger.name] = [Object.assign({ json: start && body === undefined ? {} : { body } }, binaer ? { binary: binaer } : {})];
 	const $ = name => {
 		if (!ausgaben[name]) throw new Error('Knoten „' + name + '“ ist (noch) nicht gelaufen');
-		return { first: () => ausgaben[name][0], all: () => ausgaben[name] };
+		return { first: () => ausgaben[name][0], all: () => ausgaben[name], isExecuted: true };
 	};
 	// Wie im n8n-Code-Knoten: kein URL (Fehler 21.11.2026), kein require
 	const globale = { encodeURIComponent, ...kontext };
@@ -117,8 +118,9 @@ export async function ausfuehren(wf, { body, antworten = {}, kontext = {}, daten
 						aus.push({ json: { statusCode: 200, body: koerper(tabelle ? liste : (erstes === undefined ? null : erstes)) } });
 					}
 				} else {
-					const L = liste.map(json => ({ json }));
-					aus.push(...(L.length || !n.config.alwaysOutputData ? L : [{ json: {} }]));
+					// pairedItem wie in n8n: jedes Ergebnis (auch jede Seite bei seitenweisem Abruf) zeigt auf sein Eingangs-Item
+					const L = liste.map(json => ({ json, pairedItem: { item: i } }));
+					aus.push(...(L.length || !n.config.alwaysOutputData ? L : [{ json: {}, pairedItem: { item: i } }]));
 				}
 			}
 		} else if (n.type === 'n8n-nodes-base.postgres') {

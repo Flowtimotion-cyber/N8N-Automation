@@ -127,14 +127,37 @@ Vorher:
 Portal mit Strg+F5 neu laden (`konfig.js?v=9`, `index.html` geändert).
 
 - [x] **J1** Oben rechts auf Bild/Name klicken → Menü mit Name und Rolle, „✏️ Meine Daten ändern“, „🔗 Mein Link kopieren“, „⎋ Abmelden“. Klick daneben oder Esc schließt es.
-- [ ] **J2** „Meine Daten ändern“ öffnet den Dialog „Meine Daten“; „Mein Link kopieren“ meldet „Dein persönlicher Link ist kopiert“. (03.12.: Link zeigte auf die öffentliche Adresse statt auf den Testserver → korrigiert, bitte nochmal)
-- [ ] **J3** Als Clara angemeldet: in der Adresszeile im selben Tab Bens Link (`…/team/#z=<Code Ben>`) eingeben, Enter → Seite lädt neu, oben steht Ben. (03.12.: blieb bei Clara → korrigiert, bitte nochmal)
+- [x] **J2** „Meine Daten ändern“ öffnet den Dialog „Meine Daten“; „Mein Link kopieren“ meldet „Dein persönlicher Link ist kopiert“. (03.12.: Link zeigte auf die öffentliche Adresse statt auf den Testserver → korrigiert, bitte nochmal)
+- [x] **J3** Als Clara angemeldet: in der Adresszeile im selben Tab Bens Link (`…/team/#z=<Code Ben>`) eingeben, Enter → Seite lädt neu, oben steht Ben. (03.12.: blieb bei Clara → korrigiert, bitte nochmal)
 - [x] **J4** „Abmelden“ → Anmeldeseite mit „Du bist abgemeldet …“; Bens Code ins Feld einfügen, „Anmelden“ → Ben ist angemeldet. Neu laden (F5) bleibt bei Ben.
 - [x] **J5** Abmelden mit offenem, geändertem Dialog (z. B. Aufgabe bearbeitet, nicht gespeichert) → Rückfrage „ungespeicherte Änderungen“.
 - [x] **J6** Handy-Breite (schmales Fenster): Name/Menü passt, Rolle ausgeblendet, Menü vollständig sichtbar.
 
 ## K. Was noch an Supabase hängt (Fehler hier sind erwartet)
 
-WhatsApp-Inbox und -Vorlage, Vertrieb (Twenty), ChatGPT-Werbung, KI Office, Klassenbuch, Webseiten-Statistik.
+WhatsApp-Inbox und -Vorlage, ChatGPT-Werbung, KI Office, Klassenbuch, Webseiten-Statistik.
 Diese Register zeigen Fehler oder „Zugang ungültig“, bis sie umgestellt sind. **Nicht erwartet** ist eine solche Meldung im Hintergrund
 auf der Übersicht, im Posteingang oder im Chat (das wäre ein Fehler, bitte melden).
+
+## L. Vertrieb (Webhook `team-vertrieb-pg`, Daten im **echten** Twenty)
+
+Die PostgreSQL-Variante prüft nur das Mitglied in portal_dev; Chancen, Kontakte und Notizen liegen weiter im echten Twenty
+(twenty.hm-storage.de, ein Test-Twenty gibt es nicht). Alles, was hier gespeichert wird, landet also wirklich dort.
+Darum nur mit eigens angelegten Test-Datensätzen schreiben und sie danach in Twenty wieder löschen.
+
+Vorher:
+1. n8n: `team/n8n/out/vertrieb.postgre.workflow.json` importieren → „TEAM: Vertrieb-Pipeline (Twenty, PostgreSQL)“; Credential „Postgres account“ an
+   „Mitglied prüfen“, „Twentyapi“ an „Twenty“ und „Twenty 2“; Error Workflow „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“; veröffentlichen.
+2. Portal mit Strg+F5 (`konfig.js?v=10`).
+
+- [x] **L1** Anna (admin): Register Vertrieb → Pipeline lädt mit allen Chancen (Zahl unten „… Verkaufschancen in Twenty“ wie in Twenty), Zuständig-Liste gefüllt.
+- [x] **L2** Übersicht → Reiter Vertrieb: Zahlen erscheinen (gleiche Quelle wie L1).
+- [x] **L3** „+ Verkaufschance“ mit **neuem** Kontakt: Name „TEST Portal-PG (löschen)“, Vorname „Test“, Nachname „PG“, ohne E-Mail → „In Twenty gespeichert“;
+  die Chance steht in der Pipeline, „In Twenty öffnen ↗“ zeigt sie mit dem neuen Kontakt.
+- [x] **L4** Diese Chance per Ziehen in eine andere Spalte verschieben → bleibt nach ↻ dort.
+- [x] **L5** Chance öffnen → Aktivität (Anruf) mit kurzem Text speichern → erscheint im Verlauf; in Twenty hängt die Notiz an Chance **und** Kontakt.
+- [x] **L6** Im Dialog „Vorhandenen Kontakt aus Twenty suchen“: zwei Buchstaben eingeben → Treffer erscheinen (danach Abbrechen).
+- [x] **L7** Register Diktat: **erst eine neue kurze Aufnahme machen** (⏹ → Text erscheint), dann unter „Lead aus der Pipeline wählen“ „TEST“ eintippen und „TEST Portal-PG (löschen)“ anklicken → „Als Aktivität in Twenty speichern“ → Meldung „Aktivität bei … gespeichert“, in Twenty hängt die Notiz an der Chance.
+  (04.12.: Knopf blieb grau – er wird erst mit einem frischen Aufnahme-Ergebnis klickbar; ältere Aufnahmen aus „Letzte Diktate“ zählen nicht. So schon in der Supabase-Fassung.)
+- [x] **L8** Clara (team) sieht das Register Vertrieb nicht; Ben (dozent) sieht es und kann die Liste laden.
+- [x] **L9** Aufräumen: in Twenty die Chance „TEST Portal-PG (löschen)“, den Kontakt „Test PG“ und die Notizen löschen.

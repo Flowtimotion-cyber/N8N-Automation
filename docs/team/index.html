@@ -511,7 +511,7 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 <body>
 <div id="app"><div class="loading">Lade Team-Portal …</div></div>
 <!-- Konfiguration (n8n-Webhooks, Supabase, Adressen, Einstellungen). Nach Änderungen an konfig.js die Versionsnummer erhöhen. -->
-<script src="konfig.js?v=9"></script>
+<script src="konfig.js?v=10"></script>
 <!-- Meldungen (Hinweise, Warnungen, Fehler). Nach Änderungen an C_Meldung.js die Versionsnummer erhöhen. -->
 <script src="C_Meldung.js?v=1"></script>
 <dialog id="dlg"><div class="dlg" id="dlgInner"></div></dialog>
@@ -2903,7 +2903,7 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 	}
 
 	// ---------- Vertrieb (Pipeline aus Twenty CRM) ----------
-	// Daten liegen in Twenty (twenty.hm-storage.de); das Portal ist nur die Oberfläche. Schnittstelle: n8n „TEAM: Vertrieb-Pipeline (Twenty)“.
+	// Daten liegen in Twenty (twenty.hm-storage.de); das Portal ist nur die Oberfläche. Schnittstelle: n8n „TEAM: Vertrieb-Pipeline (Twenty)“ (team/n8n/bauen-vertrieb.mjs, je DATENBANK).
 	const VERTRIEB_API = WH.vertrieb.url;
 	const DIKTAT_API = WH.diktat.url;   // n8n-Workflow „TEAM: Diktat“ (vertrieb/n8n/)
 	const TWENTY = KONFIG.adressen.twenty;

@@ -20,7 +20,7 @@ export class C_DataBaseKnoten {
 	static POSTGRE = KONFIG.n8n.postgre;
 
 	// Bekannte Credentials in n8n (Name → ID) für Workflow-JSON zum Import; unbekannte bekommen nur den Namen (nach dem Import prüfen)
-	static ZUGANG_IDS = { 'Supabase account': 'NpKrSLYxAsarf8ar', 'Postgres account': 'QCSqlmUINIjfOuvI', 'OpenAI account': 'rkuYTCGaH7Maoaf2', 'S3 account': 'AdbMPocZge5k64kR' };
+	static ZUGANG_IDS = { 'Supabase account': 'NpKrSLYxAsarf8ar', 'Postgres account': 'QCSqlmUINIjfOuvI', 'OpenAI account': 'rkuYTCGaH7Maoaf2', 'S3 account': 'AdbMPocZge5k64kR', 'Twentyapi': 'rlJP4wWKYVbUon0O' };
 
 	// Datenbank-Varianten: Klasse und Zugangsdaten in n8n
 	static DATENBANKEN = {

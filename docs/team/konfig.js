@@ -98,6 +98,11 @@ function teamPortalKonfig() {
 		supabase: { url: N8N_WEBHOOK_BASIS + 'team-diktat',    workflow: 'TEAM: Diktat',              id: 'Zvn018lfOXFuzenF' },
 		postgre:  { url: N8N_WEBHOOK_BASIS + 'team-diktat-pg', workflow: 'TEAM: Diktat (PostgreSQL)', id: '' }
 	};
+	// Vertriebs-Pipeline (Daten in Twenty CRM; die Datenbank nur für „Mitglied prüfen“) je Variante (team/n8n/bauen-vertrieb.mjs)
+	const VERTRIEB_API = {
+		supabase: { url: N8N_WEBHOOK_BASIS + 'team-vertrieb',    workflow: 'TEAM: Vertrieb-Pipeline (Twenty)',             id: 'cWDiokGOeQT5uFsY' },
+		postgre:  { url: N8N_WEBHOOK_BASIS + 'team-vertrieb-pg', workflow: 'TEAM: Vertrieb-Pipeline (Twenty, PostgreSQL)', id: '' }
+	};
 	// Dateien im Team-Chat je Variante (team/n8n/bauen-chat-anhaenge.mjs); zur Variante 'postgre' gehört der eigene Medienspeicher (S3)
 	const ANHANG_API = {
 		supabase: { url: N8N_WEBHOOK_BASIS + 'team-anhang',    workflow: 'TEAM: Anhänge (Portal)',                  id: '26mU82EnBPDha4Fg' },
@@ -146,8 +151,8 @@ function teamPortalKonfig() {
 			// Team-Chat: Dateianhänge. → index.html: ANHANG_API
 			// Workflow je nach DATENBANK (oben). → index.html: ANHANG_API
 			anhang:      Object.prototype.hasOwnProperty.call(ANHANG_API, DATENBANK) ? ANHANG_API[DATENBANK] : ANHANG_API.supabase,
-			// Register „Vertrieb“ (Twenty CRM). → index.html: VERTRIEB_API
-			vertrieb:    { url: N8N_WEBHOOK_BASIS + 'team-vertrieb',    workflow: 'TEAM: Vertrieb-Pipeline (Twenty)',                    id: 'cWDiokGOeQT5uFsY' },
+			// Register „Vertrieb“ (Twenty CRM), Workflow je nach DATENBANK (oben). → index.html: VERTRIEB_API
+			vertrieb:    Object.prototype.hasOwnProperty.call(VERTRIEB_API, DATENBANK) ? VERTRIEB_API[DATENBANK] : VERTRIEB_API.supabase,
 			// Register „Diktat“ (Transkription). → index.html: DIKTAT_API
 			// Workflow je nach DATENBANK (oben). → index.html: DIKTAT_API
 			diktat:      Object.prototype.hasOwnProperty.call(DIKTAT_API, DATENBANK) ? DIKTAT_API[DATENBANK] : DIKTAT_API.supabase,
