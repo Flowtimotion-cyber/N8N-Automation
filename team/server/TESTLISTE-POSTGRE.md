@@ -135,7 +135,7 @@ Portal mit Strg+F5 neu laden (`konfig.js?v=9`, `index.html` geändert).
 
 ## K. Was noch an Supabase hängt (Fehler hier sind erwartet)
 
-WhatsApp-Vorlage, ChatGPT-Werbung, KI Office, Klassenbuch, Webseiten-Statistik.
+ChatGPT-Werbung, KI Office, Klassenbuch, Webseiten-Statistik.
 Diese Register zeigen Fehler oder „Zugang ungültig“, bis sie umgestellt sind. **Nicht erwartet** ist eine solche Meldung im Hintergrund
 auf der Übersicht, im Posteingang oder im Chat (das wäre ein Fehler, bitte melden).
 
@@ -217,3 +217,27 @@ Kontrolle jeweils auf dem Server:
   übernimmt der Import offenbar nicht). Der Fehler-Workflow „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“ läuft dabei alle 15 Minuten grün –
   das ist der absichtlich gesperrte „SOCIAL: Veröffentlicher Instagram (Momentum, PostgreSQL)“ und wird nicht gemeldet.
 - [x] **N5** Aufräumen: den neuen Workflow wieder **unpublishen**: öffnen → Menü ⋯ neben „Publish“ → „Unpublish“ (er läuft sonst jede Minute weiter).
+
+## O. WhatsApp-Vorlage senden (Webhook `team-inbox-vorlage-pg`, nur Testgespräche)
+
+Ist das 24-Stunden-Fenster eines Gesprächs zu, erlaubt WhatsApp nur bei Meta freigegebene Vorlagen. Getestet wird mit „Test Bernd (Fenster zu)“
+aus Abschnitt M; dessen Nummer ist ungültig, an echte Personen geht nichts. Die Handy-App nutzt weiter den bisherigen Workflow (Supabase).
+
+Vorher:
+1. Falls nötig, die Testgespräche zurücksetzen: `psql "host=127.0.0.1 dbname=portal_dev user=portal_test" -f pg-testdaten-whatsapp.sql`.
+2. n8n: `team/n8n/out/wa-vorlage.postgre.workflow.json` importieren → „TEAM: WhatsApp-Vorlage senden (App, PostgreSQL)“; Credential „Postgres account“ an
+   „Mitglied prüfen“, „Gespräch laden“ und „Ausgang speichern“, „Whatsapp Momentum“ an „WhatsApp senden“;
+   Error Workflow „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“; **Publish**. (Den Live-Workflow ohne „PostgreSQL“ nicht anfassen.)
+3. Portal mit Strg+F5 (`konfig.js?v=12`).
+
+- [x] **O1** Anna (admin): Register WhatsApp → „Test Bernd (Fenster zu)“ öffnen → statt des freien Textfelds erscheint der Knopf „📋 Vorlage auswählen“.
+  Anklicken, „Rückfrage zur Anfrage“ wählen, Vorname „Bernd“, Thema „Test“ → senden. Erwartet: grüne Meldung in der Mitte „✓ Vorlage gesendet. Sobald die Person antwortet, …“ (10 s, mit ✕ schließbar),
+  die Vorlage steht im Verlauf (ein Haken, wie bei M3). Kommt stattdessen „Nicht gesendet: Diese Vorlage ist bei Meta (noch) nicht freigegeben.“,
+  ist die Vorlage bei Meta nicht freigegeben – bitte melden (der Weg bis zu Meta ist dann trotzdem geprüft).
+- [x] **O2** Kontrolle auf dem Server:
+  `psql "host=127.0.0.1 dbname=portal_dev user=portal_test" -c "select nachricht_id, absender, left(text, 50) as text, status from kom_nachrichten where konversation_id = 'wa:490000000002' order by zeit desc limit 2;"`
+  → oberste Zeile: `absender` = mitglied:…, Text „Hallo Bernd, zu deiner Anfrage …“, `status` = gesendet.
+- [x] **O3** Strg+F5, Gespräch wieder öffnen → die Vorlage steht weiter im Verlauf, und es erscheint wieder nur „Vorlage auswählen“, kein freies Textfeld:
+  Freie Nachrichten erlaubt WhatsApp nur bis 24 Stunden nach der letzten Nachricht **des Kunden**; eine eigene Vorlage ändert daran nichts, erst Bernds Antwort.
+- [x] **O4** n8n: In den Ausführungen von „TEAM: WhatsApp-Vorlage senden (App, PostgreSQL)“ keine Fehler. Der Workflow darf danach veröffentlicht bleiben
+  (er läuft nur, wenn das Portal ihn aufruft).

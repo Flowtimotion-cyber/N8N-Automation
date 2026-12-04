@@ -2,19 +2,20 @@
 //
 //	C_Meldung.hinweis(text)            kurz unten (2,6 s), z. B. „Gespeichert“; ein Klick schließt
 //	C_Meldung.mitte(text)              mittig (5 s), z. B. „Pfad kopiert“
+//	C_Meldung.erfolg(text)             mittig, grün, 10 s, oben rechts ✕ zum Schließen; für Wichtiges wie „Vorlage gesendet“
 //	C_Meldung.warnung(text)            mittig, rötlich (orange-rot), 10 s, Knöpfe „Kopieren“ und „Schließen“
 //	C_Meldung.fehler(fehler, vorsatz)  mittig, rot, 10 s, Knöpfe „Kopieren“ und „Schließen“;
 //	                                   fehler ist ein Error (dessen message) oder ein Text, vorsatz wird mit „: “ vorangestellt
 //	C_Meldung.amElement(el, text)      Eingabehinweis direkt am Element (schwebend, verschiebt nichts), z. B. „Die Nachricht ist leer.“
 //	C_Meldung.schliessen()
 //
-// Warnungen und Fehler bleiben stehen, solange die Maus darauf liegt; danach laufen die restlichen Sekunden weiter (mindestens 2 s).
+// Warnungen, Fehler und Erfolgsmeldungen bleiben stehen, solange die Maus darauf liegt; danach laufen die restlichen Sekunden weiter (mindestens 2 s).
 // „Kopieren“ legt die Meldung mit Zeitpunkt und Bereich (#/tab/…) in die Zwischenablage, z. B. für eine Nachricht an den Admin.
 // Das Element ist ein Popover (popover="manual"): so liegt es in der obersten Ebene über einem offenen Dialog (showModal).
 // Es wird bei jeder Meldung neu geöffnet, damit es auch über einem später geöffneten Dialog liegt.
 // Das Element heißt weiter #toast (Browsertests lesen es aus); das Aussehen steht im CSS von index.html.
 class C_Meldung {
-	static DAUER = { hinweis: 2600, mitte: 5000, warnung: 10000, fehler: 10000, amElement: 10000 };
+	static DAUER = { hinweis: 2600, mitte: 5000, erfolg: 10000, warnung: 10000, fehler: 10000, amElement: 10000 };
 	static #timer = 0;
 	static #ende = 0;		// Zeitpunkt, zu dem die Meldung verschwindet
 	static #rest = 0;		// verbleibende Zeit, solange angehalten
@@ -26,6 +27,10 @@ class C_Meldung {
 
 	static mitte(text) {
 		C_Meldung.#zeigen('mitte', text);
+	}
+
+	static erfolg(text) {
+		C_Meldung.#zeigen('erfolg', text);
 	}
 
 	static warnung(text) {
@@ -172,9 +177,16 @@ class C_Meldung {
 		}
 		C_Meldung.#text = String(text ?? '');
 		const mitKnoepfen = art === 'warnung' || art === 'fehler';
-		for (const k of ['mitte', 'warnung', 'fehler']) e.classList.toggle(k, k === art);
+		for (const k of ['mitte', 'erfolg', 'warnung', 'fehler']) e.classList.toggle(k, k === art);
 		e.setAttribute('role', mitKnoepfen ? 'alert' : 'status');
-		if (mitKnoepfen) {
+		if (art === 'erfolg') {
+			e.innerHTML = '<div class="m-text"></div><button type="button" class="m-x" aria-label="Schließen" title="Schließen">✕</button>';
+			e.querySelector('.m-text').textContent = '✓ ' + C_Meldung.#text;
+			e.querySelector('.m-x').onclick = () => C_Meldung.schliessen();
+			e.onclick = null;
+			e.onmouseenter = () => C_Meldung.#anhalten();
+			e.onmouseleave = () => C_Meldung.#weiter();
+		} else if (mitKnoepfen) {
 			e.innerHTML = '<div class="m-text"></div><div class="m-knoepfe"><button type="button" class="m-kopieren">Kopieren</button><button type="button" class="m-schliessen">Schließen</button></div>';
 			e.querySelector('.m-text').textContent = (art === 'fehler' ? '⚠ ' : '') + C_Meldung.#text;
 			e.querySelector('.m-kopieren').onclick = ev => C_Meldung.#kopieren(ev.currentTarget);

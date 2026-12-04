@@ -300,6 +300,9 @@ dialog.voll{width:96vw!important;max-width:96vw;height:94vh;max-height:94vh}
 .m-markiert{outline:2px solid var(--orange)!important;outline-offset:2px}
 #toast.mitte{top:50%;bottom:auto;transform:translate(-50%,-50%);padding:14px 20px;font-size:15px;box-shadow:0 12px 32px rgba(20,18,58,.3)}
 #toast.warnung,#toast.fehler{top:50%;bottom:auto;transform:translate(-50%,-50%);width:min(560px,calc(100vw - 32px));padding:16px 20px 12px;font-size:15px;line-height:1.45;box-shadow:0 0 0 100vmax rgba(20,18,58,.18),0 12px 32px rgba(20,18,58,.3);pointer-events:auto}
+#toast.erfolg{top:50%;bottom:auto;transform:translate(-50%,-50%);width:min(520px,calc(100vw - 32px));padding:16px 44px 16px 20px;font-size:15px;line-height:1.45;background:#E2F3E8;color:#14573D;border:2px solid var(--green);box-shadow:0 12px 32px rgba(20,18,58,.3);pointer-events:auto}
+#toast .m-x{position:absolute;top:6px;right:6px;width:30px;height:30px;border:0;border-radius:8px;background:none;color:inherit;font-size:17px;font-weight:700;line-height:1;cursor:pointer}
+#toast .m-x:hover{background:rgba(20,18,58,.08)}
 #toast.warnung{background:#FDE6DC;color:#8A2E0E;border:2px solid #E0603A}
 #toast.fehler{background:#FDECEA;color:#8a1c1c;border:2px solid var(--red)}
 #toast .m-text{white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto;user-select:text}
@@ -512,9 +515,9 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 <body>
 <div id="app"><div class="loading">Lade Team-Portal …</div></div>
 <!-- Konfiguration (n8n-Webhooks, Supabase, Adressen, Einstellungen). Nach Änderungen an konfig.js die Versionsnummer erhöhen. -->
-<script src="konfig.js?v=11"></script>
+<script src="konfig.js?v=12"></script>
 <!-- Meldungen (Hinweise, Warnungen, Fehler). Nach Änderungen an C_Meldung.js die Versionsnummer erhöhen. -->
-<script src="C_Meldung.js?v=1"></script>
+<script src="C_Meldung.js?v=2"></script>
 <dialog id="dlg"><div class="dlg" id="dlgInner"></div></dialog>
 <div id="toast" popover="manual"></div>
 <script>
@@ -2848,7 +2851,7 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 	function waVorlagenHtml(g) {
 		const s = waVl(g.id);
 		const hinweis = '<div class="wc-hinweis">Die letzte Kundennachricht ist älter als 24 Stunden. WhatsApp erlaubt jetzt nur noch eine freigegebene Vorlage.</div>';
-		if (!s.offen) return '<div class="wc-vl">' + hinweis + '<div><button type="button" class="btn wa vl-gross" id="vl_auf">📋 Vorlage senden</button></div></div>';
+		if (!s.offen) return '<div class="wc-vl">' + hinweis + '<div><button type="button" class="btn wa vl-gross" id="vl_auf">📋 Vorlage auswählen</button></div></div>';
 		const v = WA_VORLAGEN.find(x => x.name === s.wahl);
 		return '<div class="wc-vl" id="wc_vl"><div class="vl-kopf"><b>Vorlage wählen</b><button type="button" class="btn ghost" id="vl_zu">Schließen</button></div>' +
 			'<div class="vl-wahl" role="group" aria-label="Vorlage wählen">' + WA_VORLAGEN.map(x => '<button type="button" data-vl="' + esc(x.name) + '" aria-pressed="' + (x === v) + '"' + (x === v ? ' class="on"' : '') + '>' + esc(x.titel) + '</button>').join('') + '</div>' +
@@ -2894,7 +2897,7 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 			const l = (WA.liste || []).find(x => x.id === id);
 			if (l) { l.modus = 'mensch'; l.wartet = 0; if (n) { l.letzte = { text: n.text, richtung: 'aus', absender: n.absender, zeit: n.zeit }; l.zeit = n.zeit; } }
 			WA.vl = null; gesendet = true;
-			toast(j.hinweis || 'Vorlage gesendet.');
+			C_Meldung.erfolg(j.hinweis || 'Vorlage gesendet.');
 		} catch (e) {
 			const t = e && e.name === 'AbortError' ? 'Der Server hat nicht rechtzeitig geantwortet. Bitte im Verlauf prüfen, ob die Vorlage angekommen ist, bevor du es noch einmal versuchst.'
 				: e instanceof TypeError ? 'Der Server ist gerade nicht erreichbar. Bitte gleich noch einmal versuchen.' : String(e && e.message || e);
