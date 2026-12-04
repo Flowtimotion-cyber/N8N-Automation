@@ -241,3 +241,41 @@ Vorher:
   Freie Nachrichten erlaubt WhatsApp nur bis 24 Stunden nach der letzten Nachricht **des Kunden**; eine eigene Vorlage ändert daran nichts, erst Bernds Antwort.
 - [x] **O4** n8n: In den Ausführungen von „TEAM: WhatsApp-Vorlage senden (App, PostgreSQL)“ keine Fehler. Der Workflow darf danach veröffentlicht bleiben
   (er läuft nur, wenn das Portal ihn aufruft).
+
+## P. WhatsApp-Eingang und Bot (Workflows A und B, Webhook `wa-eingang-pg`, nur simuliert)
+
+Meta schickt weiter an den Live-Eingang (Supabase). An `wa-eingang-pg` schickt nur Claude Testnachrichten mit `node team/server/wa-test.mjs`,
+signiert mit einem eigenen **TEST**-App-Secret (zufällig erzeugt, liegt nur lokal in `team/server/wa-test.hide.json` und in portal_dev).
+Der Bot antwortet wirklich: OpenAI wird gefragt, die Antwort geht über Meta an die (ungültige) Testnummer, Hinweise gehen per Telegram **an Timo**
+(vorher Bescheid geben). Die Übergabe an Twenty ist in dieser Variante **aus** (`crm_aus`), sie wird nur geplant.
+
+Vorher:
+1. Claude: `node team/server/wa-test.mjs sql` → `team/server/wa-test.hide.sql` (TEST-Secret, Verify-Token, Prompt und Wissen des Bots aus `kommunikation/agent/`).
+   Die Datei wie `pg-testdaten-whatsapp.sql` auf den Server kopieren, ausführen, danach dort löschen (sie enthält das TEST-Secret):
+   `psql "host=127.0.0.1 dbname=portal_dev user=portal_test" -f wa-test.hide.sql` → am Ende vier Zeilen `wa_app_secret`, `wa_prompt`, `wa_verify_token`, `wa_wissen`.
+2. Testgespräche zurücksetzen: `psql "host=127.0.0.1 dbname=portal_dev user=portal_test" -f pg-testdaten-whatsapp.sql`.
+3. n8n: **zuerst B** `team/n8n/out/wa-antwort.postgre.workflow.json` importieren → „KOM: WhatsApp Antwort (Workflow B, PostgreSQL)“; Credentials prüfen:
+   „Postgres account“ an allen Datenbank-Knoten, „OpenAI account“ an „KI fragen“, „Whatsapp Momentum“ an „WhatsApp senden“, „Telegram Dialyse“
+   an „Telegram an Timo“ und „Telegram: neuer Pipeline-Kontakt“, „Twentyapi“ an den Twenty-Knoten (laufen nicht); Error Workflow „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“;
+   **Publish**. Dann Claude Bescheid geben: Claude trägt die ID von B in Workflow A ein und baut A neu.
+4. n8n: danach **A** `team/n8n/out/wa-eingang.postgre.workflow.json` importieren → „KOM: WhatsApp Eingang (Workflow A, PostgreSQL)“; „Postgres account“
+   an allen Datenbank-Knoten; Error Workflow wie oben; **Publish**. (Die Live-Workflows A und B ohne „PostgreSQL“ nicht anfassen.)
+
+Claude schickt die Nachrichten und meldet, was zurückkam; du prüfst Portal, Server und n8n.
+Kontrolle auf dem Server: `psql "host=127.0.0.1 dbname=portal_dev user=portal_test" -c "select konversation_id, richtung, absender, left(text, 60) as text, status from kom_nachrichten where konversation_id like 'wa:4900000000%' order by zeit desc limit 6;"`
+
+- [x] **P1** Verifizierung (`wa-test.mjs verify`): richtiges Token → 200 mit Challenge, falsches → 403.
+- [x] **P2** Falsche Signatur (`wa-test.mjs falsch 490000000009 Hallo`) → 401, in portal_dev entsteht nichts.
+- [x] **P3** Erstkontakt „Hallo“ von 490000000009 → neues Gespräch im Portal (Register WhatsApp), darin die feste Begrüßung des Bots (absender ki);
+  Telegram an Timo „💬 Neue WhatsApp-Anfrage“.
+- [x] **P4** Frage von Anna (490000000001), z. B. „Was kostet der KI-Kurs?“ → KI-Antwort im Verlauf (ohne Preis, mit Hinweis aufs Fördervorgespräch);
+  in n8n bei B im Knoten „Nachbereitung“: `crm.aktion` = nichts, `crm.grund` nennt `crm_aus`. In Twenty entsteht nichts.
+- [x] **P5** Anna: „Bitte ruft mich an“ → Bot gibt ab: Gespräch steht im Portal unter „Mensch“ (rot wartend), Telegram „🙋 WhatsApp: Mensch gewünscht“.
+  Eine weitere Nachricht von Anna bekommt **keine** Bot-Antwort mehr.
+- [x] **P6** Bernd (490000000002, Modus Mensch) schreibt → Nachricht steht im Verlauf, keine Bot-Antwort.
+- [x] **P7** Dieselbe Nachricht noch einmal (gleiche wamid; Claude schickt sie doppelt) → steht nur einmal im Verlauf, B läuft nicht noch einmal.
+- [x] **P8** Status: Claude schickt „delivered“ und „read“ zur letzten Bot-Antwort → im Portal zwei Haken bzw. gelesen.
+- [x] **P9** Ben (Team, 490000000003) schreibt „/kunde“ → Antwort „Kundenansicht an …“; danach „/team“ → „Teamansicht an …“.
+  Eine normale Frage von Ben geht an den Portal-Assistenten; der hängt noch an Supabase und kennt Bens portal_dev-Token nicht –
+  eine Fehlermeldung als Antwort ist hier erwartet.
+- [x] **P10** n8n: In den Ausführungen von A und B (PostgreSQL) keine roten Läufe. Danach beide wieder **unpublishen**.

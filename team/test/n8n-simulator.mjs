@@ -37,6 +37,8 @@ export function workflowLaden(datei) {
 		// Schleife (splitInBatches v3): Ausgang 0 = fertig, Ausgang 1 = je Durchgang
 		n.onEachBatch = x => { n.faelle[1] = kopf(x); return n; };
 		n.onDone = x => { n.faelle[0] = kopf(x); return n; };
+		// Ausgang i eines Knotens: 0 = normaler Ausgang, 1 = Fehlerausgang (onError: 'continueErrorOutput')
+		n.output = i => ({ to: x => { if (i === 0) n.weiter.push(kopf(x)); else n.fehler = kopf(x); return kette(n, ende(x)); } });
 		knoten.set(n.name, n);
 		return n;
 	};
@@ -63,31 +65,43 @@ export function workflowLaden(datei) {
 // datenbank: async (sql, params) → Zeilen (für Postgres-Knoten); s3: { klasse, zugang, jetzt } (für den Signier-Knoten)
 // start: Name des Triggers, an dem der Lauf beginnt (Standard: der Webhook)
 // binaer: Binärdaten des Webhooks (wie n8n: { feldname: { mimeType, fileSize, fileName, data } }), z. B. für Audio-Uploads
-export async function ausfuehren(wf, { body, antworten = {}, kontext = {}, datenbank = null, s3 = null, start = null, binaer = null }) {
+// headers, query: weitere Felder des Webhook-Eintrags (wie n8n: json.headers, json.query)
+// items: Eingang eines Start-Knotens „Execute Workflow Trigger“ (Liste von json-Objekten, wie vom aufrufenden Workflow)
+export async function ausfuehren(wf, { body, antworten = {}, kontext = {}, datenbank = null, s3 = null, start = null, binaer = null, headers = undefined, query = undefined, items = null }) {
 	const ausgaben = {};
 	const anfragen = [];
 	const trigger = start ? wf.knoten.get(start) : [...wf.knoten.values()].find(n => /webhook$/.test(n.type));
 	if (!trigger) throw new Error('Trigger „' + start + '“ gibt es nicht');
-	ausgaben[trigger.name] = [Object.assign({ json: start && body === undefined ? {} : { body } }, binaer ? { binary: binaer } : {})];
-	const $ = name => {
+	const kopfJson = Object.assign(start && body === undefined ? {} : { body }, headers ? { headers } : {}, query ? { query } : {});
+	ausgaben[trigger.name] = items ? items.map(json => ({ json })) : [Object.assign({ json: kopfJson }, binaer ? { binary: binaer } : {})];
+	// $('Knoten'): first, all; item = das Item mit derselben Nummer wie das gerade bearbeitete (vereinfachtes pairedItem)
+	const $fuer = (i = 0) => name => {
 		if (!ausgaben[name]) throw new Error('Knoten „' + name + '“ ist (noch) nicht gelaufen');
-		return { first: () => ausgaben[name][0], all: () => ausgaben[name], isExecuted: true };
+		return { first: () => ausgaben[name][0], all: () => ausgaben[name], isExecuted: true, get item() { return ausgaben[name][Math.min(i, ausgaben[name].length - 1)]; } };
 	};
-	// Wie im n8n-Code-Knoten: kein URL (Fehler 21.11.2026), kein require
-	const globale = { encodeURIComponent, ...kontext };
+	const $ = $fuer(0);
+	// Wie im n8n-Code-Knoten: kein URL (Fehler 21.11.2026), kein require; Buffer gibt es
+	const globale = { encodeURIComponent, Buffer, ...kontext };
 	const auswerten = (wert, eingabe, i = 0) => {
 		const s = wert && wert.ausdruck !== undefined ? wert.ausdruck : wert;
 		if (typeof s !== 'string' || !s.includes('{{')) return s;
-		const ctx = vm.createContext({ ...globale, $, $json: (eingabe[i] || { json: {} }).json });
+		const ctx = vm.createContext({ ...globale, $: $fuer(i), $json: (eingabe[i] || { json: {} }).json });
 		const teile = s.split(/\{\{([\s\S]*?)\}\}/);
 		if (teile.length === 3 && teile[0] === '' && teile[2] === '') return vm.runInContext(teile[1], ctx);
 		return teile.map((t, i) => i % 2 ? String(vm.runInContext(t, ctx)) : t).join('');
 	};
 
-	let n = trigger.weiter[0], eingabe = ausgaben[trigger.name];
-	for (let schritte = 0; n && schritte < 100; schritte++) {
+	// Ablauf wie n8n (executionOrder v1): ein Knoten nach dem anderen, Zweige der Reihe nach (Ausgang 0 vor 1, je Ausgang in
+	// der Reihenfolge der Verbindungen) und jeweils bis zum Ende. Ohne Items läuft ein Zweig nicht weiter (außer alwaysOutputData).
+	// Die erste Webhook-Antwort wird gemerkt; der Lauf geht danach weiter (wie n8n), endet also erst, wenn kein Zweig mehr offen ist.
+	let antwort = null, schritte = 0, letzter = null;
+	const nachfolger = (n, ausgang) => ausgang === 0 ? n.weiter : (n.fehler && ausgang === 1 ? [n.fehler] : []);
+	const laufen = async (n, eingabe) => {
+		if (++schritte > 500) throw new Error('Simulator: zu viele Schritte');
 		const p = n.config.parameters || {};
-		let aus;
+		letzter = n.name;
+		// je Ausgang die Items; für if/switch steht der Index des gewählten Falls in fall
+		let aus = null, fall = null, fehlerAus = null;
 		if (n.type === 'n8n-nodes-base.code') {
 			const ctx = vm.createContext({ ...globale, $, $input: { first: () => eingabe[0], all: () => eingabe } });
 			aus = JSON.parse(JSON.stringify(vm.runInContext('(function(){\n' + p.jsCode + '\n})()', ctx)));
@@ -108,6 +122,11 @@ export async function ausfuehren(wf, { body, antworten = {}, kontext = {}, daten
 				if (prefer) anfrage.prefer = auswerten(prefer.value, eingabe, i);
 				anfragen.push(anfrage);
 				const liste = f(anfrage);
+				// Fehlerausgang (onError: continueErrorOutput): Testantwort [{ $fehler: 'Text' }] geht an Ausgang 1
+				if (n.config.onError === 'continueErrorOutput' && liste[0] && liste[0].$fehler) {
+					(fehlerAus = fehlerAus || []).push({ json: { error: { message: String(liste[0].$fehler) } }, pairedItem: { item: i } });
+					continue;
+				}
 				if (voll) {
 					const erstes = liste[0];
 					if (erstes && erstes.statusCode !== undefined) {
@@ -156,33 +175,67 @@ export async function ausfuehren(wf, { body, antworten = {}, kontext = {}, daten
 					return { json: { ...json, fehler: e.message } };
 				}
 			});
+		} else if (n.type === 'n8n-nodes-base.set') {
+			// Felder setzen (mode manual): je Item die Zuweisungen auswerten; includeOtherFields übernimmt die übrigen Felder
+			const zuw = (p.assignments && p.assignments.assignments) || [];
+			aus = eingabe.map((item, i) => ({ json: Object.assign(p.includeOtherFields ? { ...item.json } : {}, Object.fromEntries(zuw.map(z => [z.name, auswerten(z.value, eingabe, i)]))), pairedItem: { item: i } }));
+		} else if (n.type === 'n8n-nodes-base.wait' || n.type === 'n8n-nodes-base.noOp') {
+			// Warten (im Test ohne Pause) und „nichts tun“ geben die Items unverändert weiter
+			aus = eingabe;
+		} else if (n.type === 'n8n-nodes-base.executeWorkflow') {
+			// Unter-Workflow starten: wird nur mitgeschrieben (Test kann ihn mit items selbst laufen lassen); ohne Warten gehen die Items weiter
+			anfragen.push({ knoten: n.name, workflowId: p.workflowId && p.workflowId.value !== undefined ? p.workflowId.value : p.workflowId, items: eingabe.map(i => i.json) });
+			aus = eingabe;
+		} else if (n.type === 'n8n-nodes-base.telegram') {
+			// Telegram-Nachricht: wird mitgeschrieben; Antwort aus antworten[Name] oder { ok: true }
+			aus = eingabe.map((item, i) => {
+				const anfrage = { knoten: n.name, chatId: auswerten(p.chatId, eingabe, i), text: auswerten(p.text, eingabe, i) };
+				anfragen.push(anfrage);
+				return { json: (antworten[n.name] ? antworten[n.name](anfrage)[0] : null) || { ok: true }, pairedItem: { item: i } };
+			});
 		} else if (n.type === 'n8n-nodes-base.if') {
-			// Bedingungen „boolean true“ (wie im Aufräumlauf der Anhänge), auf dem ersten Item
+			// Bedingungen „boolean true“ und „string equals“, auf dem ersten Item
 			const c = p.conditions;
-			const wahr = x => x.operator && x.operator.type === 'boolean' && x.operator.operation === 'true' ? auswerten(x.leftValue, eingabe) === true : (() => { throw new Error('Simulator: Bedingung nicht abgebildet'); })();
+			const wahr = x => {
+				const op = x.operator || {};
+				if (op.type === 'boolean' && op.operation === 'true') return auswerten(x.leftValue, eingabe) === true;
+				if (op.type === 'string' && op.operation === 'equals') return String(auswerten(x.leftValue, eingabe)) === String(auswerten(x.rightValue, eingabe));
+				throw new Error('Simulator: Bedingung nicht abgebildet');
+			};
 			const ja = c.combinator === 'or' ? c.conditions.some(wahr) : c.conditions.every(wahr);
-			ausgaben[n.name] = eingabe;
-			n = n.faelle[ja ? 0 : 1] || null;
-			if (!n) return { anfragen, code: null, antwort: null, ausgaben };
-			continue;
+			aus = eingabe;
+			fall = ja ? 0 : 1;
 		} else if (n.type === 'n8n-nodes-base.switch') {
-			// Regeln vergleichen einen Ausdruck (meist $json.aktion) mit festen Werten; mehrere Bedingungen mit „or“ oder „and“ verknüpft
-			const links = x => { const v = auswerten(x.leftValue, eingabe); return typeof v === 'string' && v.startsWith('=') ? v.slice(1) : v; };
-			const passt = r => { const c = r.conditions; const t = x => x.rightValue === links(x); return c.combinator === 'or' ? c.conditions.some(t) : c.conditions.every(t); };
-			const i = p.rules.values.findIndex(passt);
+			// Regeln vergleichen einen Ausdruck (meist $json.aktion) mit festen Werten; mehrere Bedingungen mit „or“ oder „and“ verknüpft.
+			// Gilt für das erste Item; geht es um mehrere Items (z. B. Nachrichten und Status), werden sie je Item verteilt.
+			const passtFuer = i => r => {
+				const links = x => { const v = auswerten(x.leftValue, eingabe, i); return typeof v === 'string' && v.startsWith('=') ? v.slice(1) : v; };
+				const c = r.conditions; const t = x => x.rightValue === links(x);
+				return c.combinator === 'or' ? c.conditions.some(t) : c.conditions.every(t);
+			};
 			ausgaben[n.name] = eingabe;
-			n = i >= 0 ? n.faelle[i] : null;
-			continue;
+			const gruppen = [];
+			eingabe.forEach((item, i) => { const k = p.rules.values.findIndex(passtFuer(i)); if (k >= 0) (gruppen[k] = gruppen[k] || []).push(item); });
+			for (let k = 0; k < gruppen.length; k++) if (gruppen[k] && n.faelle[k]) await laufen(n.faelle[k], gruppen[k]);
+			return;
 		} else if (n.type === 'n8n-nodes-base.respondToWebhook') {
-			return { anfragen, code: auswerten(p.options.responseCode, eingabe), antwort: JSON.parse(auswerten(p.responseBody, eingabe)), ausgaben };
+			const roh = auswerten(p.responseBody, eingabe);
+			const a = { code: Number(auswerten(p.options.responseCode, eingabe)), antwort: p.respondWith === 'text' ? String(roh) : JSON.parse(roh) };
+			if (!antwort) antwort = a;
+			aus = eingabe;
 		} else {
 			throw new Error('Simulator kennt Knotentyp ' + n.type + ' nicht');
 		}
 		ausgaben[n.name] = aus;
-		eingabe = aus;
-		const naechster = n.weiter[0];
-		if (!naechster && start) return { anfragen, code: null, antwort: null, ausgaben, ende: n.name };
-		n = naechster;
-	}
-	throw new Error('Workflow endet ohne Antwort');
+		if (fall !== null) {
+			const z = n.faelle[fall];
+			if (z && aus.length) await laufen(z, aus);
+			return;
+		}
+		if (aus.length || n.config.alwaysOutputData) for (const z of nachfolger(n, 0)) await laufen(z, aus.length ? aus : [{ json: {} }]);
+		if (fehlerAus) for (const z of nachfolger(n, 1)) await laufen(z, fehlerAus);
+	};
+	for (const z of trigger.weiter) await laufen(z, ausgaben[trigger.name]);
+	if (!antwort && !start) throw new Error('Workflow endet ohne Antwort');
+	return { anfragen, code: antwort ? antwort.code : null, antwort: antwort ? antwort.antwort : null, ausgaben, ende: letzter };
 }

@@ -45,6 +45,8 @@ Neben den Kursmodulen enthält das Repo das interne **Team-Portal** der Momentum
 | WhatsApp-Inbox im Portal (Gespräche, Antworten, Bot an/aus) | `team/n8n/C_WhatsAppInbox.js`, `team/n8n/bauen-wa-inbox.mjs`, `npm run test:team:wa-inbox` |
 | WhatsApp ans Team bei neuer Aufgabe / Erwähnung im Chat (jede Minute) | `team/n8n/C_WhatsAppTeam.js`, `team/n8n/bauen-wa-team.mjs`, `npm run test:team:wa-team` |
 | WhatsApp-Vorlage senden (24-Stunden-Fenster zu; Portal und Handy-App) | `team/n8n/C_WhatsAppVorlage.js`, `team/n8n/bauen-wa-vorlage.mjs`, `npm run test:team:wa-vorlage` |
+| WhatsApp-Eingang (Workflow A: Webhook von Meta, Signatur, Speichern, Status) | `team/n8n/C_WhatsAppEingang.js`, `team/n8n/bauen-wa-eingang.mjs`, `npm run test:team:wa-eingang` |
+| WhatsApp-Antwort (Workflow B: Kunden-Bot, Team-Assistent, Übergabe, Twenty) | `kommunikation/lib/antwort.js`, `kommunikation/lib/crm.js`, `team/n8n/bauen-wa-antwort.mjs`, `npm run test:team:wa-antwort` |
 
 Regeln: keine Zugangsdaten im Repo; n8n-Workflows werden nicht direkt verändert, sondern als importierbare Dateien geliefert; „Erledigt“ und Freigaben setzen nur Menschen.
 
