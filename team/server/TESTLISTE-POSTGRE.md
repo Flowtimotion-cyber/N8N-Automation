@@ -135,7 +135,7 @@ Portal mit Strg+F5 neu laden (`konfig.js?v=9`, `index.html` geändert).
 
 ## K. Was noch an Supabase hängt (Fehler hier sind erwartet)
 
-WhatsApp-Inbox und -Vorlage, ChatGPT-Werbung, KI Office, Klassenbuch, Webseiten-Statistik.
+WhatsApp-Vorlage, ChatGPT-Werbung, KI Office, Klassenbuch, Webseiten-Statistik.
 Diese Register zeigen Fehler oder „Zugang ungültig“, bis sie umgestellt sind. **Nicht erwartet** ist eine solche Meldung im Hintergrund
 auf der Übersicht, im Posteingang oder im Chat (das wäre ein Fehler, bitte melden).
 
@@ -161,3 +161,33 @@ Vorher:
   (04.12.: Knopf blieb grau – er wird erst mit einem frischen Aufnahme-Ergebnis klickbar; ältere Aufnahmen aus „Letzte Diktate“ zählen nicht. So schon in der Supabase-Fassung.)
 - [x] **L8** Clara (team) sieht das Register Vertrieb nicht; Ben (dozent) sieht es und kann die Liste laden.
 - [x] **L9** Aufräumen: in Twenty die Chance „TEST Portal-PG (löschen)“, den Kontakt „Test PG“ und die Notizen löschen.
+
+## M. WhatsApp-Inbox (Webhook `team-inbox-pg`, nur Testgespräche)
+
+Die WhatsApp-Nummer selbst bleibt bei Meta auf dem bisherigen Eingang (Supabase); in portal_dev gibt es darum nur Testgespräche.
+Deren Nummern sind ungültig (+49 0…): Senden wird von Meta abgelehnt, an echte Personen geht nichts.
+
+Vorher:
+1. Server: `team/server/pg-testdaten-whatsapp.sql` hinbringen und ausführen:
+   `psql "host=127.0.0.1 dbname=portal_dev user=portal_test" -f pg-testdaten-whatsapp.sql` (kann wiederholt werden, setzt die Testgespräche zurück).
+2. n8n: `team/n8n/out/wa-inbox.postgre.workflow.json` importieren → „TEAM: WhatsApp-Inbox (Portal, PostgreSQL)“; Credential „Postgres account“ an allen
+   Datenbank-Knoten (Mitglied prüfen, Gespräche laden, Letzte Nachrichten, Gespräch laden, Nachrichten laden, Gespräch zum Senden, Ausgang speichern,
+   Modus setzen, Status setzen, WhatsApp abwählen), „Whatsapp Momentum“ an „WhatsApp senden“; Error Workflow „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“; veröffentlichen.
+3. Portal mit Strg+F5 (`konfig.js?v=11`).
+
+- [x] **M1** Anna (admin): Register WhatsApp, Filter oben auf „Offen“ (das Portal merkt sich den zuletzt gewählten Filter; unter „Mensch“ fehlt Anna, weil ihr Bot aktiv ist) → zwei Gespräche: „Test Anna (offenes Fenster)“ oben (letzte Nachricht „🎤 Sprachnachricht“), darunter „Test Bernd (Fenster zu)“.
+- [x] **M2** „Test Anna“ öffnen → Verlauf mit drei Nachrichten (Kunde, Bot, Sprachnachricht).
+- [x] **M3** In „Test Anna“ eine Antwort schreiben und senden → erscheint im Verlauf mit einem Haken (Meta hat sie angenommen; dass es die Nummer nicht gibt,
+  meldet Meta erst später als Status an den Eingang A, der noch an Supabase hängt – darum bleibt es bei einem Haken). Danach ist der Bot bei Anna pausiert.
+  (04.12.: so beobachtet; Meta prüft beim Senden nur das Format der Nummer.)
+- [x] **M4** „Test Bernd“ öffnen → Antworten ist gesperrt bzw. Senden meldet „älter als 24 Stunden“.
+- [x] **M5** Bei „Test Anna“ Bot pausieren und wieder einschalten → Anzeige wechselt, bleibt nach Neuladen.
+- [x] **M6** „Test Anna“ als erledigt markieren und wieder öffnen (offen) → bleibt nach Neuladen.
+- [x] **M7** Aufgabe für Ben anlegen, Haken „automatisch per WhatsApp informieren“ **aus** → Speichern ohne Fehlermeldung.
+  Kontrolle auf dem Server (per SSH):
+  `psql "host=127.0.0.1 dbname=portal_dev user=portal_test" -c "select id, mitglied_id, aufgabe_id, titel, status, fehler, erstellt from kom_benachrichtigungen order by id desc limit 3;"`
+  → oberste Zeile = die neue Aufgabe: `uebersprungen`, „im Portal abgewählt von mitglied:…“. Bleibt sie `offen`, kam die Abwahl nicht an (Fehler).
+  Gibt es keine Zeile zur Aufgabe, hat Ben keine WhatsApp-Freigabe (dann fehlt auch der Haken) → siehe nächste Zeile.
+  Der Haken erscheint nur, wenn Ben WhatsApp erlaubt und eine Nummer hat; in portal_dev vorher (ungültige Nummer, es wird nichts gesendet –
+  die Warteschlange in portal_dev arbeitet ohnehin kein Workflow ab): `update team_mitglieder set whatsapp_ok = true, telefon = '+490000000003' where name = 'Ben';`
+- [x] **M8** Clara (team) sieht das Register WhatsApp nicht; Ben (dozent) sieht es und kann die Liste laden.

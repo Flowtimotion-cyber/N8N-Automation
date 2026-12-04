@@ -83,6 +83,7 @@ h3{font-size:15px;margin:0 0 8px}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}
 .seg button{border:0;background:none;padding:8px 12px;cursor:pointer;font-weight:600;color:var(--mut)}
 .seg button.on{background:var(--soft);color:var(--ink)}
+.seg .wa-wartend{color:var(--red)}
 .task{display:grid;grid-template-columns:auto 1fr auto;gap:10px 12px;align-items:start;padding:12px 4px;border-top:1px solid var(--line);cursor:pointer}
 .task:first-child{border-top:0}
 .task:hover{background:#FAFAFE}
@@ -511,7 +512,7 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 <body>
 <div id="app"><div class="loading">Lade Team-Portal …</div></div>
 <!-- Konfiguration (n8n-Webhooks, Supabase, Adressen, Einstellungen). Nach Änderungen an konfig.js die Versionsnummer erhöhen. -->
-<script src="konfig.js?v=10"></script>
+<script src="konfig.js?v=11"></script>
 <!-- Meldungen (Hinweise, Warnungen, Fehler). Nach Änderungen an C_Meldung.js die Versionsnummer erhöhen. -->
 <script src="C_Meldung.js?v=1"></script>
 <dialog id="dlg"><div class="dlg" id="dlgInner"></div></dialog>
@@ -2756,10 +2757,11 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 		const q = WA.q.trim().toLowerCase();
 		const F = { alle: g => g.status !== 'erledigt', mensch: g => waBraucht(g) || (g.modus === 'mensch' && g.status !== 'erledigt'), ki: g => g.modus === 'ki' && g.status !== 'erledigt', erledigt: g => g.status === 'erledigt' };
 		const sicht = L.filter(F[WA.filter] || F.alle).filter(g => !q || [g.name, g.telefon, g.zusammenfassung, g.letzte && g.letzte.text].join(' ').toLowerCase().includes(q));
-		const nMensch = L.filter(waBraucht).length;
+		// Anzahl der Gespräche je Ansicht, dahinter rot die Zahl der Gespräche, die auf eine Antwort warten (nur wenn es welche gibt), z. B. „(2, 1)“
+		const anzahl = k => { const G = L.filter(F[k]), w = G.filter(waBraucht).length; return ' (' + G.length + (w ? ', <span class="wa-wartend" title="' + w + ' warten auf Antwort">' + w + '</span>' : '') + ')'; };
 		const fokus = document.activeElement && document.activeElement.id === 'wa_q';
 		el.innerHTML = '<div class="wl-kopf"><input id="wa_q" placeholder="Suchen: Name, Nummer, Inhalt …" value="' + esc(WA.q) + '">' +
-			'<div class="seg">' + [['alle', 'Offen'], ['mensch', 'Mensch' + (nMensch ? ' (' + nMensch + ')' : '')], ['ki', 'Bot'], ['erledigt', 'Erledigt']].map(([k, l]) => '<button data-waf="' + k + '" class="' + (WA.filter === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div></div>' +
+			'<div class="seg">' + [['alle', 'Offen'], ['mensch', 'Mensch'], ['ki', 'Bot'], ['erledigt', 'Erledigt']].map(([k, l]) => '<button data-waf="' + k + '" class="' + (WA.filter === k ? 'on' : '') + '">' + l + (WA.liste ? anzahl(k) : '') + '</button>').join('') + '</div></div>' +
 			'<div class="wl-items">' + (WA.liste == null ? '<p class="muted" style="padding:12px">' + (WA.fehler ? esc(WA.fehler) : 'Lade Gespräche …') + '</p>' :
 				!sicht.length ? '<p class="muted" style="padding:12px">Keine Gespräche.</p>' :
 				sicht.map(g => '<button class="wa-it' + (g.id === WA.offen ? ' on' : '') + '" data-wa="' + esc(g.id) + '"><div class="n"><span>' + esc(waName(g)) + '</span><small>' + esc(waZeit(g.zeit)) + '</small></div>' +

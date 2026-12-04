@@ -32,6 +32,8 @@
     "test:team:diktat": "node --test team/test/diktat.test.mjs",
     "team:bauen-vertrieb": "node team/n8n/bauen-vertrieb.mjs",
     "test:team:vertrieb": "node --test team/test/vertrieb.test.mjs",
+    "team:bauen-wa-inbox": "node team/n8n/bauen-wa-inbox.mjs",
+    "test:team:wa-inbox": "node --test team/test/wa-inbox.test.mjs",
     "werbung:bauen": "node werbung/n8n/bauen-werbung.mjs",
     "team:bauen": "node team/n8n/bauen.mjs",
     "test:team": "node --test team/test/portal-api.test.mjs",

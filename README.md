@@ -42,6 +42,7 @@ Neben den Kursmodulen enthält das Repo das interne **Team-Portal** der Momentum
 | Anleitung für Agenten am Portal | `agenten/ANLEITUNG.md`, `agenten/team.py` |
 | Diktat im Vertrieb (Spracherkennung → Gesprächsnotiz in Twenty) | `team/n8n/C_Diktat.js`, `team/n8n/bauen-diktat.mjs`, `npm run test:team:diktat`, `npm run test:vertrieb` (Browser) |
 | Vertriebs-Pipeline (Portal ↔ Twenty CRM) | `team/n8n/C_Vertrieb.js`, `team/n8n/bauen-vertrieb.mjs`, `npm run test:team:vertrieb` |
+| WhatsApp-Inbox im Portal (Gespräche, Antworten, Bot an/aus) | `team/n8n/C_WhatsAppInbox.js`, `team/n8n/bauen-wa-inbox.mjs`, `npm run test:team:wa-inbox` |
 
 Regeln: keine Zugangsdaten im Repo; n8n-Workflows werden nicht direkt verändert, sondern als importierbare Dateien geliefert; „Erledigt“ und Freigaben setzen nur Menschen.
 

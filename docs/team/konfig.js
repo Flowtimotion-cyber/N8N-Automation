@@ -98,6 +98,11 @@ function teamPortalKonfig() {
 		supabase: { url: N8N_WEBHOOK_BASIS + 'team-diktat',    workflow: 'TEAM: Diktat',              id: 'Zvn018lfOXFuzenF' },
 		postgre:  { url: N8N_WEBHOOK_BASIS + 'team-diktat-pg', workflow: 'TEAM: Diktat (PostgreSQL)', id: '' }
 	};
+	// WhatsApp-Inbox je Variante (team/n8n/bauen-wa-inbox.mjs)
+	const WA_INBOX_API = {
+		supabase: { url: N8N_WEBHOOK_BASIS + 'team-inbox',    workflow: 'TEAM: WhatsApp-Inbox (Portal)',             id: 'PUrXB6zVrUjUpbGh' },
+		postgre:  { url: N8N_WEBHOOK_BASIS + 'team-inbox-pg', workflow: 'TEAM: WhatsApp-Inbox (Portal, PostgreSQL)', id: '' }
+	};
 	// Vertriebs-Pipeline (Daten in Twenty CRM; die Datenbank nur für „Mitglied prüfen“) je Variante (team/n8n/bauen-vertrieb.mjs)
 	const VERTRIEB_API = {
 		supabase: { url: N8N_WEBHOOK_BASIS + 'team-vertrieb',    workflow: 'TEAM: Vertrieb-Pipeline (Twenty)',             id: 'cWDiokGOeQT5uFsY' },
@@ -140,7 +145,7 @@ function teamPortalKonfig() {
 			// Workflow je nach DATENBANK (oben). → index.html: MSGS_API
 			nachrichten: Object.prototype.hasOwnProperty.call(NACHRICHTEN_API, DATENBANK) ? NACHRICHTEN_API[DATENBANK] : NACHRICHTEN_API.supabase,
 			// Register „WhatsApp“. → index.html: WA_API
-			whatsapp:    { url: N8N_WEBHOOK_BASIS + 'team-inbox',       workflow: 'TEAM: WhatsApp-Inbox (Portal)',                       id: 'PUrXB6zVrUjUpbGh' },
+			whatsapp:    Object.prototype.hasOwnProperty.call(WA_INBOX_API, DATENBANK) ? WA_INBOX_API[DATENBANK] : WA_INBOX_API.supabase,
 			// WhatsApp-Vorlage senden, wenn das 24-Stunden-Fenster zu ist. → index.html: WA_VORLAGE_API
 			waVorlage:   { url: N8N_WEBHOOK_BASIS + 'team-inbox-vorlage', workflow: 'TEAM: WhatsApp-Vorlage senden (App)',                id: 'OsLyyXUA3G4WyETH' },
 			// Workflow je nach DATENBANK (oben). → index.html: CHAT_API
