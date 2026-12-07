@@ -354,3 +354,37 @@ Kontrolle auf dem Server:
 - [x] **S3** Server: Andere Einstellungen sind noch da: `psql "host=127.0.0.1 dbname=portal_dev user=portal_test" -c "select schluessel from kom_einstellungen order by 1;"`
   → u. a. `wa_app_secret` (TEST-Secret aus Testliste P) ist weiter vorhanden.
 - [x] **S4** n8n: noch einmal „Execute workflow“ → grün; Kontrolle oben zeigt weiterhin genau zwei Zeilen (ersetzt, nicht doppelt).
+
+## T. Portal-Assistent (Webhook `team-assistent-pg`, Knopf „Assistent“ im Portal und Team-Weg von Workflow B)
+
+Der Assistent liest alle Portaldaten mit `team_laden()` aus portal_dev und fragt OpenAI (kostet wenige Cent je Frage). Er ändert nichts in der Datenbank.
+Das Portal wählt den Assistenten jetzt wie die anderen Endpunkte nach `DATENBANK` in `docs/team/konfig.js`.
+
+Abkürzungen in diesem Abschnitt:
+- **A-PG** = „KOM: WhatsApp Eingang (Workflow A, PostgreSQL)“, ID `TfFxiZXSZfmBae5E`: nimmt die (simulierten) WhatsApp-Nachrichten an und ruft B-PG auf.
+- **B-PG** = „KOM: WhatsApp Antwort (Workflow B, PostgreSQL)“: beantwortet die Nachrichten; bei Teammitgliedern fragt er den Portal-Assistenten.
+  B-PG fragt jetzt `team-assistent-pg` statt des Live-Assistenten.
+- Beide stammen aus Testliste P. Die Live-Workflows „KOM: WhatsApp Eingang (Workflow A)“ und „KOM: WhatsApp Antwort (Workflow B)“ nicht anfassen.
+
+Vorher:
+1. n8n: `team/n8n/out/portal-assistent.postgre.workflow.json` importieren → „TEAM: Portal-Assistent (Fragen zu Firma und Portal, PostgreSQL)“;
+   „Postgres account“ an „Team-Daten laden“, „OpenAI account“ an „OpenAI fragen“; Error Workflow „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“;
+   **Publish**. (Den Live-Workflow „TEAM: Portal-Assistent (Fragen zu Firma und Portal)“ nicht anfassen.)
+2. n8n: In B-PG im Knoten „Portal-Assistent fragen“ die URL auf `https://n8n.hm-storage.de/webhook/team-assistent-pg` ändern
+   (so steht es jetzt in `team/n8n/out/wa-antwort.postgre.workflow.json`). Von Hand geändert behält B-PG seine ID; A-PG ruft B-PG über diese ID auf
+   und muss deshalb nicht neu gebaut werden. Speichern.
+   (B-PG darf schon jetzt nur von Workflows desselben Besitzers aufgerufen werden: `callerPolicy: workflowsFromSameOwner`, geprüft am 07.12.2026.)
+3. Portal über den Proxy mit `DATENBANK = 'postgre'` öffnen (wie bei den anderen Testlisten): Anna `http://127.0.0.1:8788/team/#z=<Code Anna>`,
+   Ben `…#z=<Code Ben>`.
+
+- [x] **T1** Anna: im Reiter Notizen eine Notiz im Projekt „Firmenwissen“ anlegen, z. B. Titel „Aktuelles“, Inhalt „Kursstart am 12.01.2027“.
+  Dann Knopf „Assistent“ unten rechts: „Wann ist Kursstart?“ → Antwort nennt den 12.01.2027 (das Wissen kommt aus portal_dev).
+  n8n: grüner Lauf in „TEAM: Portal-Assistent (…, PostgreSQL)“, im Live-Assistenten kein neuer Lauf.
+- [x] **T2** Anna: „Wer ist im Team?“ → nennt die Test-Mitglieder (Anna Muster, Ben Beispiel, Clara Probe, Dan Test), nicht das echte Team.
+- [x] **T3** Ben: „Wie viele Stunden habe ich diesen Monat?“ → eigene Stunden. „Wie viele Stunden hat Anna?“ → nicht sichtbar
+  (nur Admins und Murat sehen die Stunden anderer).
+- [x] **T4** Falscher Code: Claude schickt eine Frage mit ungültigem Code an `team-assistent-pg` → 401 „Dein Zugang ist ungültig …“, keine Anfrage an OpenAI.
+- [x] **T5** WhatsApp: A-PG und B-PG **publishen**; Claude schickt als Ben (490000000003) „Wann ist Kursstart?“ (`wa-test.mjs`) →
+  Bot-Antwort mit dem Termin aus T1 im Portal (Register WhatsApp); in n8n bei B-PG im Knoten „Portal-Assistent fragen“ die Adresse `team-assistent-pg`.
+  Danach A-PG und B-PG wieder **unpublishen**. (In Testliste P9 kam hier noch eine Fehlermeldung.)
+- [x] **T6** n8n: Ausführungen ohne rote Läufe. Der Portal-Assistent (PostgreSQL) darf wie die anderen Portal-Workflows (PostgreSQL) veröffentlicht bleiben.

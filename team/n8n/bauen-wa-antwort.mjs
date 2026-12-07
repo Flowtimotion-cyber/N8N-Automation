@@ -18,6 +18,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { runInNewContext } from 'node:vm';
 import { C_DataBaseKnoten } from './C_DataBaseKnoten.mjs';
 import { FEHLER_WORKFLOW } from './bauen-rpc.mjs';
 import { FEHLER_WORKFLOW_PG } from './bauen-social-hintergrund.mjs';
@@ -30,9 +31,12 @@ const lies = p => readFileSync(join(hier, '..', '..', 'kommunikation', p), 'utf8
 export const LIB = lies('lib/antwort.js');
 export const CRM = lies('lib/crm.js');
 
+// Portal-Assistent (Team-Weg) je Variante aus docs/team/konfig.js (n8n.assistentApis; Workflow: team/n8n/bauen-portal-assistent.mjs)
+const KONFIG = runInNewContext(readFileSync(new URL('../../docs/team/konfig.js', import.meta.url), 'utf8') + '\n;teamPortalKonfig()');
+
 export const VARIANTEN = {
-	supabase: { db: 'supabase', name: 'KOM: WhatsApp Antwort (Workflow B)', kennung: 'kom-wa-antwort', gen: 'wa-antwort.workflow.gen.js', json: 'wa-antwort.supabase.workflow.json', crmAus: false, fehlerWorkflow: FEHLER_WORKFLOW },
-	postgre:  { db: 'postgre',  name: 'KOM: WhatsApp Antwort (Workflow B, PostgreSQL)', kennung: 'kom-wa-antwort-pg', gen: 'wa-antwort.postgre.workflow.gen.js', json: 'wa-antwort.postgre.workflow.json', crmAus: true, fehlerWorkflow: FEHLER_WORKFLOW_PG }
+	supabase: { db: 'supabase', name: 'KOM: WhatsApp Antwort (Workflow B)', kennung: 'kom-wa-antwort', gen: 'wa-antwort.workflow.gen.js', json: 'wa-antwort.supabase.workflow.json', crmAus: false, fehlerWorkflow: FEHLER_WORKFLOW, assistent: KONFIG.n8n.assistentApis.supabase.url },
+	postgre:  { db: 'postgre',  name: 'KOM: WhatsApp Antwort (Workflow B, PostgreSQL)', kennung: 'kom-wa-antwort-pg', gen: 'wa-antwort.postgre.workflow.gen.js', json: 'wa-antwort.postgre.workflow.json', crmAus: true, fehlerWorkflow: FEHLER_WORKFLOW_PG, assistent: KONFIG.n8n.assistentApis.postgre.url }
 };
 
 // Einstellungen des Workflows wie live (Stand 13.11.2026): erfolgreiche Läufe nicht speichern, höchstens 240 s, nur von Workflow A aufrufbar.
@@ -261,7 +265,7 @@ const pruefen = ${code('Antwort prüfen', ['LIB'], JS.pruefen)};
 // Team
 const teamToken = ${db('Team-Zugang', W + '.db.teamToken')};
 const teamFrage = ${code('Team-Frage', ['DBLIB', 'LIB'], JS.teamFrage)};
-const teamAssistent = node({ type: 'n8n-nodes-base.httpRequest', version: 4.5, config: { name: 'Portal-Assistent fragen', parameters: { method: 'POST', url: 'https://n8n.hm-storage.de/webhook/team-assistent', sendBody: true, contentType: 'json', specifyBody: 'json', jsonBody: expr('{{ JSON.stringify({ token: $json.token, frage: $json.frage, verlauf: $json.verlauf }) }}'), options: { timeout: 120000, response: { response: { fullResponse: true, neverError: true } } } } } });
+const teamAssistent = node({ type: 'n8n-nodes-base.httpRequest', version: 4.5, config: { name: 'Portal-Assistent fragen', parameters: { method: 'POST', url: '${v.assistent}', sendBody: true, contentType: 'json', specifyBody: 'json', jsonBody: expr('{{ JSON.stringify({ token: $json.token, frage: $json.frage, verlauf: $json.verlauf }) }}'), options: { timeout: 120000, response: { response: { fullResponse: true, neverError: true } } } } } });
 const teamAntwort = ${code('Team-Antwort', [], JS.teamAntwort)};
 
 // Befehl

@@ -104,6 +104,11 @@ function teamPortalKonfig() {
 		postgre:  { url: N8N_WEBHOOK_BASIS + 'team-inbox-pg', workflow: 'TEAM: WhatsApp-Inbox (Portal, PostgreSQL)', id: '' }
 	};
 	// WhatsApp-Vorlage senden (24-Stunden-Fenster zu) je Variante (team/n8n/bauen-wa-vorlage.mjs); die Handy-App nutzt weiter team-inbox-vorlage
+	// Portal-Assistent (Knopf unten rechts; auch Team-Weg des WhatsApp-Bots, Workflow B) je Variante (team/n8n/bauen-portal-assistent.mjs)
+	const ASSISTENT_API = {
+		supabase: { url: N8N_WEBHOOK_BASIS + 'team-assistent',    workflow: 'TEAM: Portal-Assistent (Fragen zu Firma und Portal)',             id: 'TJ5E1KT5MvzxvoD9' },
+		postgre:  { url: N8N_WEBHOOK_BASIS + 'team-assistent-pg', workflow: 'TEAM: Portal-Assistent (Fragen zu Firma und Portal, PostgreSQL)', id: '' }
+	};
 	const WA_VORLAGE_API = {
 		supabase: { url: N8N_WEBHOOK_BASIS + 'team-inbox-vorlage',    workflow: 'TEAM: WhatsApp-Vorlage senden (App)',             id: 'OsLyyXUA3G4WyETH' },
 		postgre:  { url: N8N_WEBHOOK_BASIS + 'team-inbox-vorlage-pg', workflow: 'TEAM: WhatsApp-Vorlage senden (App, PostgreSQL)', id: '' }
@@ -137,6 +142,8 @@ function teamPortalKonfig() {
 		// Eigene PostgreSQL-Datenbank und n8n-Credential dazu (siehe POSTGRE oben)
 		postgre:       POSTGRE,
 		portalApis:    PORTAL_API,
+		// Portal-Assistent je Variante (Generatoren: bauen-portal-assistent.mjs, bauen-wa-antwort.mjs)
+		assistentApis: ASSISTENT_API,
 		// Fehler-Workflow, den alle TEAM-Workflows in ihren Einstellungen eingetragen haben („⚠️ Überwacher – Fehler-Benachrichtigung“)
 		fehlerWorkflowId: 'pka7MaqDJwuhjHpY',
 
@@ -145,8 +152,8 @@ function teamPortalKonfig() {
 			// Hauptschnittstelle: Anmeldung, Aufgaben, Projekte, Notizen, Arbeitszeit, Team …
 			// Workflow je nach DATENBANK (oben); null bei unbekannter Variante. → index.html: API
 			portal:      Object.prototype.hasOwnProperty.call(PORTAL_API, DATENBANK) ? PORTAL_API[DATENBANK] : null,
-			// Chat-Assistent (Knopf unten rechts). → index.html: KI_API
-			assistent:   { url: N8N_WEBHOOK_BASIS + 'team-assistent',   workflow: 'TEAM: Portal-Assistent (Fragen zu Firma und Portal)', id: 'TJ5E1KT5MvzxvoD9' },
+			// Chat-Assistent (Knopf unten rechts); Workflow je nach DATENBANK (oben). → index.html: KI_API
+			assistent:   Object.prototype.hasOwnProperty.call(ASSISTENT_API, DATENBANK) ? ASSISTENT_API[DATENBANK] : ASSISTENT_API.supabase,
 			// Workflow je nach DATENBANK (oben). → index.html: MSGS_API
 			nachrichten: Object.prototype.hasOwnProperty.call(NACHRICHTEN_API, DATENBANK) ? NACHRICHTEN_API[DATENBANK] : NACHRICHTEN_API.supabase,
 			// Register „WhatsApp“. → index.html: WA_API
