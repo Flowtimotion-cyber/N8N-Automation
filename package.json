@@ -50,6 +50,8 @@
     "test:team:wa-wissen": "node --test team/test/wa-wissen.test.mjs",
     "team:bauen-portal-assistent": "node team/n8n/bauen-portal-assistent.mjs",
     "test:team:portal-assistent": "node --test team/test/portal-assistent.test.mjs",
+    "team:bauen-wochenstand": "node team/n8n/bauen-wochenstand.mjs",
+    "test:team:wochenstand": "node --test team/test/wochenstand.test.mjs",
     "werbung:bauen": "node werbung/n8n/bauen-werbung.mjs",
     "team:bauen": "node team/n8n/bauen.mjs",
     "test:team": "node --test team/test/portal-api.test.mjs",

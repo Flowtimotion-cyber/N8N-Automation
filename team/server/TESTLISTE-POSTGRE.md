@@ -388,3 +388,28 @@ Vorher:
   Bot-Antwort mit dem Termin aus T1 im Portal (Register WhatsApp); in n8n bei B-PG im Knoten „Portal-Assistent fragen“ die Adresse `team-assistent-pg`.
   Danach A-PG und B-PG wieder **unpublishen**. (In Testliste P9 kam hier noch eine Fehlermeldung.)
 - [x] **T6** n8n: Ausführungen ohne rote Läufe. Der Portal-Assistent (PostgreSQL) darf wie die anderen Portal-Workflows (PostgreSQL) veröffentlicht bleiben.
+
+## U. Wochenstand für den Portal-Assistenten (zeitgesteuert montags 7 Uhr, von Hand gestartet, schreibt nur in portal_dev)
+
+Der Workflow schreibt den „Wochenstand“ als Notiz ins Projekt „Firmenwissen“; der Portal-Assistent liest die letzten vier Wochenstände.
+Montags (auch von Hand gestartet) fasst er die komplette Vorwoche zusammen, an anderen Tagen den Zwischenstand der laufenden Woche.
+Beim ersten Lauf legt er außerdem das Projekt „Firmenwissen“ und die Startnotizen „Aktuelles“ und „Über Momentum“ an, falls sie fehlen.
+**Telegram:** Montags schickt er Timo eine Nachricht, wenn es Verbesserungsvorschläge aus dem Kurs gibt (Autor `kurs:…`) – siehe U1.
+
+Vorher:
+1. n8n: `team/n8n/out/wochenstand.postgre.workflow.json` importieren → „TEAM: Wochenstand für den Portal-Assistenten (PostgreSQL)“;
+   „Postgres account“ an „Team-Daten laden“ und „In Datenbank schreiben“, „Telegram Dialyse“ an „Telegram an Timo“; Error Workflow
+   „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“. **Nicht** publishen (sonst läuft er jeden Montag um 7 Uhr).
+   (Den Live-Workflow „TEAM: Wochenstand für den Portal-Assistenten“ nicht anfassen.)
+
+Kontrolle auf dem Server:
+`psql "host=127.0.0.1 dbname=portal_dev user=portal_test" -c "select notiz_id, titel, length(inhalt) as zeichen, geaendert from team_notizen where projekt = 'Firmenwissen' order by 1;"`
+
+- [x] **U1** Server: Gibt es Kurs-Vorschläge? `psql "host=127.0.0.1 dbname=portal_dev user=portal_test" -c "select count(*) from team_vorschlaege where autor like 'kurs:%' and status in ('neu', 'geplant', 'in Arbeit');"`
+  → erwartet 0. Ist die Zahl größer und ist Montag, geht beim Lauf eine Telegram-Nachricht an Timo – dann vorher Bescheid geben oder an einem anderen Tag testen.
+- [x] **U2** n8n: „Execute workflow“ → grüner Lauf; „Schreiben prüfen“ zeigt `geschrieben` (Wochenstand plus fehlende Startnotizen/Projekt).
+- [x] **U3** Server: Kontrolle oben → u. a. `n_ueber_momentum` (neu, falls sie fehlte), die Notiz „Aktuelles“ aus T1 unverändert, und
+  `n_wochenstand_<Jahr>w<KW>` mit Titel „Wochenstand KW …“ (montags die Vorwoche).
+- [x] **U4** Portal (Anna): Reiter Notizen → die Notiz „Wochenstand KW …“ im Projekt Firmenwissen mit den Abschnitten Erledigt, Neu angelegt, …, Überfällig.
+  Assistent: „Was steht im letzten Wochenstand?“ → Antwort bezieht sich darauf (mit KW bzw. Datum).
+- [x] **U5** n8n: noch einmal „Execute workflow“ → grün; Kontrolle oben: weiterhin genau eine Wochenstand-Notiz dieser Woche, `geaendert` neu (ersetzt, nicht doppelt).
