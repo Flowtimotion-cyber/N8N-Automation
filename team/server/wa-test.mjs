@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { PNID } from '../n8n/bauen-wa-inbox.mjs';
 import { WABA } from '../n8n/bauen-wa-team.mjs';
+import { C_WhatsAppWissen } from '../n8n/C_WhatsAppWissen.js';
 
 const hier = dirname(fileURLToPath(import.meta.url));
 const ZIEL = 'https://n8n.hm-storage.de/webhook/wa-eingang-pg';
@@ -46,7 +47,9 @@ async function post(body, signaturOk = true) {
 const [befehl, ...a] = process.argv.slice(2);
 if (befehl === 'sql') {
 	const z = zugang();
-	const werte = [['wa_app_secret', z.secret], ['wa_verify_token', z.verify], ['wa_prompt', lies('kommunikation/agent/systemprompt.md')], ['wa_wissen', lies('kommunikation/agent/wissen.md')]];
+	// Prompt und Wissen so zugeschnitten wie im Workflow „KOM: Bot-Wissen laden“ (ohne Hinweise für Menschen und ohne Quellen)
+	const bot = C_WhatsAppWissen.zeilen(lies('kommunikation/agent/systemprompt.md'), lies('kommunikation/agent/wissen.md'), Date.now()).zeilen;
+	const werte = [['wa_app_secret', z.secret], ['wa_verify_token', z.verify], ...bot.map(b => [b.schluessel, b.wert])];
 	const sql = `-- ERZEUGT von team/server/wa-test.mjs – enthält das TEST-Secret, nicht weitergeben, nur für portal_dev.
 -- psql "host=127.0.0.1 dbname=portal_dev user=portal_test" -f team/server/wa-test.hide.sql
 insert into kom_einstellungen (schluessel, wert, geaendert) values

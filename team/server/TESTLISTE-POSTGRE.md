@@ -334,3 +334,23 @@ Claude schickt die Aufrufe und meldet, was zurückkam; du prüfst im Portal (mit
 - [x] **R4** Aufruf mit Tag `reakt_2026-12_gesperrt` (Kontakt `TEST_R2`) → 200 mit `uebersprungen: gesperrt`; keine Aufgabe.
 - [x] **R5** Aufruf mit Tag `reakt_2026-12_s2a` (Kontakt `TEST_R3`) → Aufgabe mit „(FBW)“ im Titel.
 - [x] **R6** n8n: keine roten Läufe der neuen Brücke; danach **unpublishen**. Die Test-Aufgaben können bleiben (`pg-testdaten-reaktivierung.sql` löscht sie).
+
+## S. Bot-Wissen laden (von Hand, schreibt nur in portal_dev)
+
+Der Workflow holt Prompt und Wissen des WhatsApp-Bots aus GitHub (`kommunikation/agent/` auf Branch main) und schreibt beides nach `kom_einstellungen`
+(`wa_prompt`, `wa_wissen`). Workflow B liest es bei jeder Kundenfrage. Für Testliste P hatte Claude das Wissen über `wa-test.hide.sql` eingespielt;
+das übernimmt künftig dieser Workflow.
+
+Vorher:
+1. n8n: `team/n8n/out/wa-wissen.postgre.workflow.json` importieren → „KOM: Bot-Wissen laden (manuell, PostgreSQL)“; Credential „Postgres account“ an
+   „In Datenbank speichern“; Error Workflow „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“. **Nicht** publishen (er hat nur einen Start von Hand).
+   (Den Live-Workflow „KOM: Bot-Wissen laden (manuell)“ nicht anfassen.)
+
+Kontrolle auf dem Server:
+`psql "host=127.0.0.1 dbname=portal_dev user=portal_test" -c "select schluessel, length(wert) as zeichen, geaendert from kom_einstellungen where schluessel in ('wa_prompt', 'wa_wissen') order by 1;"`
+
+- [x] **S1** n8n: „Execute workflow“ → grüner Lauf; der Knoten „Ergebnis“ zeigt `ok: true` und die Längen von prompt und wissen (je einige tausend Zeichen).
+- [x] **S2** Server: Kontrolle oben → zwei Zeilen, `geaendert` = jetzt, `zeichen` wie in S1.
+- [x] **S3** Server: Andere Einstellungen sind noch da: `psql "host=127.0.0.1 dbname=portal_dev user=portal_test" -c "select schluessel from kom_einstellungen order by 1;"`
+  → u. a. `wa_app_secret` (TEST-Secret aus Testliste P) ist weiter vorhanden.
+- [x] **S4** n8n: noch einmal „Execute workflow“ → grün; Kontrolle oben zeigt weiterhin genau zwei Zeilen (ersetzt, nicht doppelt).
