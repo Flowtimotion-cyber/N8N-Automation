@@ -279,3 +279,34 @@ Kontrolle auf dem Server: `psql "host=127.0.0.1 dbname=portal_dev user=portal_te
   Eine normale Frage von Ben geht an den Portal-Assistenten; der hängt noch an Supabase und kennt Bens portal_dev-Token nicht –
   eine Fehlermeldung als Antwort ist hier erwartet.
 - [x] **P10** n8n: In den Ausführungen von A und B (PostgreSQL) keine roten Läufe. Danach beide wieder **unpublishen**.
+
+## Q. WhatsApp-Nachfassen (zeitgesteuert werktags 10:30, nur Testgespräche, von Hand gestartet)
+
+Der Workflow fasst still gewordene WhatsApp-Leads nach: Stufe 1 nach 14 Tagen, Stufe 2 nach 21 Tagen per Meta-Vorlage, Stufe 3 (70 Tage) nur als Hinweis
+ans Vertriebsteam im Posteingang; wer abgelehnt hat, wird gesperrt. Er sendet **wirklich** über Meta, darum nur mit den Testgesprächen
+(ungültige Nummern, nach +49 folgt eine 0). **Nicht publishen**: Er wird nur von Hand gestartet, sonst liefe er werktags um 10:30 allein.
+
+Vorher:
+1. Server: `psql "host=127.0.0.1 dbname=portal_dev user=portal_test" -f pg-testdaten-nachfassen.sql` → Kontrolle listet die sechs Testgespräche (Lisa, Max, Nina, Olaf, Sara, Uwe).
+2. Server, Kontrolle: Wer könnte sonst noch angeschrieben werden? Erwartet: **nur** Nummern, die mit `+490` beginnen. Steht dort eine echte Nummer: **nicht weitermachen**, erst melden.
+   `psql "host=127.0.0.1 dbname=portal_dev user=portal_test" -c "select konversation_id, telefon_e164, letzte_kunde_am from kom_konversationen where kanal = 'whatsapp' and marke = 'momentum' and status <> 'erledigt' and einwilligung <> 'widerrufen' and letzte_kunde_am between now() - interval '100 days' and now() - interval '14 days';"`
+3. n8n: `team/n8n/out/wa-nachfassen.postgre.workflow.json` importieren → „TEAM: WhatsApp-Nachfassen (automatisch, PostgreSQL)“; Credential „Postgres account“
+   an allen Datenbank-Knoten (Gespräche holen, Nachrichten holen, Protokoll holen, Versand speichern, Lead sperren, Vertrieb holen, Hinweis in Posteingang),
+   „Whatsapp Momentum“ an „WhatsApp senden“; Error Workflow „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“. **Nicht** publishen.
+   (Den Live-Workflow „TEAM: WhatsApp-Nachfassen (automatisch)“ nicht anfassen.)
+
+Kontrolle auf dem Server:
+`psql "host=127.0.0.1 dbname=portal_dev user=portal_test" -c "select konversation_id, aktion, details, erstellt from kom_audit where konversation_id like 'wa:49000000002%' order by erstellt desc limit 8;"`
+
+- [x] **Q1** n8n: Workflow öffnen → „Execute workflow“. Erwartet: grüner Lauf; im Knoten „Fällige bestimmen“ fünf Items: zweimal `senden` (Lisa Stufe 1 mit Vorlage
+  `nachfassen_interesse`, Max Stufe 2 mit `termin_angebot`), zweimal `sperren` (Nina, je ein Item für Sperre und Protokoll), einmal `vorschlag` (Olaf).
+  Sara (sensibel) und Uwe (wartet auf uns) kommen nicht vor.
+- [x] **Q2** Server: In `kom_audit` je ein neuer Eintrag `nachfassen` für Lisa (stufe 1) und Max (stufe 2), `nachfassen_sperre` für Nina, `nachfassen_vorschlag` für Olaf.
+  Im Portal (Register WhatsApp) steht bei Lisa und Max die Nachfass-Nachricht als letzte Nachricht (absender system).
+- [x] **Q3** Server: Nina ist gesperrt: `psql "host=127.0.0.1 dbname=portal_dev user=portal_test" -c "select einwilligung, einwilligung_am from kom_konversationen where konversation_id = 'wa:490000000023';"`
+  → `widerrufen` mit Zeitpunkt.
+- [x] **Q4** Portal: Anna (admin) hat im Posteingang die Nachricht „**WhatsApp-Lead seit 10 Wochen still:** Test Olaf (Stufe 3) (+490000000024) …“ (Absender: Team-Portal).
+  Dieselbe Nachricht haben alle aktiven Menschen mit Rolle admin oder vertrieb.
+- [x] **Q5** n8n: noch einmal „Execute workflow“. Erwartet: grüner Lauf, „Fällige bestimmen“ liefert nur `{ art: 'nichts' }` (Lisa und Max haben gerade eine Nachricht
+  bekommen, Nina ist gesperrt, Olaf hat seinen Hinweis); es entstehen keine neuen Einträge in `kom_audit` und keine zweite Posteingangs-Nachricht.
+- [x] **Q6** Aufräumen: nichts zu tun (der Workflow ist nicht veröffentlicht). Die Testgespräche können bleiben; `pg-testdaten-nachfassen.sql` setzt sie bei Bedarf zurück.

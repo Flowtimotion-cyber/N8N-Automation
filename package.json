@@ -42,6 +42,8 @@
     "test:team:wa-eingang": "node --test team/test/wa-eingang.test.mjs",
     "team:bauen-wa-antwort": "node team/n8n/bauen-wa-antwort.mjs",
     "test:team:wa-antwort": "node --test team/test/wa-antwort.test.mjs",
+    "team:bauen-wa-nachfassen": "node team/n8n/bauen-wa-nachfassen.mjs",
+    "test:team:wa-nachfassen": "node --test team/test/wa-nachfassen.test.mjs",
     "werbung:bauen": "node werbung/n8n/bauen-werbung.mjs",
     "team:bauen": "node team/n8n/bauen.mjs",
     "test:team": "node --test team/test/portal-api.test.mjs",

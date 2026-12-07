@@ -426,7 +426,7 @@ dialog.voll{width:96vw!important;max-width:96vw;height:94vh;max-height:94vh}
 .adst th button:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
 .adst td{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .adst th:first-child,.adst td:first-child{text-align:left;position:sticky;left:0;background:#fff;white-space:normal;min-width:150px;max-width:240px;overflow-wrap:anywhere}
-.wa{display:grid;grid-template-columns:320px 1fr;gap:14px;align-items:start}
+#wa{display:grid;grid-template-columns:320px 1fr;gap:14px;align-items:start}
 .wa-liste{background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden;max-height:calc(100vh - 220px);display:flex;flex-direction:column}
 .wa-liste .wl-kopf{padding:10px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
 .wa-liste .wl-items{overflow-y:auto}
@@ -510,7 +510,7 @@ dialog.voll{width:96vw!important;max-width:96vw;height:94vh;max-height:94vh}
 @media (max-width:600px){#ch_form{flex-wrap:wrap}#ch_form textarea{order:-1;flex:1 1 100%}#ch_form #ch_senden{margin-left:auto}.ch-dz{max-width:100%}}
 body[data-tab="chat"] #kiBtn{display:none}
 body[data-tab="whatsapp"] #kiBtn{display:none}
-@media (max-width:820px){.wa{grid-template-columns:1fr}.wa.offen .wa-liste{display:none}.wa:not(.offen) .wa-chat{display:none}.wa-zurueck{display:inline-flex}.wa-chat{height:calc(100vh - 170px)}}
+@media (max-width:820px){#wa{grid-template-columns:1fr}#wa.offen .wa-liste{display:none}#wa:not(.offen) .wa-chat{display:none}.wa-zurueck{display:inline-flex}.wa-chat{height:calc(100vh - 170px)}}
 </style></head>
 <body>
 <div id="app"><div class="loading">Lade Team-Portal …</div></div>
