@@ -51,7 +51,8 @@ export function sdkNachJson(datei, einstellungen) {
 	for (const n of liste) {
 		const zu = z => z ? [{ node: z.name, type: 'main', index: 0 }] : [];
 		const ausgaenge = n.type === 'n8n-nodes-base.switch'
-			? (n.config.parameters.rules.values).map((_, i) => zu(n.faelle[i]))
+			// Regeln: ein Ausgang je Regel; Modus „expression“: numberOutputs Ausgänge
+			? (n.config.parameters.mode === 'expression' ? Array.from({ length: n.config.parameters.numberOutputs }) : n.config.parameters.rules.values).map((_, i) => zu(n.faelle[i]))
 			: n.type === 'n8n-nodes-base.if' || n.type === 'n8n-nodes-base.splitInBatches'
 				? [zu(n.faelle[0]), zu(n.faelle[1])]   // if: 0 = wahr, 1 = falsch; Schleife: 0 = fertig, 1 = je Durchgang
 				: [n.weiter.map(z => ({ node: z.name, type: 'main', index: 0 }))];

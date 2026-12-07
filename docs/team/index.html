@@ -3805,10 +3805,10 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 	}
 
 	// ---------- ChatGPT-Werbung (Kennzahlen der Anzeigenkampagne in ChatGPT) ----------
-	// Abruf über den n8n-Workflow „TEAM: ChatGPT-Werbung (Portal)“ (Webhook team-ads, Logik in werbung/lib/kennzahlen.js).
+	// Abruf über den n8n-Workflow „TEAM: ChatGPT-Werbung (Portal)“ (Webhook team-ads bzw. team-ads-pg, Logik in team/n8n/C_Werbung.js).
 	// Der Schlüssel der Datenquelle liegt nur in n8n als Zugangsdaten. Das Portal schickt wie überall nur den Mitglieds-Token.
 	const ADS_API = WH.werbung.url;
-	const ADS_ROLLEN = ['admin'];   // dieselbe Liste wie in werbung/lib/kennzahlen.js; der Server prüft die Rolle noch einmal
+	const ADS_ROLLEN = ['admin'];   // dieselbe Liste wie C_Werbung.ROLLEN in team/n8n/C_Werbung.js; der Server prüft die Rolle noch einmal
 	const darfWerbung = () => !!(D && D.ich && ADS_ROLLEN.includes(D.ich.rolle));
 	const ADS_ZEITRAEUME = [7, 14, 30], ADS_FRISCH_MS = 5 * 60 * 1000;
 	const ADS = { tage: ADS_ZEITRAEUME.includes(Number(ls.get('mt-adstage'))) ? Number(ls.get('mt-adstage')) : 7, d: {}, laedt: 0, fehler: '', sort: 'leads', ab: true };

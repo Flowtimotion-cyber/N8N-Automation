@@ -413,3 +413,22 @@ Kontrolle auf dem Server:
 - [x] **U4** Portal (Anna): Reiter Notizen → die Notiz „Wochenstand KW …“ im Projekt Firmenwissen mit den Abschnitten Erledigt, Neu angelegt, …, Überfällig.
   Assistent: „Was steht im letzten Wochenstand?“ → Antwort bezieht sich darauf (mit KW bzw. Datum).
 - [x] **U5** n8n: noch einmal „Execute workflow“ → grün; Kontrolle oben: weiterhin genau eine Wochenstand-Notiz dieser Woche, `geaendert` neu (ersetzt, nicht doppelt).
+
+## V. ChatGPT-Werbung (Webhook `team-ads-pg`, Register „ChatGPT-Werbung“, nur lesen)
+
+Der Workflow prüft Mitglied und Rolle in portal_dev und holt die **echten** Kennzahlen der Anzeigenkampagne von der Quelle `ads-kpis`
+(Zugangsdaten „Team-Portal KPI“). Er schreibt nichts, außer einem Zwischenspeicher von fünf Minuten im Workflow selbst.
+Sichtbar ist das Register nur für Admins. Das Portal wählt den Workflow jetzt wie die anderen nach `DATENBANK` in `docs/team/konfig.js`.
+
+Vorher:
+1. n8n: `team/n8n/out/werbung.postgre.workflow.json` importieren → „TEAM: ChatGPT-Werbung (Portal, PostgreSQL)“; „Postgres account“ an
+   „Mitglied prüfen“, „Team-Portal KPI“ an „Kennzahlen abrufen“; Error Workflow „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“; **Publish**.
+   (Den Live-Workflow „TEAM: ChatGPT-Werbung (Portal)“ nicht anfassen.)
+2. Portal über den Proxy mit `DATENBANK = 'postgre'` öffnen: Anna (admin) und Dan (vertrieb).
+
+- [x] **V1** Anna: Register „ChatGPT-Werbung“ → Kacheln, Trichter und Tabelle mit den echten Zahlen (wie im Live-Portal); n8n: grüner Lauf
+  im Workflow „(Portal, PostgreSQL)“, im Live-Workflow kein neuer Lauf. (Erfolgreiche Läufe werden wie live nicht gespeichert – dann ist
+  „keine roten Läufe“ das Zeichen.)
+- [x] **V2** Anna: Zeitraum 7, 14 und 30 Tage durchklicken → Zahlen ändern sich; zweimal derselbe Zeitraum innerhalb von fünf Minuten kommt
+  aus dem Zwischenspeicher (gleiche Zahlen, kein Warten).
+- [x] **V3** Dan: kein Register „ChatGPT-Werbung“. Claude fragt `team-ads-pg` zusätzlich mit ungültigem Code ab → 401.

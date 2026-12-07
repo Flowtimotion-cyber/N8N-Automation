@@ -215,7 +215,9 @@ export async function ausfuehren(wf, { body, antworten = {}, kontext = {}, daten
 			};
 			ausgaben[n.name] = eingabe;
 			const gruppen = [];
-			eingabe.forEach((item, i) => { const k = p.rules.values.findIndex(passtFuer(i)); if (k >= 0) (gruppen[k] = gruppen[k] || []).push(item); });
+			// Modus „expression“: der Ausdruck in output liefert die Nummer des Ausgangs
+			const ausgang = i => p.mode === 'expression' ? Number(auswerten(p.output, eingabe, i)) : p.rules.values.findIndex(passtFuer(i));
+			eingabe.forEach((item, i) => { const k = ausgang(i); if (k >= 0) (gruppen[k] = gruppen[k] || []).push(item); });
 			for (let k = 0; k < gruppen.length; k++) if (gruppen[k] && n.faelle[k]) await laufen(n.faelle[k], gruppen[k]);
 			return;
 		} else if (n.type === 'n8n-nodes-base.respondToWebhook') {

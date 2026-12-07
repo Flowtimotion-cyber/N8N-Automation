@@ -7,7 +7,9 @@ import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import { serverStarten, post, REPO } from '../../office/test/hilfe.mjs';
 import { TOKENS } from '../../office/dev/testdaten.mjs';
-import { ADS_ROLLEN } from '../lib/kennzahlen.js';
+import { C_Werbung } from '../../team/n8n/C_Werbung.js';
+
+const ADS_ROLLEN = C_Werbung.ROLLEN;
 
 const SHOTS = join(REPO, 'werbung', 'screenshots');
 const DESKTOP = { width: 1280, height: 900 }, MOBIL = { width: 390, height: 844 };

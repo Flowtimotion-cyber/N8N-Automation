@@ -109,6 +109,11 @@ function teamPortalKonfig() {
 		supabase: { url: N8N_WEBHOOK_BASIS + 'team-assistent',    workflow: 'TEAM: Portal-Assistent (Fragen zu Firma und Portal)',             id: 'TJ5E1KT5MvzxvoD9' },
 		postgre:  { url: N8N_WEBHOOK_BASIS + 'team-assistent-pg', workflow: 'TEAM: Portal-Assistent (Fragen zu Firma und Portal, PostgreSQL)', id: '' }
 	};
+	// ChatGPT-Werbung (Register „ChatGPT-Werbung“, nur Admins) je Variante (team/n8n/bauen-werbung.mjs)
+	const WERBUNG_API = {
+		supabase: { url: N8N_WEBHOOK_BASIS + 'team-ads',    workflow: 'TEAM: ChatGPT-Werbung (Portal)',             id: '0zGdfWautIznsbFU' },
+		postgre:  { url: N8N_WEBHOOK_BASIS + 'team-ads-pg', workflow: 'TEAM: ChatGPT-Werbung (Portal, PostgreSQL)', id: '' }
+	};
 	const WA_VORLAGE_API = {
 		supabase: { url: N8N_WEBHOOK_BASIS + 'team-inbox-vorlage',    workflow: 'TEAM: WhatsApp-Vorlage senden (App)',             id: 'OsLyyXUA3G4WyETH' },
 		postgre:  { url: N8N_WEBHOOK_BASIS + 'team-inbox-vorlage-pg', workflow: 'TEAM: WhatsApp-Vorlage senden (App, PostgreSQL)', id: '' }
@@ -175,8 +180,8 @@ function teamPortalKonfig() {
 			diktat:      Object.prototype.hasOwnProperty.call(DIKTAT_API, DATENBANK) ? DIKTAT_API[DATENBANK] : DIKTAT_API.supabase,
 			// Register „Webseite“ (Statistik). → index.html: WEB_API
 			webseite:    { url: N8N_WEBHOOK_BASIS + 'team-web',         workflow: 'TEAM: Webseiten-Statistik (Portal)',                  id: 'mkgTfndZQnmnpsdW' },
-			// Register „ChatGPT-Werbung“ (nur Admins). → index.html: ADS_API
-			werbung:     { url: N8N_WEBHOOK_BASIS + 'team-ads',         workflow: 'TEAM: ChatGPT-Werbung (Portal)',                      id: '0zGdfWautIznsbFU' },
+			// Register „ChatGPT-Werbung“ (nur Admins); Workflow je nach DATENBANK (oben). → index.html: ADS_API
+			werbung:     Object.prototype.hasOwnProperty.call(WERBUNG_API, DATENBANK) ? WERBUNG_API[DATENBANK] : WERBUNG_API.supabase,
 			// Register „Kurs & Teilnehmer“ (Klassenbuch aus Notion). → index.html: KB_API
 			klassenbuch: { url: N8N_WEBHOOK_BASIS + 'team-klassenbuch', workflow: 'TEAM: Klassenbuch (Notion → Portal)',                 id: 'nej6aYHT2S7Ztip2' },
 			// Register „Social Media“ (Uploads und Ideen). → index.html: SOCIAL_API

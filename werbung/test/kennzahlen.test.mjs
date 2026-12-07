@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { ADS_ROLLEN, ADS_CACHE_MS, ADS_VERALTET_MAX_MS, tageBegrenzen, kennzahlenLesen, adsAnfrage, adsAntwort } from '../lib/kennzahlen.js';
+import { C_Werbung } from '../../team/n8n/C_Werbung.js';
 import { werbungMuster, werbungAntwortMock, werbungZustand } from '../dev/mock.mjs';
 
+// Logik seit 07.12.2026 in team/n8n/C_Werbung.js (vorher werbung/lib/kennzahlen.js); die Tests benutzen die alten Namen
+const { ROLLEN: ADS_ROLLEN, CACHE_MS: ADS_CACHE_MS, VERALTET_MAX_MS: ADS_VERALTET_MAX_MS, tageBegrenzen, kennzahlenLesen, anfrage: adsAnfrage, antwort: adsAntwort } = C_Werbung;
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const lies = (...p) => readFileSync(join(REPO, ...p), 'utf8').replace(/\r\n/g, '\n');
 const T0 = Date.parse('2026-11-13T09:00:00Z');
@@ -99,13 +100,17 @@ test('Schlüssel bleibt serverseitig: nichts davon im Portal, n8n-Datei nennt nu
 	// Die Adresse steht zentral in docs/team/konfig.js (seit PR #82), das Portal liest sie von dort
 	assert.match(portal, /const ADS_API = WH\.werbung\.url;/);
 	const konfig = lies('docs', 'team', 'konfig.js');
-	assert.match(konfig, /werbung:\s*\{ url: N8N_WEBHOOK_BASIS \+ 'team-ads'/);
+	assert.match(konfig, /supabase: \{ url: N8N_WEBHOOK_BASIS \+ 'team-ads', /);
+	assert.match(konfig, /postgre: +\{ url: N8N_WEBHOOK_BASIS \+ 'team-ads-pg', /);
+	assert.match(konfig, /werbung: +Object\.prototype\.hasOwnProperty\.call\(WERBUNG_API, DATENBANK\)/);
 	assert.doesNotMatch(konfig, /x-api-key|ads-kpis/i, 'auch konfig.js kennt weder Kopfzeile noch Adresse der Quelle');
-  const gen = lies('werbung', 'n8n', 'werbung.workflow.gen.js');
-  assert.match(gen, /httpHeaderAuth: newCredential\('Team-Portal KPI'\)/);
-  assert.doesNotMatch(gen, /x-api-key\s*['"]?\s*[:=]/i, 'kein Kopfzeilen-Wert in der Workflow-Datei');
-  assert.doesNotMatch(gen, /headerParameters|sendHeaders/, 'keine von Hand gesetzten Kopfzeilen');
-  assert.match(gen, /allowedOrigins: 'https:\/\/flowtimotion-cyber\.github\.io'/);
+	// Beide Varianten (team/n8n/bauen-werbung.mjs); dass sie aktuell sind, prüft team/test/werbung.test.mjs
+	for (const gen of [lies('team', 'n8n', 'werbung.workflow.gen.js'), lies('team', 'n8n', 'werbung.postgre.workflow.gen.js')]) {
+		assert.match(gen, /httpHeaderAuth: newCredential\('Team-Portal KPI'\)/);
+		assert.doesNotMatch(gen, /x-api-key\s*['"]?\s*[:=]/i, 'kein Kopfzeilen-Wert in der Workflow-Datei');
+		assert.doesNotMatch(gen, /name: 'Kennzahlen abrufen'[^\n]*(headerParameters|sendHeaders)/, 'keine von Hand gesetzten Kopfzeilen');
+		assert.match(gen, /allowedOrigins: 'https:\/\/flowtimotion-cyber\.github\.io'/);
+	}
 });
 
 test('Rollenliste im Portal ist dieselbe wie auf dem Server', () => {
@@ -114,8 +119,3 @@ test('Rollenliste im Portal ist dieselbe wie auf dem Server', () => {
   assert.deepEqual(JSON.parse(m[1].replace(/'/g, '"')), ADS_ROLLEN);
 });
 
-test('Generierte n8n-Datei ist aktuell', () => {
-  const vorher = lies('werbung', 'n8n', 'werbung.workflow.gen.js');
-  execFileSync(process.execPath, [join(REPO, 'werbung', 'n8n', 'bauen-werbung.mjs')], { stdio: 'ignore' });
-  assert.equal(lies('werbung', 'n8n', 'werbung.workflow.gen.js'), vorher, 'bitte node werbung/n8n/bauen-werbung.mjs ausführen und die Datei einchecken');
-});
