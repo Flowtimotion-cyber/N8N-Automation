@@ -1,0 +1,162 @@
+// Tests für team/n8n/C_ReaktivierungAntwort.js und die Karsten-Brücke „VERTRIEB: Reaktivierung Antwort → Portal-Aufgabe“ in beiden
+// Varianten (team/n8n/bauen-reaktivierung-antwort.mjs). Start: npm run test:team:reaktivierung-antwort
+//   1. Gleichheit mit der bisherigen Fassung (vertrieb/n8n/reaktivierung-antwort-portal.workflow.js, live seit 01.12.2026 bis auf das Secret
+//      gleich): „Eingang prüfen“ und „Ergebnis auswerten“ laufen in vm mit denselben zufälligen Eingaben wie C_ReaktivierungAntwort.
+//   2. Workflow im Simulator: PostgreSQL (PGlite: Token des Agenten aus der Datenbank) und Supabase; die Portal-API wird gespielt.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import vm from 'node:vm';
+import { C_ReaktivierungAntwort } from '../n8n/C_ReaktivierungAntwort.js';
+import { sdkBauen, VARIANTEN, PLATZHALTER } from '../n8n/bauen-reaktivierung-antwort.mjs';
+import { schemaText } from '../server/pg-schema.mjs';
+import { workflowLaden, ausfuehren } from './n8n-simulator.mjs';
+
+const R = C_ReaktivierungAntwort;
+const pfad = rel => new URL(rel, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+const ALT_WF = workflowLaden(pfad('../../vertrieb/n8n/reaktivierung-antwort-portal.workflow.js'));
+const alt = name => ALT_WF.knoten.get(name).config.parameters.jsCode;
+const SECRET = 'test-geheim-123';
+const kopie = x => JSON.parse(JSON.stringify(x));
+
+// Alter Code in vm; Date.now und new Date() liefern die feste Zeit jetzt
+const altLaufen = (name, { jetzt = 0, knoten = {}, eingabe = [], speicher = {} } = {}) => {
+	const $ = n => ({ first: () => knoten[n][0], all: () => knoten[n] });
+	const FesteZeit = class extends Date {
+		constructor(...a) { if (a.length) super(...a); else super(jetzt); }
+		static now() { return jetzt; }
+	};
+	const code = name === 'Eingang prüfen' ? alt(name).replace("'" + PLATZHALTER + "'", "'" + SECRET + "'") : alt(name);
+	const ctx = vm.createContext({ $, $input: { first: () => eingabe[0], all: () => eingabe }, $getWorkflowStaticData: () => speicher, Date: FesteZeit, JSON, String, Number, Object, Array, RegExp, Math });
+	return kopie(vm.runInContext('(function(){\n' + code + '\n})()', ctx));
+};
+
+test('Gleichheit mit der bisherigen Fassung: Eingang prüfen (3000 Zufallsaufrufe, mit Dopplungssperre)', () => {
+	assert.ok(alt('Eingang prüfen').includes("'" + PLATZHALTER + "'"), 'alte Fassung hat den Platzhalter');
+	let s = 7122026 >>> 0;
+	const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+	const w = L => L[Math.floor(r() * L.length)];
+	const text = () => w(['Anna', '', null, 'anna@test.de', 'Ruf an: +49 170 1234567', '  Bernd   Brot ', 'A'.repeat(90), 'Müller GmbH & Co. KG', 'x 0171/123 45 67 y']);
+	const tags = () => w(['', null, 'reakt_2026-12_s1', 'REAKT_2026-12_S2A, foo', ['reakt_2026-12_a_fbw', 'x'], 'reakt_2026-12_gesperrt,reakt_2026-12_s1', 'reakt_2026-12_a_qcg', 'andere']);
+	let jetzt = Date.parse('2026-12-07T09:00:00.000Z');
+	const spAlt = {}, spNeu = {};
+	const arten = {};
+	for (let n = 0; n < 3000; n++) {
+		jetzt += Math.floor(r() * 3 * 3600000);
+		const felder = { vorname: text(), first_name: text(), betrieb: text(), company_name: text(), pipeline: w(['', 'qcg', ' FBW ', 'xyz', null]), tags: tags(),
+			kontakt_id: w(['', 'K1', 'K2', 'K3', 'K/4!', 'K' + n]), link: w(['', 'https://ki.crm-assistent.com/v2/x', 'https://boese.de/x', 'https://ki.crm-assistent.com/' + 'y'.repeat(400)]) };
+		const body = w([felder, { customData: felder }, { customData: 'kein Objekt', ...felder }, JSON.stringify(felder), 'kaputt{', null]);
+		const webhook = { headers: w([{ 'x-reakt-secret': SECRET }, { 'x-reakt-secret': SECRET }, { 'x-reakt-secret': SECRET }, {}, { 'x-reakt-secret': 'falsch' }, undefined]), body };
+		const a = altLaufen('Eingang prüfen', { jetzt, knoten: { 'Reaktivierung-Antwort': [{ json: webhook }] }, speicher: spAlt });
+		const neu = [{ json: kopie(R.eingang(kopie(webhook), SECRET, jetzt, spNeu)) }];
+		assert.deepEqual(neu, a, 'Fall ' + n);
+		assert.deepEqual(kopie(spNeu), kopie(spAlt), 'Speicher, Fall ' + n);
+		const k = a[0].json.aktion + ':' + a[0].json.code + ':' + (a[0].json.antwort && a[0].json.antwort.uebersprungen || '');
+		arten[k] = (arten[k] || 0) + 1;
+	}
+	for (const k of ['anlegen:undefined:', 'fehler:401:', 'fehler:200:gesperrt', 'fehler:200:doppelt']) assert.ok(arten[k] > 50, 'genug Fälle für ' + k + ' (' + arten[k] + ')');
+	// Platzhalter oder leeres Secret: immer 401
+	assert.equal(R.eingang({ headers: { 'x-reakt-secret': PLATZHALTER } }, PLATZHALTER, 0, {}).code, 401);
+	assert.equal(R.eingang({ headers: { 'x-reakt-secret': '' } }, '', 0, {}).code, 401);
+});
+
+test('Gleichheit mit der bisherigen Fassung: Ergebnis auswerten', () => {
+	const faelle = [{ statusCode: 200, body: { ok: true, id: 'a_1' } }, { statusCode: 200, body: '{"ok":true}' }, { statusCode: 200, body: { ok: false, fehler: 'Kein Zugang' } },
+		{ statusCode: 500, body: 'kaputt' }, {}, { statusCode: '201', body: { ok: true, id: 'a_2' } }, { statusCode: 403, body: { fehler: 'Agent darf das nicht' } }];
+	for (const f of faelle) assert.deepEqual([{ json: kopie(R.ergebnis(f)) }], altLaufen('Ergebnis auswerten', { eingabe: [{ json: f }] }), JSON.stringify(f));
+	assert.equal(R.token([{ mitglied_id: 'agent-claude', token: 'abc' }]), 'abc');
+	assert.equal(R.token([]), '');
+});
+
+test('Eingebetteter Code läuft ohne URL und require, n8n-Dateien sind aktuell, kein Secret darin', () => {
+	const lib = readFileSync(new URL('../n8n/C_ReaktivierungAntwort.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n').replace(/^export /gm, '');
+	const kiste = vm.createContext({ JSON, String, Number, Math, Array, Object, RegExp, Date });
+	vm.runInContext(lib + '\nthis.R = C_ReaktivierungAntwort;', kiste);
+	assert.equal(vm.runInContext('typeof URL + typeof require', kiste), 'undefinedundefined');
+	for (const [kennung, v] of Object.entries(VARIANTEN)) {
+		const gen = readFileSync(new URL('../n8n/' + v.gen, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+		assert.equal(gen, sdkBauen(kennung), v.gen + ' neu bauen: npm run team:bauen-reaktivierung-antwort');
+		assert.ok(gen.includes(JSON.stringify(lib.trim()).slice(1, -1)), kennung + ': C_ReaktivierungAntwort eingebettet');
+		assert.ok(gen.includes("const SECRET = '" + PLATZHALTER + "'"), kennung + ': nur der Platzhalter als Secret');
+		assert.doesNotMatch(gen, /test-[0-9a-f]{20,}|[0-9a-f]{40,}|service_role|eyJ[\w-]{20,}/, 'kein Secret, kein Schlüssel in der Datei');
+		assert.ok(gen.includes("path: '" + v.webhook + "'") && gen.includes("url: '" + v.portalApi + "'"));
+	}
+	assert.equal(VARIANTEN.postgre.portalApi, 'https://n8n.hm-storage.de/webhook/team-api-v2-pg');
+	assert.equal(VARIANTEN.supabase.portalApi, 'https://n8n.hm-storage.de/webhook/team-api-v2');
+});
+
+// ===== Workflow im Simulator =====
+const MIT_SECRET = kennung => {
+	const TMP = mkdtempSync(join(tmpdir(), 'reakt-test-'));
+	writeFileSync(join(TMP, 'wf.gen.js'), sdkBauen(kennung, { ungetestetErlauben: true }).replace("'" + PLATZHALTER + "'", "'" + SECRET + "'"));
+	return workflowLaden(join(TMP, 'wf.gen.js'));
+};
+// Gespielte Portal-API: legt die Aufgabe an, wenn das Token stimmt
+const portalApi = token => a => {
+	const b = JSON.parse(a.body);
+	return b.token === token && b.aktion === 'aufgabe_speichern' ? [{ statusCode: 200, ok: true, id: 'a_test1' }] : [{ statusCode: 403, ok: false, fehler: 'Kein Zugang.' }];
+};
+const ANRUF = { customData: { vorname: 'Testlead', betrieb: 'Test GmbH', tags: 'reakt_2026-12_s1', kontakt_id: 'TEST_R1', email: 'lead@test.de' } };
+
+test('Workflow PostgreSQL (PGlite): Token aus der Datenbank, Aufgabe für Karsten, Secret, gesperrt, doppelt', async t => {
+	let PGlite, pgcrypto;
+	try { ({ PGlite } = await import('@electric-sql/pglite')); ({ pgcrypto } = await import('@electric-sql/pglite/contrib/pgcrypto')); }
+	catch (e) { return t.skip('PGlite fehlt: ' + e.message); }
+	const pg = new PGlite({ extensions: { pgcrypto } });
+	await pg.exec(schemaText());
+	await pg.exec("update team_mitglieder set token = 'tok-agent' where mitglied_id = 'agent-claude'");
+	const wf = MIT_SECRET('postgre');
+	const speicher = {};
+	const lauf = (body, headers = { 'x-reakt-secret': SECRET }) => ausfuehren(wf, { body, headers, kontext: { $getWorkflowStaticData: () => speicher },
+		antworten: { 'Aufgabe anlegen (Portal-API v2)': portalApi('tok-agent') }, datenbank: async (sql, params) => (await pg.query(sql, params)).rows });
+
+	const r = await lauf(ANRUF);
+	assert.deepEqual([r.code, r.antwort], [200, { ok: true, aufgabe_id: 'a_test1', zustaendig: 'm_karsten' }]);
+	const api = r.anfragen.find(a => a.knoten === 'Aufgabe anlegen (Portal-API v2)');
+	assert.equal(api.url, 'https://n8n.hm-storage.de/webhook/team-api-v2-pg');
+	const b = JSON.parse(api.body);
+	assert.equal(b.token, 'tok-agent');
+	assert.deepEqual([b.daten.titel, b.daten.bearbeiter, b.daten.projekt, b.daten.prio, b.daten.skala], ['Reaktivierung: Testlead, Test GmbH hat geantwortet (QCG) – anrufen', ['m_karsten'], 'Vertrieb', 2, 10]);
+	assert.doesNotMatch(api.body, /lead@test\.de/, 'keine E-Mail ins Portal');
+
+	// Dieselbe Kontakt-ID gleich noch einmal: nichts anlegen
+	const r2 = await lauf(ANRUF);
+	assert.deepEqual([r2.code, r2.antwort], [200, { ok: true, uebersprungen: 'doppelt' }]);
+	assert.equal(r2.anfragen.length, 0);
+	// Gesperrt
+	const r3 = await lauf({ customData: { ...ANRUF.customData, kontakt_id: 'TEST_R2', tags: 'reakt_2026-12_gesperrt' } });
+	assert.deepEqual([r3.code, r3.antwort], [200, { ok: true, uebersprungen: 'gesperrt' }]);
+	// Falsches Secret: 401, keine Datenbank, keine Portal-API
+	const r4 = await lauf({ customData: { ...ANRUF.customData, kontakt_id: 'TEST_R3' } }, { 'x-reakt-secret': 'falsch' });
+	assert.deepEqual([r4.code, r4.antwort.ok], [401, false]);
+	assert.equal(r4.anfragen.length, 0);
+	// Agent ohne Code: Portal-API lehnt ab → 502 mit deren Meldung
+	await pg.exec("update team_mitglieder set token = null where mitglied_id = 'agent-claude'");
+	const r5 = await lauf({ customData: { ...ANRUF.customData, kontakt_id: 'TEST_R4' } });
+	assert.deepEqual([r5.code, r5.antwort], [502, { ok: false, fehler: 'Portal-API: Kein Zugang.' }]);
+	// Datenbank nicht da: Lauf bricht ab
+	await pg.exec('alter table team_mitglieder rename to team_mitglieder_weg');
+	await assert.rejects(lauf({ customData: { ...ANRUF.customData, kontakt_id: 'TEST_R5' } }), /Agenten-Token holen: .*team_mitglieder/);
+});
+
+test('Workflow Supabase: Aufrufe wie vorher, echte Datei gesperrt', async () => {
+	const wf = MIT_SECRET('supabase');
+	const r = await ausfuehren(wf, { body: ANRUF, headers: { 'x-reakt-secret': SECRET }, kontext: { $getWorkflowStaticData: () => ({}) },
+		antworten: { 'Agenten-Token holen': () => [{ mitglied_id: 'agent-claude', token: 'tok-sb' }], 'Aufgabe anlegen (Portal-API v2)': portalApi('tok-sb') } });
+	assert.deepEqual([r.code, r.antwort.ok], [200, true]);
+	const holen = r.anfragen.find(a => a.knoten === 'Agenten-Token holen');
+	assert.deepEqual([holen.methode, holen.url], ['GET', 'https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_mitglieder?select=mitglied_id,token&mitglied_id=eq.agent-claude']);
+	assert.equal(r.anfragen.find(a => a.knoten === 'Aufgabe anlegen (Portal-API v2)').url, 'https://n8n.hm-storage.de/webhook/team-api-v2');
+	// echte Datei: bis zum Test gegen Supabase gesperrt
+	const echt = workflowLaden(pfad('../n8n/' + VARIANTEN.supabase.gen));
+	const ohne = await ausfuehren(echt, { body: ANRUF, headers: { 'x-reakt-secret': PLATZHALTER }, kontext: { $getWorkflowStaticData: () => ({}) }, antworten: {} });
+	assert.equal(ohne.code, 401, 'Platzhalter als Secret wird nie angenommen');
+	// echte Datei mit eingesetztem Secret: Der Lauf bricht an der Sperre ab
+	const TMP = mkdtempSync(join(tmpdir(), 'reakt-echt-'));
+	writeFileSync(join(TMP, 'echt.gen.js'), readFileSync(pfad('../n8n/' + VARIANTEN.supabase.gen), 'utf8').replace("'" + PLATZHALTER + "'", "'" + SECRET + "'"));
+	const echtMit = workflowLaden(join(TMP, 'echt.gen.js'));
+	await assert.rejects(ausfuehren(echtMit, { body: ANRUF, headers: { 'x-reakt-secret': SECRET }, kontext: { $getWorkflowStaticData: () => ({}) },
+		antworten: { 'Agenten-Token holen': () => [{ mitglied_id: 'agent-claude', token: 'tok-sb' }] } }), /VORLÄUFIG gesperrt/);
+});

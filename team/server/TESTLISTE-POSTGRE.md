@@ -310,3 +310,27 @@ Kontrolle auf dem Server:
 - [x] **Q5** n8n: noch einmal „Execute workflow“. Erwartet: grüner Lauf, „Fällige bestimmen“ liefert nur `{ art: 'nichts' }` (Lisa und Max haben gerade eine Nachricht
   bekommen, Nina ist gesperrt, Olaf hat seinen Hinweis); es entstehen keine neuen Einträge in `kom_audit` und keine zweite Posteingangs-Nachricht.
 - [x] **Q6** Aufräumen: nichts zu tun (der Workflow ist nicht veröffentlicht). Die Testgespräche können bleiben; `pg-testdaten-nachfassen.sql` setzt sie bei Bedarf zurück.
+
+## R. Karsten-Brücke (Webhook `vertrieb-reaktivierung-antwort-pg`, nur simuliert)
+
+Antwortet ein alter Lead auf eine Reaktivierungs-Mail, ruft GoHighLevel die Brücke auf; sie legt über die Portal-API eine Aufgabe für Karsten an.
+GoHighLevel ruft weiter die Live-Brücke (Supabase). An die PostgreSQL-Variante schickt nur Claude Testaufrufe mit `node team/server/reakt-test.mjs`
+und einem eigenen TEST-Secret (steht schon in der Importdatei). Karsten (Test) hat keine Handynummer: Es geht keine WhatsApp raus.
+
+Vorher:
+1. Server: `psql "host=127.0.0.1 dbname=portal_dev user=portal_test" -f pg-testdaten-reaktivierung.sql` → Kontrolle zeigt `m_karsten` (Karsten (Test), aktiv) und `agent-claude` mit `hat_code = t`.
+2. n8n: Die Portal-API „TEAM: Portal-API v2 (PostgreSQL, Agenten)“ (Webhook `team-api-v2-pg`) muss veröffentlicht sein.
+3. n8n: `team/n8n/out/reaktivierung-antwort.postgre.workflow.json` importieren → „VERTRIEB: Reaktivierung Antwort → Portal-Aufgabe (PostgreSQL)“; Credential „Postgres account“
+   an „Agenten-Token holen“; Error Workflow „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“; **Publish**. (Die Live-Brücke ohne „PostgreSQL“ nicht anfassen.)
+   Dann Claude Bescheid geben.
+
+Claude schickt die Aufrufe und meldet, was zurückkam; du prüfst im Portal (mit `konfig.js` auf `postgre`).
+
+- [x] **R1** Falsches Secret (`reakt-test.mjs falsch`) → 401 „Kein gültiges Secret …“; im Portal entsteht nichts.
+- [x] **R2** Aufruf „Testlead“, „Test GmbH“, Tag `reakt_2026-12_s1`, Kontakt `TEST_R1` → 200 mit `aufgabe_id` und `zustaendig: m_karsten`.
+  Portal, Reiter Aufgaben: neue Aufgabe „Reaktivierung: Testlead, Test GmbH hat geantwortet (QCG) – anrufen“, Projekt Vertrieb, Bearbeiter **Karsten (Test)**
+  (nicht „Claude“!), Prio 2, fällig heute, erstellt von Claude. In der Beschreibung der Link zum GoHighLevel-Kontakt `TEST_R1`.
+- [x] **R3** Derselbe Aufruf gleich noch einmal → 200 mit `uebersprungen: doppelt`; keine zweite Aufgabe.
+- [x] **R4** Aufruf mit Tag `reakt_2026-12_gesperrt` (Kontakt `TEST_R2`) → 200 mit `uebersprungen: gesperrt`; keine Aufgabe.
+- [x] **R5** Aufruf mit Tag `reakt_2026-12_s2a` (Kontakt `TEST_R3`) → Aufgabe mit „(FBW)“ im Titel.
+- [x] **R6** n8n: keine roten Läufe der neuen Brücke; danach **unpublishen**. Die Test-Aufgaben können bleiben (`pg-testdaten-reaktivierung.sql` löscht sie).

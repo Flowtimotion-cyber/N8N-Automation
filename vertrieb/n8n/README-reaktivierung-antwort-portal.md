@@ -2,6 +2,12 @@
 
 Antwortet ein alter Tempakademie-Lead auf eine Reaktivierungs-Mail in GoHighLevel, legt diese Brücke im Team-Portal eine Aufgabe für Karsten an. Die WhatsApp an Karsten kommt dann automatisch vom bestehenden Workflow „KOM: WhatsApp an Team bei neuer Aufgabe“ (über den Supabase-Trigger `kom_aufgabe_zugewiesen`). Hier wird nichts Eigenes verschickt.
 
+> **Seit 07.12.2026:** Die Logik steht in `team/n8n/C_ReaktivierungAntwort.js`; der Generator `team/n8n/bauen-reaktivierung-antwort.mjs`
+> baut den Workflow für Supabase und für PostgreSQL (`npm run team:bauen-reaktivierung-antwort`, Test `npm run test:team:reaktivierung-antwort`).
+> Die Dateien hier bleiben als Fassung vom 01.12.2026 (Referenz für den Gleichheitstest); live läuft sie bis zur Umstellung weiter.
+> PostgreSQL-Variante: Webhook `vertrieb-reaktivierung-antwort-pg`, Portal-API `team-api-v2-pg`, TEST-Secret in `team/server/reakt-test.hide.json`
+> (Testaufrufe: `node team/server/reakt-test.mjs`), Testliste R in `team/server/TESTLISTE-POSTGRE.md`.
+
 ## Dateien
 
 | Datei | Was |

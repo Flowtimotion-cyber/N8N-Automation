@@ -117,7 +117,7 @@ export async function ausfuehren(wf, { body, antworten = {}, kontext = {}, daten
 			aus = [];
 			for (const i of indizes) {
 				const anfrage = { knoten: n.name, methode: auswerten(p.method, eingabe, i), url: auswerten(p.url, eingabe, i) };
-				if (p.sendBody) anfrage.body = auswerten(p.jsonBody, eingabe, i);
+				if (p.sendBody) anfrage.body = auswerten(p.jsonBody !== undefined ? p.jsonBody : p.body, eingabe, i);	// body: Rohtext (contentType raw)
 				const prefer = ((p.headerParameters && p.headerParameters.parameters) || []).find(h => h.name === 'Prefer');
 				if (prefer) anfrage.prefer = auswerten(prefer.value, eingabe, i);
 				anfragen.push(anfrage);
