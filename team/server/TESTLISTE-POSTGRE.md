@@ -530,3 +530,30 @@ Vorher:
 - [x] **Z4** `http://127.0.0.1:8788/modul-1-2/` → Level 8 → Schritt „Eigener Server: persönliches Angebot“ → ausfüllen, absenden →
   Aufgabe „Kurs-Angebotsanfrage: …“ im Portal, Telegram „🖥️ Neue Angebotsanfrage (eigener Server)“.
 - [x] **Z5** n8n → Data tables → Kurs_Anfragen: beide Testzeilen sind da (typ zugang/angebot) → danach löschen.
+
+## α. Störungswächter (zeitgesteuert, täglich 8 Uhr; hier nur von Hand gestartet, schreibt)
+
+Der Wächter liest die Fragen im Kurs-Chat (n8n-Data-Table **Kurs_Chatfragen**, wie live) und legt bei Störungsmeldungen eine
+Aufgabe für Claude (Prio 1, mit Kommentar) und bei Verbesserungsideen einen Vorschlag in portal_dev an; Timo bekommt je Meldung
+eine **Telegram-Nachricht**. Neu: **Von Hand gestartet** prüft er die Chatfragen der **letzten 2 Stunden** (live meldete ein Handstart
+nie etwas, weil n8n dabei die statischen Daten nicht speichert); zeitgesteuert merkt er sich wie bisher die zuletzt geprüfte Zeile.
+
+**Nicht veröffentlichen:** Solange der Live-Workflow „KURS: Störungswächter (Chat → Telegram + Portal-Aufgabe)“ läuft, bekäme Timo
+jede Meldung doppelt. Die PostgreSQL-Variante wird erst beim Umschalten veröffentlicht (und der Live-Workflow dann zurückgezogen).
+
+Vorher:
+1. n8n: `team/n8n/out/stoerungswaechter.postgre.workflow.json` importieren → „KURS: Störungswächter (Chat → Telegram + Portal-Aufgabe, PostgreSQL)“;
+   „Postgres account“ an „Aufgabe im Portal anlegen“, „Telegram Dialyse“ an „Telegram an Timo“; in „Chatfragen lesen“ muss die
+   Data Table **Kurs_Chatfragen** ausgewählt sein; Error Workflow „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“; speichern, **nicht** Publish.
+2. Proxy läuft, `DATENBANK = 'postgre'`, Strg+F5. Im Kurs angemeldet wie bei Y (Name und Kurscode). Timo vorher Bescheid geben.
+
+- [x] **α1** `http://127.0.0.1:8788/modul-1-2/` → Chat-Assistent unten rechts: eine Frage mit „… geht nicht“ stellen (z. B. „Der Weiter-Knopf
+  geht nicht“) und eine zweite mit einem Vorschlag (z. B. „Ein Vorschlag: die Schrift könnte größer sein“).
+- [x] **α2** n8n → den Workflow „(…, PostgreSQL)“ öffnen → **Execute workflow** (innerhalb von 2 Stunden nach α1) → alle Knoten grün;
+  „Störungen erkennen“ liefert zwei Meldungen, „Schreiben prüfen“ zeigt `geschrieben: 3`.
+- [x] **α3** Telegram an Timo: „⚠️ Mögliche Störung im Kurs“ mit deinen Fragen und der Antwort des Assistenten, und „💡 Verbesserungsidee aus dem Kurs-Chat“.
+- [x] **α4** Portal (Anna): [Aufgaben] → „Störung im Kurs: Der Weiter-Knopf geht nicht (<dein Name>)“, Prio 1, Label „🔥 Hohe Prio“, verantwortlich
+  Claude, im Verlauf „Automatisch angelegt aus dem Kurs-Chat (Störungswächter)“.
+- [x] **α5** Portal (Anna): [Vorschläge] → „💡 Kurs-Idee (Chat): Ein Vorschlag: …“, Bereich „Kurs & Teilnehmer“.
+- [x] **α6** Danach die Testaufgabe und den Testvorschlag im Portal löschen (oder erledigt setzen). Die Chatfragen in Kurs_Chatfragen dürfen bleiben
+  (das Kurs-Dashboard zeigt sie; bei Bedarf löschen).
