@@ -191,6 +191,15 @@ export async function ausfuehren(wf, { body, antworten = {}, kontext = {}, daten
 			anfragen.push({ knoten: n.name, tabelle });
 			const zeilen = f({ tabelle }) || [];
 			aus = zeilen.length ? zeilen.map(json => ({ json, pairedItem: { item: 0 } })) : (n.config.alwaysOutputData ? [{ json: {}, pairedItem: { item: 0 } }] : []);
+		} else if (n.type === 'n8n-nodes-base.notion') {
+			// Notion, nur Seiten einer Datenbank lesen (databasePage/getAll): Seiten aus antworten[Name]({ quelle }); leer mit alwaysOutputData → ein leeres Item
+			if (p.resource !== 'databasePage' || p.operation !== 'getAll') throw new Error('Simulator: Notion-Knoten „' + n.name + '“ kann nur databasePage/getAll');
+			const f = antworten[n.name];
+			if (!f) throw new Error('Keine Testantwort für Notion-Knoten „' + n.name + '“');
+			const quelle = p.dataSourceId && p.dataSourceId.value !== undefined ? p.dataSourceId.value : p.dataSourceId;
+			anfragen.push({ knoten: n.name, quelle });
+			const seiten = f({ quelle }) || [];
+			aus = seiten.length ? seiten.map(json => ({ json, pairedItem: { item: 0 } })) : (n.config.alwaysOutputData ? [{ json: {}, pairedItem: { item: 0 } }] : []);
 		} else if (n.type === 'n8n-nodes-base.executeWorkflow') {
 			// Unter-Workflow starten: wird nur mitgeschrieben (Test kann ihn mit items selbst laufen lassen); ohne Warten gehen die Items weiter
 			anfragen.push({ knoten: n.name, workflowId: p.workflowId && p.workflowId.value !== undefined ? p.workflowId.value : p.workflowId, items: eingabe.map(i => i.json) });

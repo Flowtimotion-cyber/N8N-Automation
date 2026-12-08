@@ -451,3 +451,24 @@ Vorher:
   „(Portal, PostgreSQL)“, im Live-Workflow kein neuer Lauf.
 - [x] **W2** Dan: derselbe Unterreiter zeigt dieselben Zahlen (keine Rollenprüfung, wie live).
 - [x] **W3** Claude fragt `team-web-pg` mit ungültigem und mit unbekanntem Code ab → jeweils 401 „Dein Zugang ist ungültig …“.
+
+## X. Klassenbuch (Webhook `team-klassenbuch-pg`, nur lesen)
+
+Der Workflow prüft Mitglied und Rolle in portal_dev und liest das Klassenbuch des TEMP-Kurses aus den **echten** Notion-Datenbanken
+(Kurstage und Teilnehmer, Zugangsdaten „Notion account“) – dieselben wie live. Er schreibt nichts. Sehen dürfen es nur `admin` und `dozent`.
+Das Portal wählt den Workflow jetzt wie die anderen nach `DATENBANK` in `docs/team/konfig.js` (`konfig.js?v=14`).
+
+Vorher:
+1. n8n: `team/n8n/out/klassenbuch.postgre.workflow.json` importieren → „TEAM: Klassenbuch (Notion → Portal, PostgreSQL)“;
+   „Postgres account“ an „Mitglied prüfen“, „Notion account“ an „Klassenbuch lesen“ und „Teilnehmer lesen“ (sollte schon eingetragen sein);
+   Error Workflow „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“; **Publish**.
+   (Den Live-Workflow „TEAM: Klassenbuch (Notion → Portal)“ nicht anfassen.)
+2. Portal über den Proxy mit `DATENBANK = 'postgre'` öffnen: Anna (admin), Ben (dozent), Dan (vertrieb).
+
+- [x] **X1** Anna: [Kurs & Teilnehmer] → Karte „📒 Klassenbuch KI-Kurs (TEMP.Akademie)“ mit Monaten, Kurstagen, Anwesenheit und Themen.
+  (Vergleich mit live nicht möglich – Live-Portal hängt an der Supabase-Sperre; Lauf vom 08.12.: 99 Kurstage Juli–Dezember, 15 Teilnehmer.) n8n: grüner Lauf im Workflow „(Notion → Portal, PostgreSQL)“, im Live-Workflow kein neuer Lauf.
+- [x] **X2** Anna: [Übersicht] → [Dashboard] → [Kurse & Teilnehmer] → Karte „Anwesenheit TEMP-Kurs je Woche“ mit Säulen.
+- [x] **X3** Ben: wie X1 – das Klassenbuch erscheint.
+- [x] **X4** Dan: in [Kurs & Teilnehmer] kein Klassenbuch; unter [Übersicht] → [Dashboard] → [Kurse & Teilnehmer] fehlt die Karte
+  „Anwesenheit TEMP-Kurs je Woche (%)“ ganz (nur für admin/dozent, wie live).
+- [x] **X5** Claude fragt `team-klassenbuch-pg` mit ungültigem und mit unbekanntem Code ab → jeweils 401 „Dein Zugang ist ungültig …“.

@@ -1,0 +1,190 @@
+{
+	"_quelle": "Live-Workflow „TEAM: Klassenbuch (Notion → Portal)“ (nej6aYHT2S7Ztip2, versionId 351a6e66-ec9b-4e94-908a-13755f720367, Stand 31.10.2026), am 08.12.2026 über den n8n-MCP gelesen. Referenz für team/n8n/C_Klassenbuch.js (Gleichheit alt/neu in team/test/klassenbuch.test.mjs).",
+	"id": "nej6aYHT2S7Ztip2",
+	"name": "TEAM: Klassenbuch (Notion → Portal)",
+	"description": "Team-Portal ↔ Notion: liefert das Klassenbuch des TEMP-Kurses (Kurstage, Anwesenheit, Themen) für Leitung und Dozenten. Nur lesen.",
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true,
+		"errorWorkflow": "pka7MaqDJwuhjHpY"
+	},
+	"nodes": [
+		{
+			"id": "1401e243-0fa0-45de-b1cc-7cb31fb48dc5",
+			"name": "Klassenbuch-API",
+			"type": "n8n-nodes-base.webhook",
+			"typeVersion": 2.1,
+			"position": [0, 96],
+			"parameters": {
+				"httpMethod": "POST",
+				"path": "team-klassenbuch",
+				"responseMode": "responseNode",
+				"options": {
+					"allowedOrigins": "https://flowtimotion-cyber.github.io"
+				}
+			},
+			"webhookId": "2306dcd9-300c-4ee9-9ae5-c4029ab7ebcd"
+		},
+		{
+			"id": "1af06b82-e9d2-43a8-80eb-1ead07072e3b",
+			"name": "Eingang",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [224, 96],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Liest die Anfrage aus dem Portal. Token nur in sauberer Form weitergeben.\nlet b = $('Klassenbuch-API').first().json.body || {};\nif (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { b = {}; } }\nconst t = String(b.token || '');\nreturn [{ json: { token: /^[a-f0-9]{20,64}$/.test(t) ? t : 'ungueltig', aktion: String(b.aktion || ''), daten: (b.daten && typeof b.daten === 'object') ? b.daten : {} } }];\n"
+			}
+		},
+		{
+			"id": "be46f9c6-a41b-4e08-b67b-c4e2e57fa959",
+			"name": "Mitglied prüfen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [448, 96],
+			"parameters": {
+				"method": "GET",
+				"url": "={{ 'https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_mitglieder?select=mitglied_id,name,rolle,status,typ&token=eq.' + $json.token }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {}
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true,
+			"onError": "continueRegularOutput",
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"id": "dc0e2fba-c44c-4a4b-8dbb-21cadc72d22d",
+			"name": "Zugang prüfen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [672, 96],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Klassenbuch (TEMP-Kurs) fürs Team-Portal: nur Leitung und Dozenten.\nconst E = $('Eingang').first().json;\nlet ich = $('Mitglied prüfen').all().map(i => i.json).find(m => m && m.mitglied_id);\nif (!ich && $execution.mode === 'test' && E.daten && E.daten._test === true) ich = { mitglied_id: 'test', rolle: 'admin', status: 'aktiv' };\nconst raus = (code, fehler) => [{ json: { weiter: 0, code, antwort: { ok: false, fehler } } }];\nif (!ich || ich.status === 'gesperrt' || (E.token === 'ungueltig' && ich.mitglied_id !== 'test')) return raus(401, 'Dein Zugang ist ungültig. Bitte lade das Portal neu.');\nif (!['admin', 'dozent'].includes(ich.rolle)) return raus(403, 'Das Klassenbuch sehen nur die Kursleitung und die Dozenten.');\nreturn [{ json: { weiter: 1 } }];\n"
+			}
+		},
+		{
+			"id": "c420312b-775b-437d-ad6e-fc74be3edb57",
+			"name": "Erlaubt?",
+			"type": "n8n-nodes-base.switch",
+			"typeVersion": 3.2,
+			"position": [896, 96],
+			"parameters": {
+				"mode": "expression",
+				"numberOutputs": 2,
+				"output": "={{ $json.weiter ? 1 : 0 }}"
+			}
+		},
+		{
+			"id": "85a309bc-48b9-48ce-86b8-ec670fcff805",
+			"name": "Fehler senden",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [1120, 0],
+			"parameters": {
+				"respondWith": "json",
+				"responseBody": "={{ JSON.stringify($json.antwort) }}",
+				"options": {
+					"responseCode": "={{ $json.code }}"
+				}
+			}
+		},
+		{
+			"id": "8140eb01-c64e-4c77-acc5-0b3aa96aa2c8",
+			"name": "Klassenbuch lesen",
+			"type": "n8n-nodes-base.notion",
+			"typeVersion": 3,
+			"position": [1120, 192],
+			"parameters": {
+				"resource": "databasePage",
+				"operation": "getAll",
+				"dataSourceId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "9615841b-ea00-4f88-a18e-fa965650bfe6"
+				},
+				"returnAll": true,
+				"options": {}
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true,
+			"credentials": {
+				"notionApi": {
+					"id": "DfG1Stn3CzVxMVrg",
+					"name": "Notion account"
+				}
+			}
+		},
+		{
+			"id": "30ea3968-b321-4f54-86ac-2ed610049644",
+			"name": "Teilnehmer lesen",
+			"type": "n8n-nodes-base.notion",
+			"typeVersion": 3,
+			"position": [1344, 192],
+			"parameters": {
+				"resource": "databasePage",
+				"operation": "getAll",
+				"dataSourceId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "50f98396-4a28-43cf-b84d-a1579637102d"
+				},
+				"returnAll": true,
+				"options": {}
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true,
+			"credentials": {
+				"notionApi": {
+					"id": "DfG1Stn3CzVxMVrg",
+					"name": "Notion account"
+				}
+			}
+		},
+		{
+			"id": "41c10dac-0060-4c4a-9b26-091d634d3c4a",
+			"name": "Antwort bauen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [1568, 192],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Baut die Klassenbuch-Daten für das Portal (ohne E-Mail-Adressen).\nconst v = (o, k) => { const x = o['property_' + k]; return x == null ? '' : x; };\nconst zeile = /^(.+?) \\(([^)]*)\\): (\\S+)–(\\S+) · (\\d+) Min · (\\d+)% · (.+)$/;\nconst tage = $('Klassenbuch lesen').all().map(i => i.json).filter(o => o && o.id).map(o => {\n  const d = v(o, 'datum'); const datum = String((d && d.start) || d || '').slice(0, 10);\n  const text = String(v(o, 'anwesenheit_auto') || '');\n  const personen = text.split('\\n').map(z => zeile.exec(z.trim())).filter(Boolean).map(m => ({ name: m[1], soll: m[2], von: m[3], bis: m[4], minuten: Number(m[5]), abdeckung: Number(m[6]), status: m[7].includes('erfüllt') ? 'erfüllt' : 'rücksprache' }));\n  const ende = /Meeting-Ende: (\\S+)/.exec(text);\n  const unbekannt = /Unbekannt: (.+)/.exec(text);\n  return { id: o.id, datum, kurstag: v(o, 'kurstag') || o.name || datum, kw: Number(v(o, 'kw')) || null, status: v(o, 'status') || '', anwesend: Number(v(o, 'anwesend')) || 0, tn_gesamt: Number(v(o, 'tn_gesamt')) || 0,\n    abwesend: v(o, 'abwesend') && v(o, 'abwesend') !== '—' ? String(v(o, 'abwesend')).split(',').map(s => s.trim()).filter(Boolean) : [],\n    ruecksprache: v(o, 'rücksprache') && v(o, 'rücksprache') !== '—' ? String(v(o, 'rücksprache')).split(',').map(s => s.trim()).filter(Boolean) : [],\n    thema: String(v(o, 'thema') || ''), zusammenfassung: String(v(o, 'zusammenfassung') || '').slice(0, 4000), meeting_ende: ende ? ende[1] : '', unbekannt: unbekannt ? unbekannt[1] : '', personen };\n}).filter(t => t.datum).sort((a, b) => b.datum.localeCompare(a.datum));\nconst teilnehmer = $('Teilnehmer lesen').all().map(i => i.json).filter(o => o && o.id).map(o => {\n  const aktiv = v(o, 'aktiv'); const ab = v(o, 'dabei_ab');\n  return { name: String(v(o, 'name') || o.name || '').trim(), rolle: String(v(o, 'rolle') || ''), aktiv: aktiv === true || aktiv === 'true' || aktiv === '__YES__', soll: String(v(o, 'soll_zeit') || ''), ab: String((ab && ab.start) || ab || '').slice(0, 10) };\n}).filter(t => t.name && t.rolle === 'Teilnehmer').sort((a, b) => a.name.localeCompare(b.name));\nreturn [{ json: { code: 200, antwort: { ok: true, tage, teilnehmer, stand: new Date().toISOString() } } }];\n"
+			}
+		},
+		{
+			"id": "4d8bb6bb-f077-4aaf-8adf-be087331f0ae",
+			"name": "Antwort senden",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [1792, 192],
+			"parameters": {
+				"respondWith": "json",
+				"responseBody": "={{ JSON.stringify($json.antwort) }}",
+				"options": {
+					"responseCode": "={{ $json.code }}"
+				}
+			}
+		}
+	],
+	"connections": {
+		"Klassenbuch-API": { "main": [[{ "node": "Eingang", "type": "main", "index": 0 }]] },
+		"Eingang": { "main": [[{ "node": "Mitglied prüfen", "type": "main", "index": 0 }]] },
+		"Mitglied prüfen": { "main": [[{ "node": "Zugang prüfen", "type": "main", "index": 0 }]] },
+		"Zugang prüfen": { "main": [[{ "node": "Erlaubt?", "type": "main", "index": 0 }]] },
+		"Erlaubt?": { "main": [[{ "node": "Fehler senden", "type": "main", "index": 0 }], [{ "node": "Klassenbuch lesen", "type": "main", "index": 0 }]] },
+		"Klassenbuch lesen": { "main": [[{ "node": "Teilnehmer lesen", "type": "main", "index": 0 }]] },
+		"Teilnehmer lesen": { "main": [[{ "node": "Antwort bauen", "type": "main", "index": 0 }]] },
+		"Antwort bauen": { "main": [[{ "node": "Antwort senden", "type": "main", "index": 0 }]] }
+	}
+}

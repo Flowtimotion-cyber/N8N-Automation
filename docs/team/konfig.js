@@ -115,6 +115,12 @@ function teamPortalKonfig() {
 		supabase: { url: N8N_WEBHOOK_BASIS + 'team-web',    workflow: 'TEAM: Webseiten-Statistik (Portal)',             id: 'mkgTfndZQnmnpsdW' },
 		postgre:  { url: N8N_WEBHOOK_BASIS + 'team-web-pg', workflow: 'TEAM: Webseiten-Statistik (Portal, PostgreSQL)', id: '' }
 	};
+	// Klassenbuch des TEMP-Kurses ([Kurs & Teilnehmer] und [Übersicht] → [Dashboard] → [Kurse & Teilnehmer]; Daten aus Notion, die Datenbank nur
+	// für „Mitglied prüfen“) je Variante (team/n8n/bauen-klassenbuch.mjs)
+	const KB_API = {
+		supabase: { url: N8N_WEBHOOK_BASIS + 'team-klassenbuch',    workflow: 'TEAM: Klassenbuch (Notion → Portal)',             id: 'nej6aYHT2S7Ztip2' },
+		postgre:  { url: N8N_WEBHOOK_BASIS + 'team-klassenbuch-pg', workflow: 'TEAM: Klassenbuch (Notion → Portal, PostgreSQL)', id: '' }
+	};
 	// ChatGPT-Werbung (Register „ChatGPT-Werbung“, nur Admins) je Variante (team/n8n/bauen-werbung.mjs)
 	const WERBUNG_API = {
 		supabase: { url: N8N_WEBHOOK_BASIS + 'team-ads',    workflow: 'TEAM: ChatGPT-Werbung (Portal)',             id: '0zGdfWautIznsbFU' },
@@ -188,8 +194,8 @@ function teamPortalKonfig() {
 			webseite:    Object.prototype.hasOwnProperty.call(WEB_API, DATENBANK) ? WEB_API[DATENBANK] : WEB_API.supabase,
 			// Register „ChatGPT-Werbung“ (nur Admins); Workflow je nach DATENBANK (oben). → index.html: ADS_API
 			werbung:     Object.prototype.hasOwnProperty.call(WERBUNG_API, DATENBANK) ? WERBUNG_API[DATENBANK] : WERBUNG_API.supabase,
-			// Register „Kurs & Teilnehmer“ (Klassenbuch aus Notion). → index.html: KB_API
-			klassenbuch: { url: N8N_WEBHOOK_BASIS + 'team-klassenbuch', workflow: 'TEAM: Klassenbuch (Notion → Portal)',                 id: 'nej6aYHT2S7Ztip2' },
+			// [Kurs & Teilnehmer] (Klassenbuch aus Notion), Workflow je nach DATENBANK (oben). → index.html: KB_API
+			klassenbuch: Object.prototype.hasOwnProperty.call(KB_API, DATENBANK) ? KB_API[DATENBANK] : KB_API.supabase,
 			// Register „Social Media“ (Uploads und Ideen). → index.html: SOCIAL_API
 			// Workflow je nach DATENBANK (oben). → index.html: SOCIAL_API
 			social:      Object.prototype.hasOwnProperty.call(SOCIAL_API, DATENBANK) ? SOCIAL_API[DATENBANK] : SOCIAL_API.supabase,
