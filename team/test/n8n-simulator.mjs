@@ -183,8 +183,24 @@ export async function ausfuehren(wf, { body, antworten = {}, kontext = {}, daten
 			// Warten (im Test ohne Pause) und „nichts tun“ geben die Items unverändert weiter
 			aus = eingabe;
 		} else if (n.type === 'n8n-nodes-base.dataTable') {
-			// n8n-Data-Table, nur Zeilen lesen (row/get): Zeilen aus antworten[Name]({ tabelle }); leer mit alwaysOutputData → ein leeres Item
-			if (p.resource !== 'row' || p.operation !== 'get') throw new Error('Simulator: Data-Table-Knoten „' + n.name + '“ kann nur row/get');
+			// n8n-Data-Table. Zeilen lesen (row/get): Zeilen aus antworten[Name]({ tabelle }); leer mit alwaysOutputData → ein leeres Item.
+			// Zeile einfügen (row/insert): je Item die Spalten auswerten und mitschreiben ({ knoten, tabelle, zeile }); Ausgabe wie n8n die
+			// eingefügte Zeile (mit id), oder was antworten[Name]({ tabelle, zeile }) liefert (z. B. [{ $fehler }] → Abbruch)
+			if (p.resource === 'row' && p.operation === 'insert') {
+				const tabelle = p.dataTableId && p.dataTableId.value !== undefined ? p.dataTableId.value : p.dataTableId;
+				const spalten = (p.columns && p.columns.value) || {};
+				aus = eingabe.map((item, i) => {
+					const zeile = Object.fromEntries(Object.entries(spalten).map(([k, v]) => [k, auswerten(v, eingabe, i)]));
+					anfragen.push({ knoten: n.name, tabelle, zeile });
+					const a = antworten[n.name] ? antworten[n.name]({ tabelle, zeile }) : null;
+					if (a && a[0] && a[0].$fehler) throw new Error(String(a[0].$fehler));
+					return { json: (a && a[0]) || { id: i + 1, ...zeile }, pairedItem: { item: i } };
+				});
+				ausgaben[n.name] = aus;
+				for (const z of nachfolger(n, 0)) if (aus.length) await laufen(z, aus);
+				return;
+			}
+			if (p.resource !== 'row' || p.operation !== 'get') throw new Error('Simulator: Data-Table-Knoten „' + n.name + '“ kann nur row/get und row/insert');
 			const f = antworten[n.name];
 			if (!f) throw new Error('Keine Testantwort für Data-Table-Knoten „' + n.name + '“');
 			const tabelle = p.dataTableId && p.dataTableId.value !== undefined ? p.dataTableId.value : p.dataTableId;

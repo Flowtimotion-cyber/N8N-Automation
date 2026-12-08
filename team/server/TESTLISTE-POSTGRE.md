@@ -504,3 +504,29 @@ Vorher:
   Gegenprobe mit „✨ Idee / unklar“: Titel „💡 Kurs-Idee: …“.
 - [x] **Y7** Startseite `http://127.0.0.1:8788/` zeigt die neuesten Community-Fragen (aus portal_dev, nicht aus Supabase).
 - [x] **Y8** Claude fragt `kurs-community-pg` mit falschem Kurscode und ohne Teilnehmer-ID ab → 403 bzw. 400 mit Text, nichts gespeichert. (08.12.: 403 / 400 / 403 wie erwartet.)
+
+## Z. Kurs-Anfragen (Webhook `kurs-anfrage-pg`, Kursseiten Modul 1.2 und 1.3, schreibt)
+
+Der Workflow legt zu jeder Zugangs- oder Angebotsanfrage eine Portal-Aufgabe für Timo samt Kommentar in portal_dev an
+(`team_aufgaben`, `team_aufgaben_verlauf`). Die Anfrage selbst landet wie live in der **echten** n8n-Data-Table **Kurs_Anfragen**
+(die auch das Kurs-Dashboard zeigt), und Timo bekommt wie live eine **Telegram-Nachricht** – Timo vorher Bescheid geben, Testzeilen
+danach in Kurs_Anfragen löschen. Die Seiten Modul 1.2 und 1.3 nehmen den Webhook jetzt nach `DATENBANK` (`konfig.js?v=16`).
+Neu gegenüber live: Scheitert die Portal-Aufgabe, wird kein Kommentar mehr versucht; der Fehler-Workflow meldet sich mit dem Grund.
+
+Vorher:
+1. n8n: `team/n8n/out/kurs-anfrage.postgre.workflow.json` importieren → „KURS: Anfragen von der Kursseite (Zugang + Angebot, PostgreSQL)“;
+   „Postgres account“ an „Portal-Aufgabe anlegen“ und „Portal-Verlauf anlegen“, „Telegram Dialyse“ an „Kursleitung per Telegram informieren“;
+   im Knoten „In Anfragen-Tabelle speichern“ muss die Data Table **Kurs_Anfragen** ausgewählt sein;
+   Error Workflow „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“; **Publish**.
+   (Den Live-Workflow „KURS: Anfragen von der Kursseite (Zugang + Angebot)“ nicht anfassen.)
+2. Proxy läuft, `DATENBANK = 'postgre'`, Strg+F5. Im Kurs angemeldet wie bei Y (Name und Kurscode).
+
+- [x] **Z1** `http://127.0.0.1:8788/modul-1-2/` → Level 1 „Dein Zugang zur Kurs-Instanz“ → Schritt „Zugang anfordern“ → Name und eine
+  Test-Adresse eintragen, absenden → Bestätigung auf der Seite. n8n: grüner Lauf im Workflow „(…, PostgreSQL)“, im Live-Workflow keiner.
+- [x] **Z2** Telegram an Timo „🔑 Neue Zugangsanfrage“ mit Kurs und E-Mail. (08.12.: laut Ausführung 207100 von Telegram angenommen.)
+- [x] **Z3** Portal (Anna): [Aufgaben] → neue Aufgabe „Kurs-Zugang freischalten: <Test-Adresse>“ (Prio 1, Label Kurs, Projekt „Kurs Modul 1“; „Kurs:“ in der Beschreibung ist die Seite, also „Modul 1.2“),
+  Beschreibung mit Kurs, Name, E-Mail und „So geht es weiter“, im Verlauf der Kommentar „@Timo neue Zugangsanfrage aus dem Kurs von …“.
+  (Verantwortlich ist `m_timo`, den es in portal_dev nicht gibt – darum steht sie nicht unter „Für dich“.)
+- [x] **Z4** `http://127.0.0.1:8788/modul-1-2/` → Level 8 → Schritt „Eigener Server: persönliches Angebot“ → ausfüllen, absenden →
+  Aufgabe „Kurs-Angebotsanfrage: …“ im Portal, Telegram „🖥️ Neue Angebotsanfrage (eigener Server)“.
+- [x] **Z5** n8n → Data tables → Kurs_Anfragen: beide Testzeilen sind da (typ zugang/angebot) → danach löschen.

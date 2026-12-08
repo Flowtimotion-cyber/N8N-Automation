@@ -60,6 +60,8 @@
     "test:team:klassenbuch": "node --test team/test/klassenbuch.test.mjs",
     "team:bauen-kurs-community": "node team/n8n/bauen-kurs-community.mjs",
     "test:team:kurs-community": "node --test team/test/kurs-community.test.mjs",
+    "team:bauen-kurs-anfrage": "node team/n8n/bauen-kurs-anfrage.mjs",
+    "test:team:kurs-anfrage": "node --test team/test/kurs-anfrage.test.mjs",
     "team:bauen": "node team/n8n/bauen.mjs",
     "test:team": "node --test team/test/portal-api.test.mjs",
     "test:team:pg": "node --test team/test/portal-api.pg.test.mjs team/test/fehler-meldung.test.mjs",
