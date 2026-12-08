@@ -609,3 +609,25 @@ Vorher:
 - [x] **γ6** Erneut **Execute workflow** → nur der Hinweis zu Dan (unterer Zweig, nichts gespeichert); Clara wird nicht doppelt abgeschlossen.
 - [x] **γ7** Portal (Anna): Dans Eintrag freigeben → **Execute workflow** → Telegram mit Dan unter „Abgeschlossen“; ein weiterer Lauf
   danach schickt nichts mehr.
+
+## δ. Klassenbuch – Wochenlauf, Spalte Dozent (liest Zoom, Notion und Team-Portal; Testfassung schreibt nichts)
+
+Vom Klassenbuch-Wochenlauf hingen nur die zwei Leseknoten für die Spalte **Dozent** an Supabase („Team-Zeiten lesen“, „Team-Mitglieder
+lesen“). Die PostgreSQL-Fassung ersetzt genau diese zwei durch „Team-Auftrag“ + zwei Postgres-Knoten; alles andere ist wörtlich der
+Live-Workflow. Der Live-Workflow enthält Zoom-Konto und Namen und liegt darum **nicht im Repo**, sondern nur lokal in
+`team/n8n/out/klassenbuch-wochenlauf.live.json`; `npm run team:bauen-klassenbuch-wochenlauf` baut daraus zwei Dateien:
+- `…postgre-test.workflow.json` – **zum Testen:** ohne Zeitplan, die drei Notion-Schreibknoten ausgeschaltet (das echte Klassenbuch bleibt unberührt)
+- `…postgre.workflow.json` – für das Umschalten später (schreibt ins echte Klassenbuch; nie neben der Live-Fassung veröffentlichen)
+
+Vorher:
+1. n8n: `team/n8n/out/klassenbuch-wochenlauf.postgre-test.workflow.json` importieren → „TEST: Klassenbuch – Wochenlauf (Produktiv, PostgreSQL)“;
+   prüfen: Zoom-Zugang an „Zoom Token holen“ (Basic Auth, heißt in n8n irreführend „Unnamed credential“), „Notion account“ an den Notion-Knoten, „Postgres account“ an „Team-Zeiten lesen“ und
+   „Team-Mitglieder lesen“; „Klassenbuch aktualisieren“, „Klassenbuch anlegen“ und „Kursgruppen ergänzen“ sind ausgegraut. Speichern, **nicht** Publish.
+2. Proxy läuft, `DATENBANK = 'postgre'`, Strg+F5.
+
+- [x] **δ1** Portal (Ben, Rolle Dozent): [Arbeitszeit] → Eintrag an einem **Kurstag der letzten 7 Tage** (ein Tag, an dem das Zoom-Kurs-Meeting
+  stattfand), Tätigkeit mit dem Wort „Dozent“ (z. B. „Dozent Modul 1“).
+- [x] **δ2** n8n → Test-Workflow → **Execute workflow** → alle aktiven Knoten grün; „Team-Zeiten lesen“ zeigt Bens Eintrag
+  (mitglied_id, datum, taetigkeit), „Team-Mitglieder lesen“ die Mitglieder aus portal_dev mit Rolle.
+- [x] **δ3** „Kursgruppen & Dozent“ → Ausgabe: am Tag aus δ1 `dozent` = „Ben Beispiel“, an den anderen Kurstagen „Timo“; `team_ok` = true.
+- [x] **δ4** Notion-Klassenbuch unverändert (die Schreibknoten sind aus).
