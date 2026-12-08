@@ -1480,7 +1480,7 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 				zurFreigabe.slice(0, 5).map(postRow).join('') + '</div>' : '') +
 			'<div id="fuerDich"></div>' +
 			dashHtml() +
-			'<div class="card" style="padding:0;overflow:hidden"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:14px 20px 6px"><h2 style="margin:0">🛰️ KI Office: Kontrollraum</h2><button class="btn ghost" data-goto="office">Zum KI Office →</button></div><iframe class="offFrame" style="height:560px" src="' + OFFICE + '?einbetten=1&nur=buero#/tab/buero" title="Kontrollraum des KI Office (eingebettet)" loading="lazy"></iframe></div>' +
+			'<div class="card" style="padding:0;overflow:hidden"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:14px 20px 6px"><h2 style="margin:0">🛰️ KI Office: Kontrollraum</h2><button class="btn ghost" data-goto="office">Zum KI Office →</button></div><iframe class="offFrame" data-max="500" style="height:500px" src="' + OFFICE + '?einbetten=1&nur=buero#/tab/buero" title="Kontrollraum des KI Office (eingebettet)" loading="lazy"></iframe></div>' +
 			'<div class="grid"><div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><h2>Meine Aufgaben</h2><button class="btn sec" data-neu>+ Aufgabe</button></div>' +
 			(meine.length ? meine.slice(0, 7).map(taskRow).join('') : '<p class="empty">Nichts offen. Stark!</p>') +
 			(meine.length > 7 ? '<button class="btn ghost" data-goto="aufgaben">Alle ' + meine.length + ' ansehen →</button>' : '') + '</div>' +
@@ -5558,8 +5558,10 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 
 	// ---------- KI Office (eigene Seite unter ../office/, gleicher Token) ----------
 	const OFFICE = KONFIG.adressen.office;
-	// Das eingebettete Office meldet seine Höhe (gleiche Herkunft; andere Absender werden ignoriert)
-	window.addEventListener('message', e => { if (e.origin !== location.origin || !e.data || e.data.typ !== 'ko-hoehe') return; document.querySelectorAll('iframe.offFrame').forEach(f => { if (f.contentWindow === e.source) f.style.height = Math.min(Math.max(Number(e.data.hoehe) || 0, 320), 4000) + 'px'; }); });
+	// Eingebettetes KI Office meldet seine Höhe (ko-hoehe). Höchstens 4000 px; das Widget in der Übersicht vorläufig höchstens data-max (500 px),
+	// solange der Kontrollraum ohne Funktion ist (Office vertagt, 08.12.2026) – dort wuchs es sonst minutenlang. Darüber scrollt das iframe selbst.
+	// Nur gleiche Herkunft; andere Absender werden ignoriert.
+	window.addEventListener('message', e => { if (e.origin !== location.origin || !e.data || e.data.typ !== 'ko-hoehe') return; document.querySelectorAll('iframe.offFrame').forEach(f => { if (f.contentWindow === e.source) f.style.height = Math.min(Math.max(Number(e.data.hoehe) || 0, 320), Number(f.dataset.max) || 4000) + 'px'; }); });
 	const OFFICE_API = WH.office.url;
 	// ---------- Office-API aus dem Portal (gleicher Token) ----------
 	// Freigaben, Abnahmen und Rückfragen erscheinen gesammelt in der Box „Für dich“ (fuerDichKarte, fdPruefen).
