@@ -231,12 +231,13 @@ export async function ausfuehren(wf, { body, antworten = {}, kontext = {}, daten
 				return { json: (antworten[n.name] ? antworten[n.name](anfrage)[0] : null) || { ok: true }, pairedItem: { item: i } };
 			});
 		} else if (n.type === 'n8n-nodes-base.if') {
-			// Bedingungen „boolean true“ und „string equals“, auf dem ersten Item
+			// Bedingungen „boolean true“, „string equals“ und „number gt“, auf dem ersten Item
 			const c = p.conditions;
 			const wahr = x => {
 				const op = x.operator || {};
 				if (op.type === 'boolean' && op.operation === 'true') return auswerten(x.leftValue, eingabe) === true;
 				if (op.type === 'string' && op.operation === 'equals') return String(auswerten(x.leftValue, eingabe)) === String(auswerten(x.rightValue, eingabe));
+				if (op.type === 'number' && op.operation === 'gt') return Number(auswerten(x.leftValue, eingabe)) > Number(auswerten(x.rightValue, eingabe));
 				throw new Error('Simulator: Bedingung nicht abgebildet');
 			};
 			const ja = c.combinator === 'or' ? c.conditions.some(wahr) : c.conditions.every(wahr);

@@ -581,3 +581,31 @@ Vorher:
 - [x] **β4** Portal (Anna): [Arbeitszeit] → die Einträge von Clara und Dan freigeben → in n8n erneut **Execute workflow** →
   „Übersicht bauen“ ohne Ausgabe, keine Telegram-Nachricht.
 - [ ] **β5** Testeinträge im Portal löschen (falls gewünscht). (08.12.: bleiben vorerst stehen.)
+
+## γ. Monatsabschluss Arbeitszeit (zeitgesteuert, täglich 8 Uhr an Tag 1–10; hier von Hand gestartet, schreibt)
+
+An den ersten 10 Tagen eines Monats schließt der Workflow den Vormonat je Person **mit Vertrag** ab, sobald alle ihre Stunden des
+Vormonats freigegeben sind (Zeile in `team_abrechnung`: gearbeitet, ausgezahlt, Überstundenkonto); fehlen Freigaben, bekommt Timo einen
+Hinweis (**echte Telegram-Nachricht**). Nach Tag 10 tut er nichts – der Test geht also nur am 1.–10. eines Monats.
+Neu: Scheitert das Speichern, bricht der Lauf mit dem Grund ab (live meldete er trotzdem „Abgeschlossen“).
+
+**Nicht veröffentlichen:** Solange „TEAM: Monatsabschluss Arbeitszeit“ live läuft, bekäme Timo an Tag 1–10 zwei Nachrichten.
+
+Vorher:
+1. n8n: `team/n8n/out/monatsabschluss.postgre.workflow.json` importieren → „TEAM: Monatsabschluss Arbeitszeit (PostgreSQL)“;
+   „Postgres account“ an „Team-Daten laden“ und „Abschlüsse speichern“, „Telegram Dialyse“ an „Telegram an Timo (bis WhatsApp läuft)“;
+   Error Workflow „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“; speichern, **nicht** Publish. Timo vorher Bescheid geben.
+2. Proxy läuft, `DATENBANK = 'postgre'`, Strg+F5.
+
+- [x] **γ1** Portal (Clara): [Arbeitszeit] → Hinweis „Trag ein, wie viele Stunden …“ → Vertrag: 20 Stunden pro Monat, abrechnen ab
+  01.11. des Vormonats → zwei Einträge im **Vormonat** erfassen (zusammen mehr als 20 Std, z. B. 2 × 12 Std) und einreichen.
+  Portal (Dan): ebenso Vertrag 10 Std, ab 01.11., einen Eintrag im Vormonat erfassen und einreichen.
+- [x] **γ2** Portal (Anna): [Arbeitszeit] → nur **Claras** Einträge im Vormonat freigeben (Dans bleiben eingereicht).
+- [x] **γ3** n8n → Workflow „(…, PostgreSQL)“ → **Execute workflow** → „Monate abzuschließen?“ geht in den oberen (true-)Zweig,
+  „Speichern prüfen“ zeigt `gespeichert: 1`; „WhatsApp an Timo“ ist ausgegraut.
+- [x] **γ4** Telegram an Timo „Monatsabschluss <Vormonat>“: unter „Bitte noch freigeben …“ Dan Test mit 1 Eintrag, unter
+  „Abgeschlossen, Monatsnachweis als PDF bereit“ Clara Probe mit 24 Std gearbeitet, 20 Std ausgezahlt, Überstundenkonto +4 Std; Link ins Portal.
+- [x] **γ5** Portal (Clara): [Arbeitszeit] → Vormonat → „Monat abgeschlossen am …“, Überstundenkonto +4 Std.
+- [x] **γ6** Erneut **Execute workflow** → nur der Hinweis zu Dan (unterer Zweig, nichts gespeichert); Clara wird nicht doppelt abgeschlossen.
+- [x] **γ7** Portal (Anna): Dans Eintrag freigeben → **Execute workflow** → Telegram mit Dan unter „Abgeschlossen“; ein weiterer Lauf
+  danach schickt nichts mehr.
