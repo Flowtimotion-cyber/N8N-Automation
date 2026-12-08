@@ -432,3 +432,22 @@ Vorher:
 - [x] **V2** Anna: Zeitraum 7, 14 und 30 Tage durchklicken → Zahlen ändern sich; zweimal derselbe Zeitraum innerhalb von fünf Minuten kommt
   aus dem Zwischenspeicher (gleiche Zahlen, kein Warten).
 - [x] **V3** Dan: kein Register „ChatGPT-Werbung“. Claude fragt `team-ads-pg` zusätzlich mit ungültigem Code ab → 401.
+
+## W. Webseiten-Statistik (Webhook `team-web-pg`, [Übersicht] → [Dashboard] → [Webseiten], nur lesen)
+
+Der Workflow prüft das Mitglied in portal_dev und liest die Zahlen aus der n8n-Data-Table **Web_Statistik** – dieselbe Tabelle wie
+live (gefüllt von „WEB: Statistik speichern (intern)“). Er schreibt nichts. Zugang hat wie live jedes Mitglied, das nicht gesperrt ist.
+Das Portal wählt den Workflow jetzt wie die anderen nach `DATENBANK` in `docs/team/konfig.js` (`konfig.js?v=13`).
+
+Vorher:
+1. n8n: `team/n8n/out/web-statistik.postgre.workflow.json` importieren → „TEAM: Webseiten-Statistik (Portal, PostgreSQL)“;
+   „Postgres account“ an „Mitglied prüfen“; im Knoten „Statistik lesen“ muss die Data Table **Web_Statistik** ausgewählt sein;
+   Error Workflow „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“; **Publish**.
+   (Den Live-Workflow „TEAM: Webseiten-Statistik (Portal)“ nicht anfassen.)
+2. Portal über den Proxy mit `DATENBANK = 'postgre'` öffnen: Anna (admin) und Dan (vertrieb).
+
+- [x] **W1** Anna: [Übersicht] → [Dashboard] → [Webseiten] (nicht das Register [Webseite] oben, das zeigt nur Aufgaben) → beide Karten (Momentum, Hermetik) mit Kacheln, „Besucher je Tag“, „Woher“,
+  „Meistbesuchte Seiten“ und – wo eingerichtet – Google-Suche; dieselben Zahlen wie im Live-Portal. n8n: grüner Lauf im Workflow
+  „(Portal, PostgreSQL)“, im Live-Workflow kein neuer Lauf.
+- [x] **W2** Dan: derselbe Unterreiter zeigt dieselben Zahlen (keine Rollenprüfung, wie live).
+- [x] **W3** Claude fragt `team-web-pg` mit ungültigem und mit unbekanntem Code ab → jeweils 401 „Dein Zugang ist ungültig …“.

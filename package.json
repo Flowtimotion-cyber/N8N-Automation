@@ -54,6 +54,8 @@
     "test:team:wochenstand": "node --test team/test/wochenstand.test.mjs",
     "team:bauen-werbung": "node team/n8n/bauen-werbung.mjs",
     "test:team:werbung": "node --test team/test/werbung.test.mjs",
+    "team:bauen-web-statistik": "node team/n8n/bauen-web-statistik.mjs",
+    "test:team:web-statistik": "node --test team/test/web-statistik.test.mjs",
     "team:bauen": "node team/n8n/bauen.mjs",
     "test:team": "node --test team/test/portal-api.test.mjs",
     "test:team:pg": "node --test team/test/portal-api.pg.test.mjs team/test/fehler-meldung.test.mjs",

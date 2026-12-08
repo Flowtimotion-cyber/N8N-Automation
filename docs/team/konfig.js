@@ -109,6 +109,12 @@ function teamPortalKonfig() {
 		supabase: { url: N8N_WEBHOOK_BASIS + 'team-assistent',    workflow: 'TEAM: Portal-Assistent (Fragen zu Firma und Portal)',             id: 'TJ5E1KT5MvzxvoD9' },
 		postgre:  { url: N8N_WEBHOOK_BASIS + 'team-assistent-pg', workflow: 'TEAM: Portal-Assistent (Fragen zu Firma und Portal, PostgreSQL)', id: '' }
 	};
+	// Webseiten-Statistik (Übersicht → Unterreiter „Webseiten“; Zahlen aus der n8n-Data-Table Web_Statistik, die Datenbank nur für „Mitglied prüfen“)
+	// je Variante (team/n8n/bauen-web-statistik.mjs)
+	const WEB_API = {
+		supabase: { url: N8N_WEBHOOK_BASIS + 'team-web',    workflow: 'TEAM: Webseiten-Statistik (Portal)',             id: 'mkgTfndZQnmnpsdW' },
+		postgre:  { url: N8N_WEBHOOK_BASIS + 'team-web-pg', workflow: 'TEAM: Webseiten-Statistik (Portal, PostgreSQL)', id: '' }
+	};
 	// ChatGPT-Werbung (Register „ChatGPT-Werbung“, nur Admins) je Variante (team/n8n/bauen-werbung.mjs)
 	const WERBUNG_API = {
 		supabase: { url: N8N_WEBHOOK_BASIS + 'team-ads',    workflow: 'TEAM: ChatGPT-Werbung (Portal)',             id: '0zGdfWautIznsbFU' },
@@ -178,8 +184,8 @@ function teamPortalKonfig() {
 			// Register „Diktat“ (Transkription). → index.html: DIKTAT_API
 			// Workflow je nach DATENBANK (oben). → index.html: DIKTAT_API
 			diktat:      Object.prototype.hasOwnProperty.call(DIKTAT_API, DATENBANK) ? DIKTAT_API[DATENBANK] : DIKTAT_API.supabase,
-			// Register „Webseite“ (Statistik). → index.html: WEB_API
-			webseite:    { url: N8N_WEBHOOK_BASIS + 'team-web',         workflow: 'TEAM: Webseiten-Statistik (Portal)',                  id: 'mkgTfndZQnmnpsdW' },
+			// Übersicht → Unterreiter „Webseiten“ (Statistik), Workflow je nach DATENBANK (oben). → index.html: WEB_API
+			webseite:    Object.prototype.hasOwnProperty.call(WEB_API, DATENBANK) ? WEB_API[DATENBANK] : WEB_API.supabase,
 			// Register „ChatGPT-Werbung“ (nur Admins); Workflow je nach DATENBANK (oben). → index.html: ADS_API
 			werbung:     Object.prototype.hasOwnProperty.call(WERBUNG_API, DATENBANK) ? WERBUNG_API[DATENBANK] : WERBUNG_API.supabase,
 			// Register „Kurs & Teilnehmer“ (Klassenbuch aus Notion). → index.html: KB_API

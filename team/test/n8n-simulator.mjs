@@ -182,6 +182,15 @@ export async function ausfuehren(wf, { body, antworten = {}, kontext = {}, daten
 		} else if (n.type === 'n8n-nodes-base.wait' || n.type === 'n8n-nodes-base.noOp') {
 			// Warten (im Test ohne Pause) und „nichts tun“ geben die Items unverändert weiter
 			aus = eingabe;
+		} else if (n.type === 'n8n-nodes-base.dataTable') {
+			// n8n-Data-Table, nur Zeilen lesen (row/get): Zeilen aus antworten[Name]({ tabelle }); leer mit alwaysOutputData → ein leeres Item
+			if (p.resource !== 'row' || p.operation !== 'get') throw new Error('Simulator: Data-Table-Knoten „' + n.name + '“ kann nur row/get');
+			const f = antworten[n.name];
+			if (!f) throw new Error('Keine Testantwort für Data-Table-Knoten „' + n.name + '“');
+			const tabelle = p.dataTableId && p.dataTableId.value !== undefined ? p.dataTableId.value : p.dataTableId;
+			anfragen.push({ knoten: n.name, tabelle });
+			const zeilen = f({ tabelle }) || [];
+			aus = zeilen.length ? zeilen.map(json => ({ json, pairedItem: { item: 0 } })) : (n.config.alwaysOutputData ? [{ json: {}, pairedItem: { item: 0 } }] : []);
 		} else if (n.type === 'n8n-nodes-base.executeWorkflow') {
 			// Unter-Workflow starten: wird nur mitgeschrieben (Test kann ihn mit items selbst laufen lassen); ohne Warten gehen die Items weiter
 			anfragen.push({ knoten: n.name, workflowId: p.workflowId && p.workflowId.value !== undefined ? p.workflowId.value : p.workflowId, items: eingabe.map(i => i.json) });
