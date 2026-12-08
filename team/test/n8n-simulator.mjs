@@ -102,7 +102,10 @@ export async function ausfuehren(wf, { body, antworten = {}, kontext = {}, daten
 		letzter = n.name;
 		// je Ausgang die Items; für if/switch steht der Index des gewählten Falls in fall
 		let aus = null, fall = null, fehlerAus = null;
-		if (n.type === 'n8n-nodes-base.code') {
+		if (n.config.disabled) {
+			// Ausgeschalteter Knoten (disabled): reicht die Items unverändert weiter, wie n8n
+			aus = eingabe;
+		} else if (n.type === 'n8n-nodes-base.code') {
 			const ctx = vm.createContext({ ...globale, $, $input: { first: () => eingabe[0], all: () => eingabe } });
 			aus = JSON.parse(JSON.stringify(vm.runInContext('(function(){\n' + p.jsCode + '\n})()', ctx)));
 		} else if (n.type === 'n8n-nodes-base.httpRequest') {

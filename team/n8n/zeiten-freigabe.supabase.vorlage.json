@@ -1,0 +1,192 @@
+{
+	"_quelle": "Live-Workflow „TEAM: Arbeitszeiten – Freitag Bitte um Freigabe“ (QwVgLNfbjDtUOPqD, versionId 19c12076-c97b-4f1a-8f56-e95dc566fe5c, Stand 2026-10-31), am 08.12.2026 über den n8n-MCP gelesen. Referenz für team/n8n/C_ZeitenFreigabe.js (Gleichheit alt/neu in team/test/zeiten-freigabe.test.mjs).",
+	"id": "QwVgLNfbjDtUOPqD",
+	"name": "TEAM: Arbeitszeiten – Freitag Bitte um Freigabe",
+	"description": "Schickt Timo jeden Freitag um 16 Uhr eine Übersicht aller noch nicht freigegebenen Arbeitszeiten mit Link zum Team-Portal (Telegram, WhatsApp vorbereitet).",
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true,
+		"timezone": "Europe/Berlin",
+		"saveDataErrorExecution": "all",
+		"saveDataSuccessExecution": "none",
+		"errorWorkflow": "pka7MaqDJwuhjHpY"
+	},
+	"nodes": [
+		{
+			"id": "2e3f7548-5d8c-4c72-bfc8-a5f4a4f0103b",
+			"name": "Freitags 16 Uhr",
+			"type": "n8n-nodes-base.scheduleTrigger",
+			"typeVersion": 1.3,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {
+				"rule": {
+					"interval": [
+						{
+							"field": "weeks",
+							"triggerAtDay": [
+								5
+							],
+							"triggerAtHour": 16
+						}
+					]
+				}
+			}
+		},
+		{
+			"id": "1f4bda55-c457-4bf3-b5b3-9cadf2c63d2f",
+			"name": "Übersicht bauen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				672,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Sammelt alle Arbeitszeiten, die noch nicht freigegeben sind, und baut die Nachricht an Timo\nconst D = $('Team-Daten laden').first().json || {};\nconst alle = (D.mitglieder || []).filter(m => m && m.mitglied_id);\nconst zeiten = (D.zeiten || []).filter(z => z && z.zeit_id && z.status !== 'freigegeben');\nif (!zeiten.length) return [];\nconst isoWoche = ds => { const t = new Date(ds + 'T12:00:00Z'); const wd = (t.getUTCDay() + 6) % 7; t.setUTCDate(t.getUTCDate() - wd + 3); const j = t.getUTCFullYear(); const e = new Date(Date.UTC(j, 0, 4)); const w = 1 + Math.round(((t - e) / 864e5 - 3 + ((e.getUTCDay() + 6) % 7)) / 7); return j + '-W' + String(w).padStart(2, '0'); };\nconst heuteBerlin = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });\nconst dieseWoche = isoWoche(heuteBerlin);\nconst name = id => (alle.find(m => m.mitglied_id === id) || {}).name || id;\nconst std = min => (Math.round(min / 6) / 10).toLocaleString('de-DE') + ' Std';\nconst gruppen = {};\nfor (const z of zeiten) {\n  if (z.kw > dieseWoche) continue;\n  const k = z.mitglied_id + '|' + z.kw;\n  const g = gruppen[k] = gruppen[k] || { name: name(z.mitglied_id), kw: z.kw, min: 0, eingereicht: 0, offen: 0, zurueck: 0 };\n  g.min += Number(z.minuten) || 0;\n  if (z.status === 'eingereicht') g.eingereicht++; else if (z.status === 'abgelehnt') g.zurueck++; else g.offen++;\n}\nconst liste = Object.values(gruppen).sort((a, b) => a.kw.localeCompare(b.kw) || a.name.localeCompare(b.name));\nif (!liste.length) return [];\nconst zeile = g => g.name + ' (KW ' + g.kw.slice(-2) + '): ' + std(g.min) + (g.offen || g.zurueck ? ' – noch nicht eingereicht' : ' – eingereicht');\nconst portal = 'https://flowtimotion-cyber.github.io/N8N-Automation/team/';\nconst text = 'Arbeitszeiten zur Freigabe (KW ' + dieseWoche.slice(-2) + ')\\n\\n' + liste.map(g => '• ' + zeile(g)).join('\\n') +\n  '\\n\\nBitte im Team-Portal unter „Arbeitszeit“ prüfen und freigeben:\\n' + portal;\nconst timo = alle.find(m => m.rolle === 'admin' && m.telefon) || {};\nreturn [{ json: { text, kurz: liste.map(zeile).join('; ').slice(0, 900), kw: dieseWoche.slice(-2), an: String(timo.telefon || '').replace('+', '') } }];\n"
+			}
+		},
+		{
+			"id": "36a2742a-2169-4a2c-bff5-057b25677ef1",
+			"name": "Telegram an Timo (bis WhatsApp läuft)",
+			"type": "n8n-nodes-base.telegram",
+			"typeVersion": 1.2,
+			"position": [
+				896,
+				0
+			],
+			"parameters": {
+				"resource": "message",
+				"operation": "sendMessage",
+				"chatId": "1535402553",
+				"text": "={{ $json.text }}",
+				"additionalFields": {
+					"appendAttribution": false
+				}
+			},
+			"onError": "continueRegularOutput",
+			"webhookId": "4bbde079-48bd-48ea-ae8b-7426cade3e2f",
+			"credentials": {
+				"telegramApi": {
+					"id": "hZktbgIoaHaiDLB7",
+					"name": "Telegram Dialyse"
+				}
+			}
+		},
+		{
+			"id": "552230a2-c241-4366-bfb1-1f6d2ef12451",
+			"name": "WhatsApp an Timo",
+			"type": "n8n-nodes-base.whatsApp",
+			"typeVersion": 1.1,
+			"position": [
+				1120,
+				0
+			],
+			"parameters": {
+				"resource": "message",
+				"operation": "sendTemplate",
+				"phoneNumberId": "HIER_PHONE_NUMBER_ID_EINTRAGEN",
+				"recipientPhoneNumber": "={{ $('Übersicht bauen').first().json.an }}",
+				"template": "zeiten_freigabe|de",
+				"components": {
+					"component": [
+						{
+							"type": "body",
+							"bodyParameters": {
+								"parameter": [
+									{
+										"type": "text",
+										"text": "={{ $('Übersicht bauen').first().json.kw }}"
+									},
+									{
+										"type": "text",
+										"text": "={{ $('Übersicht bauen').first().json.kurz }}"
+									}
+								]
+							}
+						}
+					]
+				}
+			},
+			"onError": "continueRegularOutput",
+			"webhookId": "feee7f3f-73c9-4ea8-a112-2d6cd4a31388",
+			"disabled": true
+		},
+		{
+			"id": "72f7ec41-a511-49c3-8d2e-619ea95e96d4",
+			"name": "Team-Daten laden",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				336,
+				0
+			],
+			"parameters": {
+				"authentication": "predefinedCredentialType",
+				"jsonBody": "{}",
+				"method": "POST",
+				"nodeCredentialType": "supabaseApi",
+				"options": {},
+				"sendBody": true,
+				"specifyBody": "json",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/team_laden"
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		}
+	],
+	"connections": {
+		"Übersicht bauen": {
+			"main": [
+				[
+					{
+						"node": "Telegram an Timo (bis WhatsApp läuft)",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Telegram an Timo (bis WhatsApp läuft)": {
+			"main": [
+				[
+					{
+						"node": "WhatsApp an Timo",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Freitags 16 Uhr": {
+			"main": [
+				[
+					{
+						"node": "Team-Daten laden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Team-Daten laden": {
+			"main": [
+				[
+					{
+						"node": "Übersicht bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

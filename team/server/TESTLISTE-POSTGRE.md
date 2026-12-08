@@ -557,3 +557,27 @@ Vorher:
 - [x] **α5** Portal (Anna): [Vorschläge] → „💡 Kurs-Idee (Chat): Ein Vorschlag: …“, Bereich „Kurs & Teilnehmer“.
 - [x] **α6** Danach die Testaufgabe und den Testvorschlag im Portal löschen (oder erledigt setzen). Die Chatfragen in Kurs_Chatfragen dürfen bleiben
   (das Kurs-Dashboard zeigt sie; bei Bedarf löschen).
+
+## β. Arbeitszeit-Freigabe (zeitgesteuert, freitags 16 Uhr; hier nur von Hand gestartet, liest nur)
+
+Der Workflow liest alle Portaldaten (`team_laden`) und schickt Timo eine Übersicht aller noch nicht freigegebenen Arbeitszeiten bis zur
+laufenden Woche, je Person und KW, mit Link zum Portal (**echte Telegram-Nachricht**). Der WhatsApp-Knoten bleibt wie live ausgeschaltet.
+Gibt es nichts freizugeben, geht keine Nachricht raus.
+
+**Nicht veröffentlichen:** Solange „TEAM: Arbeitszeiten – Freitag Bitte um Freigabe“ live läuft, bekäme Timo freitags zwei Nachrichten.
+
+Vorher:
+1. n8n: `team/n8n/out/zeiten-freigabe.postgre.workflow.json` importieren → „TEAM: Arbeitszeiten – Freitag Bitte um Freigabe (PostgreSQL)“;
+   „Postgres account“ an „Team-Daten laden“, „Telegram Dialyse“ an „Telegram an Timo (bis WhatsApp läuft)“;
+   Error Workflow „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“; speichern, **nicht** Publish. Timo vorher Bescheid geben.
+2. Proxy läuft, `DATENBANK = 'postgre'`, Strg+F5.
+
+- [x] **β1** Portal (Clara): [Arbeitszeit] → zwei Einträge in dieser Woche erfassen, einen davon einreichen.
+  Portal (Dan): [Arbeitszeit] → einen Eintrag erfassen und einreichen.
+- [x] **β2** n8n → Workflow „(…, PostgreSQL)“ → **Execute workflow** → „Übersicht bauen“ liefert ein Item (text, kurz, kw, an);
+  „WhatsApp an Timo“ ist ausgegraut und tut nichts.
+- [x] **β3** Telegram an Timo: „Arbeitszeiten zur Freigabe (KW …)“ mit „Clara Probe (KW …): … Std – noch nicht eingereicht“ und
+  „Dan Test (KW …): … Std – eingereicht“ (eine Zeile je Person und Woche, Summe der Stunden) und dem Link zum Team-Portal.
+- [x] **β4** Portal (Anna): [Arbeitszeit] → die Einträge von Clara und Dan freigeben → in n8n erneut **Execute workflow** →
+  „Übersicht bauen“ ohne Ausgabe, keine Telegram-Nachricht.
+- [ ] **β5** Testeinträge im Portal löschen (falls gewünscht). (08.12.: bleiben vorerst stehen.)

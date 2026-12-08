@@ -43,7 +43,7 @@ export function sdkNachJson(datei, einstellungen) {
 	const nodes = liste.map((n, i) => {
 		const { name, parameters = {}, credentials, ...rest } = n.config;
 		const k = { id: randomUUID(), name, type: n.type, typeVersion: n.version, position: rest.position || [250 * (i % 8), 200 * Math.floor(i / 8)], parameters: wert(parameters) };
-		for (const f of ['executeOnce', 'alwaysOutputData', 'onError', 'retryOnFail', 'maxTries', 'waitBetweenTries']) if (rest[f] !== undefined) k[f] = rest[f];
+		for (const f of ['executeOnce', 'alwaysOutputData', 'onError', 'retryOnFail', 'maxTries', 'waitBetweenTries', 'disabled']) if (rest[f] !== undefined) k[f] = rest[f];
 		if (credentials) k.credentials = zugaenge(credentials);
 		return k;
 	});
