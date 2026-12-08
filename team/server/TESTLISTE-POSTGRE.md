@@ -472,3 +472,35 @@ Vorher:
 - [x] **X4** Dan: in [Kurs & Teilnehmer] kein Klassenbuch; unter [Übersicht] → [Dashboard] → [Kurse & Teilnehmer] fehlt die Karte
   „Anwesenheit TEMP-Kurs je Woche (%)“ ganz (nur für admin/dozent, wie live).
 - [x] **X5** Claude fragt `team-klassenbuch-pg` mit ungültigem und mit unbekanntem Code ab → jeweils 401 „Dein Zugang ist ungültig …“.
+
+## Y. Kurs-Community (Webhook `kurs-community-pg`, Kursseiten, liest und schreibt)
+
+Der Workflow liest und schreibt die Community in portal_dev (`kurs_community`; „Verbesserung vorschlagen“ in `team_vorschlaege`) und
+meldet jeden neuen Beitrag wie live per **Telegram an Timo** (echter Chat, „Telegram Dialyse“) – Timo vorher Bescheid geben.
+Die Kursseiten (Community, Startseite, Modul 1.1–1.3, Unternehmer-Modul) laden dafür jetzt `../team/konfig.js` und nehmen den Webhook
+nach `DATENBANK`; ohne konfig.js bleibt die bisherige Adresse (`konfig.js?v=15`). Neu gegenüber live: Klappt Laden oder Speichern nicht,
+zeigt die Kursseite eine Meldung (live: keine Antwort), und Telegram geht erst nach dem Speichern.
+
+Vorher:
+1. n8n: `team/n8n/out/kurs-community.postgre.workflow.json` importieren → „KURS: Community (Fragen, Antworten, Nachricht an Dozent, PostgreSQL)“;
+   „Postgres account“ an „Community laden“ und „Beitrag speichern“, „Telegram Dialyse“ an „Telegram an Timo“;
+   Error Workflow „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“; **Publish**.
+   (Den Live-Workflow „KURS: Community (Fragen, Antworten, Nachricht an Dozent)“ nicht anfassen.)
+2. Proxy läuft, `DATENBANK = 'postgre'`. Kursseite `http://127.0.0.1:8788/community/` öffnen (Strg+F5) und dort mit einem Testnamen
+   (z. B. „Testa Teilnehmer“) und dem Kurscode anmelden. Daneben das Portal als Anna.
+
+- [x] **Y1** Community: Liste lädt ohne Fehlermeldung (bei leerer portal_dev ohne Beiträge, also „noch keine Fragen“). n8n: grüner Lauf im Workflow „(…, PostgreSQL)“,
+  im Live-Workflow kein neuer Lauf.
+- [x] **Y2** Community: Frage stellen (Modul 1.1) → erscheint in der Liste; Telegram an Timo „💬 Neue Frage in der Kurs-Community (Modul 1.1) …“.
+- [x] **Y3** Portal (Anna): [Kurs & Teilnehmer] → die Frage aus Y2 ist da; dort beantworten → in der Community (neu laden) steht die Antwort
+  mit „Dozent“-Kennzeichen unter der Frage.
+  (08.12.: Die Antwort steht im Portal unter [Kurs & Teilnehmer] → „Community & Nachrichten“. Danach sprang das Portal nach oben – behoben:
+  es bleibt jetzt beim beantworteten Eintrag, auch bei „Erledigt“ und „Verstecken“. Nachgeprüft: das Fenster zuckt noch kurz, der Eintrag bleibt im Blick – gut genug.)
+- [x] **Y4** Community: auf die eigene Frage antworten → Antwort erscheint, Telegram „↪️ Neue Antwort …“.
+- [x] **Y5** Community: Reiter „Dozent fragen“ → private Nachricht senden → erscheint nur dort (nicht bei den Fragen); im Portal unter
+  [Kurs & Teilnehmer] sichtbar; Telegram „✉️ Private Nachricht …“.
+- [x] **Y6** Kursseite `http://127.0.0.1:8788/modul-1-1/` → „💡 Verbesserung vorschlagen“ → Knopf **„🐞 Fehler gefunden“** anklicken (vorgewählt ist „✨ Idee / unklar“) → Text → senden → Portal [Vorschläge]: neuer Eintrag
+  „🐞 Fehler im Kurs: …“ (Bereich Kurs & Teilnehmer; die Art steht nur im Titel); Telegram „🐞 Fehler im Kurs gemeldet …“.
+  Gegenprobe mit „✨ Idee / unklar“: Titel „💡 Kurs-Idee: …“.
+- [x] **Y7** Startseite `http://127.0.0.1:8788/` zeigt die neuesten Community-Fragen (aus portal_dev, nicht aus Supabase).
+- [x] **Y8** Claude fragt `kurs-community-pg` mit falschem Kurscode und ohne Teilnehmer-ID ab → 403 bzw. 400 mit Text, nichts gespeichert. (08.12.: 403 / 400 / 403 wie erwartet.)

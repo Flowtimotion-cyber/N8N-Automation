@@ -64,6 +64,8 @@ p{color:#62607E;font-size:17px}
 
 <p style="font-size:14px;margin-top:30px">Tipp: Ton einschalten. Läuft in Chrome, Edge, Safari und Firefox, auch auf dem Handy.</p>
 </main>
+<!-- Webhook der Kurs-Community je nach Datenbank-Variante (docs/team/konfig.js). Ohne konfig.js gilt die bisherige Adresse. -->
+<script src="team/konfig.js?v=15"></script>
 <script>
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const lsj = k => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } };
@@ -83,7 +85,7 @@ let tid = ""; try { tid = localStorage.getItem("m11-teilnehmer-id") || ""; } cat
 const fmt = s => { const d = new Date(s); return isNaN(d) ? "" : d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" }); };
 function kurscodeOk(v) { const t = String(v || "").toUpperCase().replace(/\s+/g, ""); let x = 5381; for (const c of t) x = (Math.imul(x, 33) ^ c.charCodeAt(0)) >>> 0; return x === 3219844137; }
 if (name && kurscodeOk(code) && /^t_[0-9a-f]{24}$/.test(tid)) {
-  fetch("https://n8n.hm-storage.de/webhook/kurs-community", { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ aktion: "liste", teilnehmer_id: tid, kurscode: code }) })
+  fetch((function () { try { return teamPortalKonfig().n8n.webhooks.kursCommunity.url; } catch (e) { return "https://n8n.hm-storage.de/webhook/kurs-community"; } })(), { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ aktion: "liste", teilnehmer_id: tid, kurscode: code }) })
     .then(r => r.json()).then(j => {
       if (!j.ok) return;
       const F = (j.fragen || []).slice(0, 3);

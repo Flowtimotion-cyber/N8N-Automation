@@ -515,7 +515,7 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 <body>
 <div id="app"><div class="loading">Lade Team-Portal …</div></div>
 <!-- Konfiguration (n8n-Webhooks, Supabase, Adressen, Einstellungen). Nach Änderungen an konfig.js die Versionsnummer erhöhen. -->
-<script src="konfig.js?v=14"></script>
+<script src="konfig.js?v=15"></script>
 <!-- Meldungen (Hinweise, Warnungen, Fehler). Nach Änderungen an C_Meldung.js die Versionsnummer erhöhen. -->
 <script src="C_Meldung.js?v=2"></script>
 <dialog id="dlg"><div class="dlg" id="dlgInner"></div></dialog>
@@ -5388,16 +5388,23 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 			(top.length ? top.slice(0, 40).map(eintrag).join('') : '<p class="empty">Noch keine Fragen oder Nachrichten.</p>') + '</div>';
 	}
 	function bindCommunity() {
+		// Nach Antworten, Erledigt oder Verstecken neu laden und zum selben Eintrag zurückkehren (er kann in der Liste wandern, z. B. ans Ende, wenn erledigt)
+		const neuLaden = async id => {
+			const y = window.scrollY;
+			await laden(true);
+			const el = [...document.querySelectorAll('.cpost')].find(x => x.dataset.c === id);
+			if (el) el.scrollIntoView({ block: 'center' }); else window.scrollTo(0, y);
+		};
 		document.querySelectorAll('.cpost').forEach(el => {
 			const id = el.dataset.c, c = (D.community || []).find(x => x.eintrag_id === id) || {};
 			const ta = el.querySelector('textarea');
 			el.querySelector('[data-cant]').onclick = async ev => {
 				if (ta.value.trim().length < 2) { C_Meldung.amElement(ta, 'Bitte erst eine Antwort schreiben.'); return; }
 				ev.target.disabled = true;
-				try { await api('community_antwort', { eintrag_id: id, text: ta.value }); toast('Antwort gespeichert'); await laden(true); } catch (e) { C_Meldung.fehler(e); ev.target.disabled = false; }
+				try { await api('community_antwort', { eintrag_id: id, text: ta.value }); toast('Antwort gespeichert'); await neuLaden(id); } catch (e) { C_Meldung.fehler(e); ev.target.disabled = false; }
 			};
-			el.querySelector('[data-cerl]').onclick = async () => { try { await api('community_status', { eintrag_id: id, erledigt: !c.erledigt }); await laden(true); } catch (e) { C_Meldung.fehler(e); } };
-			const v = el.querySelector('[data-cver]'); if (v) v.onclick = async () => { try { await api('community_status', { eintrag_id: id, status: c.status === 'versteckt' ? 'sichtbar' : 'versteckt' }); toast(c.status === 'versteckt' ? 'Wieder sichtbar' : 'Versteckt'); await laden(true); } catch (e) { C_Meldung.fehler(e); } };
+			el.querySelector('[data-cerl]').onclick = async () => { try { await api('community_status', { eintrag_id: id, erledigt: !c.erledigt }); await neuLaden(id); } catch (e) { C_Meldung.fehler(e); } };
+			const v = el.querySelector('[data-cver]'); if (v) v.onclick = async () => { try { await api('community_status', { eintrag_id: id, status: c.status === 'versteckt' ? 'sichtbar' : 'versteckt' }); toast(c.status === 'versteckt' ? 'Wieder sichtbar' : 'Versteckt'); await neuLaden(id); } catch (e) { C_Meldung.fehler(e); } };
 		});
 	}
 

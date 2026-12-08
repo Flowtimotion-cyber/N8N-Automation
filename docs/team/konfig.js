@@ -121,6 +121,12 @@ function teamPortalKonfig() {
 		supabase: { url: N8N_WEBHOOK_BASIS + 'team-klassenbuch',    workflow: 'TEAM: Klassenbuch (Notion → Portal)',             id: 'nej6aYHT2S7Ztip2' },
 		postgre:  { url: N8N_WEBHOOK_BASIS + 'team-klassenbuch-pg', workflow: 'TEAM: Klassenbuch (Notion → Portal, PostgreSQL)', id: '' }
 	};
+	// Kurs-Community (öffentlich, KEIN Teil des Portals: aufgerufen von den Kursseiten docs/community/, docs/index.html, Modul-Seiten und
+	// Unternehmer-Modul, die diese Datei dafür mitladen) je Variante (team/n8n/bauen-kurs-community.mjs)
+	const KURS_COMMUNITY_API = {
+		supabase: { url: N8N_WEBHOOK_BASIS + 'kurs-community',    workflow: 'KURS: Community (Fragen, Antworten, Nachricht an Dozent)',             id: 'Ada8rALcoZZDCEKp' },
+		postgre:  { url: N8N_WEBHOOK_BASIS + 'kurs-community-pg', workflow: 'KURS: Community (Fragen, Antworten, Nachricht an Dozent, PostgreSQL)', id: '' }
+	};
 	// ChatGPT-Werbung (Register „ChatGPT-Werbung“, nur Admins) je Variante (team/n8n/bauen-werbung.mjs)
 	const WERBUNG_API = {
 		supabase: { url: N8N_WEBHOOK_BASIS + 'team-ads',    workflow: 'TEAM: ChatGPT-Werbung (Portal)',             id: '0zGdfWautIznsbFU' },
@@ -196,6 +202,8 @@ function teamPortalKonfig() {
 			werbung:     Object.prototype.hasOwnProperty.call(WERBUNG_API, DATENBANK) ? WERBUNG_API[DATENBANK] : WERBUNG_API.supabase,
 			// [Kurs & Teilnehmer] (Klassenbuch aus Notion), Workflow je nach DATENBANK (oben). → index.html: KB_API
 			klassenbuch: Object.prototype.hasOwnProperty.call(KB_API, DATENBANK) ? KB_API[DATENBANK] : KB_API.supabase,
+			// Kurs-Community der Kursseiten (nicht im Portal selbst), Workflow je nach DATENBANK (oben). → Kursseiten: API bzw. VERB_HOOK
+			kursCommunity: Object.prototype.hasOwnProperty.call(KURS_COMMUNITY_API, DATENBANK) ? KURS_COMMUNITY_API[DATENBANK] : KURS_COMMUNITY_API.supabase,
 			// Register „Social Media“ (Uploads und Ideen). → index.html: SOCIAL_API
 			// Workflow je nach DATENBANK (oben). → index.html: SOCIAL_API
 			social:      Object.prototype.hasOwnProperty.call(SOCIAL_API, DATENBANK) ? SOCIAL_API[DATENBANK] : SOCIAL_API.supabase,
