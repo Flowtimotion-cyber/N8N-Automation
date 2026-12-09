@@ -76,7 +76,11 @@ export async function ausfuehren(wf, { body, antworten = {}, kontext = {}, daten
 	ausgaben[trigger.name] = items ? items.map(json => ({ json })) : [Object.assign({ json: kopfJson }, binaer ? { binary: binaer } : {})];
 	// $('Knoten'): first, all; item = das Item mit derselben Nummer wie das gerade bearbeitete (vereinfachtes pairedItem)
 	const $fuer = (i = 0) => name => {
-		if (!ausgaben[name]) throw new Error('Knoten „' + name + '“ ist (noch) nicht gelaufen');
+		// Wie n8n: isExecuted ist auch für nicht gelaufene Knoten abfragbar; first/all/item brechen dann ab
+		if (!ausgaben[name]) {
+			const nein = () => { throw new Error('Knoten „' + name + '“ ist (noch) nicht gelaufen'); };
+			return { isExecuted: false, first: nein, all: nein, get item() { return nein(); } };
+		}
 		return { first: () => ausgaben[name][0], all: () => ausgaben[name], isExecuted: true, get item() { return ausgaben[name][Math.min(i, ausgaben[name].length - 1)]; } };
 	};
 	const $ = $fuer(0);
@@ -203,12 +207,34 @@ export async function ausfuehren(wf, { body, antworten = {}, kontext = {}, daten
 				for (const z of nachfolger(n, 0)) if (aus.length) await laufen(z, aus);
 				return;
 			}
-			if (p.resource !== 'row' || p.operation !== 'get') throw new Error('Simulator: Data-Table-Knoten „' + n.name + '“ kann nur row/get und row/insert');
+			if (p.resource === 'row' && p.operation === 'upsert') {
+				// Zeile einfügen oder ändern (row/upsert): je Item die Zeile (autoMapInputData: das ganze Item, sonst columns.value) und
+				// die Bedingungen (filters) auswerten und mitschreiben ({ knoten, tabelle, zeile, wo }); Ausgabe wie insert
+				const tabelle = p.dataTableId && p.dataTableId.value !== undefined ? p.dataTableId.value : p.dataTableId;
+				const auto = p.columns && p.columns.mappingMode === 'autoMapInputData';
+				const spalten = (p.columns && p.columns.value) || {};
+				const bed = (p.filters && p.filters.conditions) || [];
+				aus = eingabe.map((item, i) => {
+					const zeile = auto ? { ...item.json } : Object.fromEntries(Object.entries(spalten).map(([k, v]) => [k, auswerten(v, eingabe, i)]));
+					const wo = Object.fromEntries(bed.map(b => [b.keyName, auswerten(b.keyValue, eingabe, i)]));
+					anfragen.push({ knoten: n.name, tabelle, zeile, wo });
+					const a = antworten[n.name] ? antworten[n.name]({ tabelle, zeile, wo }) : null;
+					if (a && a[0] && a[0].$fehler) throw new Error(String(a[0].$fehler));
+					return { json: (a && a[0]) || { id: i + 1, ...zeile }, pairedItem: { item: i } };
+				});
+				ausgaben[n.name] = aus;
+				for (const z of nachfolger(n, 0)) if (aus.length) await laufen(z, aus);
+				return;
+			}
+			if (p.resource !== 'row' || p.operation !== 'get') throw new Error('Simulator: Data-Table-Knoten „' + n.name + '“ kann nur row/get, row/insert und row/upsert');
 			const f = antworten[n.name];
 			if (!f) throw new Error('Keine Testantwort für Data-Table-Knoten „' + n.name + '“');
 			const tabelle = p.dataTableId && p.dataTableId.value !== undefined ? p.dataTableId.value : p.dataTableId;
-			anfragen.push({ knoten: n.name, tabelle });
-			const zeilen = f({ tabelle }) || [];
+			// Bedingungen (filters, nur „eq“ abgebildet) gehen als wo mit; die Testantwort liefert die passenden Zeilen
+			const bed = (p.filters && p.filters.conditions) || [];
+			const wo = bed.length ? Object.fromEntries(bed.map(b => [b.keyName, auswerten(b.keyValue, eingabe, 0)])) : null;
+			anfragen.push(Object.assign({ knoten: n.name, tabelle }, wo ? { wo } : {}));
+			const zeilen = f(Object.assign({ tabelle }, wo ? { wo } : {})) || [];
 			aus = zeilen.length ? zeilen.map(json => ({ json, pairedItem: { item: 0 } })) : (n.config.alwaysOutputData ? [{ json: {}, pairedItem: { item: 0 } }] : []);
 		} else if (n.type === 'n8n-nodes-base.notion') {
 			// Notion, nur Seiten einer Datenbank lesen (databasePage/getAll): Seiten aus antworten[Name]({ quelle }); leer mit alwaysOutputData → ein leeres Item

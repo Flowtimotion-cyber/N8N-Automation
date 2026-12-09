@@ -11,6 +11,7 @@
 // Kette: { kopf: 'const a = …;', kette: 'a.to(b)' } – siehe speicher().
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
+import { C_DatenbankWahl } from './C_DatenbankWahl.js';
 
 // Konfiguration des Team-Portals (docs/team/konfig.js, klassisches Browser-Skript): daraus kommt u. a. das Postgres-Credential
 const KONFIG = runInNewContext(readFileSync(new URL('../../docs/team/konfig.js', import.meta.url), 'utf8') + '\n;teamPortalKonfig()');
@@ -118,6 +119,42 @@ export class C_DataBaseKnoten {
 		return `node({ type: 'n8n-nodes-base.postgres', version: 2.6, config: { name: ${JSON.stringify(name)}, ${einmal}alwaysOutputData: true, onError: 'continueRegularOutput', ` +
 			`parameters: { operation: 'executeQuery', query: ${x('{{ ' + A + '.sql }}')}, options: { queryReplacement: ${x('{{ ' + A + '.params }}')} } }, ` +
 			`credentials: ${d.zugang} } })`;
+	}
+
+	// Weiche für Workflows in zwei Varianten (C_DatenbankWahl): direkt hinter den Auslöser(n). Liest die Wahl aus der n8n-Datentabelle
+	// Portal_Einstellungen und lässt den Lauf nur weiter, wenn sie zur Variante passt; sonst endet er still (ohne Items).
+	// Fehlt die Wahl oder ist sie ungültig, bricht der Lauf mit Fehler ab (Fehler-Workflow meldet es). Gilt auch beim Handstart.
+	//   kennung:   'supabase' | 'postgre' (Variante des Workflows)
+	//   ausloeser: Namen der Auslöser-Knoten; weitergegeben werden die Items des Auslösers, der gelaufen ist
+	// Ergebnis: { kopf, kette } wie speicher(): kopf = Deklarationen, kette = Ausdruck bis „Gewählte Variante?“ (mit .to(…) weiter).
+	// Alle Auslöser mit .to(<id>Lesen) verbinden.
+	static WEICHE_LESEN = 'Datenbank-Wahl lesen';
+	static WEICHE_PRUEFEN = 'Gewählte Variante?';
+
+	static weiche(kennung, ausloeser, { id = 'weiche' } = {}) {
+		if (!C_DatenbankWahl.WERTE.includes(kennung)) throw new Error('C_DataBaseKnoten.weiche: unbekannte Variante „' + kennung + '“');
+		if (!ausloeser || !ausloeser.length) throw new Error('C_DataBaseKnoten.weiche: Auslöser fehlen');
+		const quelle = readFileSync(new URL('./C_DatenbankWahl.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n').replace(/^export /gm, '').trim();
+		const js = '// ===== C_DatenbankWahl.js =====\n' + quelle + `
+
+// ===== Weiche (team/n8n/C_DataBaseKnoten.mjs, weiche) =====
+// Nur die in docs/team/konfig.js gewählte Variante läuft (npm run team:datenbank-wahl überträgt die Wahl nach n8n).
+const w = C_DatenbankWahl.pruefen($(${JSON.stringify(C_DataBaseKnoten.WEICHE_LESEN)}).all().map(i => i.json), ${JSON.stringify(kennung)});
+if (w.fehler) throw new Error(w.fehler);
+if (!w.weiter) return [];	// andere Variante gewählt: still beenden
+const start = ${JSON.stringify(ausloeser)}.find(n => $(n).isExecuted);
+return $(start).all();`;
+		const tabelle = `{ __rl: true, mode: 'id', value: ${JSON.stringify(C_DatenbankWahl.TABELLE)}, cachedResultName: ${JSON.stringify(C_DatenbankWahl.TABELLEN_NAME)} }`;
+		const kopf = `const ${id}Lesen = node({ type: 'n8n-nodes-base.dataTable', version: 1.1, config: { name: ${JSON.stringify(C_DataBaseKnoten.WEICHE_LESEN)}, executeOnce: true, alwaysOutputData: true, ` +
+			`parameters: { resource: 'row', operation: 'get', dataTableId: ${tabelle}, matchType: 'allConditions', ` +
+			`filters: { conditions: [{ keyName: 'schluessel', condition: 'eq', keyValue: ${JSON.stringify(C_DatenbankWahl.SCHLUESSEL)} }] } } } });\n` +
+			`const ${id}Pruefen = node({ type: 'n8n-nodes-base.code', version: 2, config: { name: ${JSON.stringify(C_DataBaseKnoten.WEICHE_PRUEFEN)}, parameters: { mode: 'runOnceForAllItems', jsCode: ${JSON.stringify(js)} } } });`;
+		return { kopf, kette: id + 'Lesen.to(' + id + 'Pruefen)', lesen: id + 'Lesen' };
+	}
+
+	// Ist die ID der Datentabelle für die Weiche schon eingetragen? (für Hinweise beim Bauen)
+	static weicheOhneTabelle() {
+		return !C_DatenbankWahl.TABELLE;
 	}
 
 	// Ausführung eines Speicher-Auftrags (C_MedienSpeicher). Der Auftrag muss im Eingangs-Item unter $json.<feld> stehen
