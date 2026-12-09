@@ -1,0 +1,64 @@
+{
+	"id": "TpiVzUztGTZ55TnI",
+	"name": "SOCIAL PRÜFUNG: Queue ansehen (manuell, nur lesen)",
+	"active": false,
+	"isArchived": false,
+	"versionId": "58509f72-b39c-4bcd-b9ea-6841264a72ba",
+	"updatedAt": "2026-10-27T16:27:35.292Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "ce386ad9-e0f9-4416-b98b-8ad154d5dcef",
+			"name": "Manuell starten",
+			"type": "n8n-nodes-base.manualTrigger",
+			"typeVersion": 1,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {}
+		},
+		{
+			"id": "ebe19d5c-a99b-4761-a854-eefce17cfcc8",
+			"name": "Social-Queue lesen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				240,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_social?select=post_id,thema,kanal,format,datum,uhrzeit,status,freigegeben_von,freigegeben_am,versuche,fehler,permalink,veroeffentlicht_am&order=datum.desc&limit=20",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		}
+	],
+	"connections": {
+		"Manuell starten": {
+			"main": [
+				[
+					{
+						"node": "Social-Queue lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

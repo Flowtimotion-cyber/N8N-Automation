@@ -1,0 +1,238 @@
+{
+	"id": "0U46d1lBLgvSZXYs",
+	"name": "🛑 Schutzschalter – dauerhaft scheiternde Workflows abschalten",
+	"active": false,
+	"isArchived": false,
+	"versionId": "c95426dc-e0f9-4a33-b17d-87f49a539d01",
+	"updatedAt": "2026-12-06T13:27:29.114Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "9219e8b0-a0ae-47a2-8eaf-22041d17cec0",
+			"name": "Alle 10 Minuten",
+			"type": "n8n-nodes-base.scheduleTrigger",
+			"typeVersion": 1.4,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {
+				"rule": {
+					"interval": [
+						{
+							"field": "minutes",
+							"minutesInterval": 10
+						}
+					]
+				}
+			}
+		},
+		{
+			"id": "fe265e3e-31d9-4fc3-b8ad-95de8edda338",
+			"name": "Fehlerläufe holen",
+			"type": "n8n-nodes-base.n8n",
+			"typeVersion": 1,
+			"position": [
+				272,
+				128
+			],
+			"parameters": {
+				"resource": "execution",
+				"operation": "getAll",
+				"returnAll": false,
+				"limit": 250,
+				"filters": {
+					"status": "error"
+				},
+				"options": {}
+			}
+		},
+		{
+			"id": "191c2889-d881-4972-8396-b23af9c96273",
+			"name": "Erfolgreiche Läufe holen",
+			"type": "n8n-nodes-base.n8n",
+			"typeVersion": 1,
+			"position": [
+				496,
+				128
+			],
+			"parameters": {
+				"resource": "execution",
+				"operation": "getAll",
+				"returnAll": false,
+				"limit": 250,
+				"filters": {
+					"status": "success"
+				},
+				"options": {}
+			},
+			"executeOnce": true
+		},
+		{
+			"id": "7ff56b57-fbd7-4160-ab87-f54b5ecd5d49",
+			"name": "Auslöser prüfen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				720,
+				128
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Schutzschalter: schaltet Workflows ab, die dauerhaft scheitern.\n// Regel: mindestens MIN_FEHLER Fehlerläufe in den letzten FENSTER_MIN Minuten UND kein erfolgreicher Lauf im selben Zeitraum.\nconst FENSTER_MIN = 60;\nconst MIN_FEHLER = 6;\n// Workflow-IDs, die NIE automatisch abgeschaltet werden (z. B. kundenkritische Webhooks):\nconst GESCHUETZT = [];\n\nconst JETZT = Date.now();\nconst grenze = JETZT - FENSTER_MIN * 60 * 1000;\nconst zeit = (e) => Date.parse(e.startedAt || e.stoppedAt || '') || 0;\nconst eigeneId = String($workflow.id);\n\nconst fehler = $('Fehlerläufe holen').all().map(i => i.json).filter(e => e && e.workflowId && zeit(e) >= grenze);\nconst erfolge = $('Erfolgreiche Läufe holen').all().map(i => i.json).filter(e => e && e.workflowId && zeit(e) >= grenze);\nconst mitErfolg = new Set(erfolge.map(e => String(e.workflowId)));\n\nconst zaehler = {};\nfor (const e of fehler) {\n  const id = String(e.workflowId);\n  zaehler[id] = zaehler[id] || { n: 0, letzter: 0 };\n  zaehler[id].n += 1;\n  zaehler[id].letzter = Math.max(zaehler[id].letzter, zeit(e));\n}\n\n// Merker, damit derselbe Workflow nicht alle 10 Minuten erneut gemeldet wird\nconst s = $getWorkflowStaticData('global');\ns.ausgeloest = s.ausgeloest || {};\nfor (const k of Object.keys(s.ausgeloest)) { if (s.ausgeloest[k] < JETZT - 24 * 3600 * 1000) delete s.ausgeloest[k]; }\n\nconst raus = [];\nfor (const id of Object.keys(zaehler)) {\n  const z = zaehler[id];\n  if (z.n < MIN_FEHLER) continue;\n  if (mitErfolg.has(id)) continue;\n  if (id === eigeneId || GESCHUETZT.includes(id)) continue;\n  if (s.ausgeloest[id] && s.ausgeloest[id] > JETZT - 6 * 3600 * 1000) continue;\n  s.ausgeloest[id] = JETZT;\n  raus.push({ json: { workflowId: id, fehler: z.n, letzterFehler: new Date(z.letzter).toISOString() } });\n}\nreturn raus;\n"
+			}
+		},
+		{
+			"id": "48bdc0f5-1eed-43b6-93f5-940840968b56",
+			"name": "Workflow abschalten",
+			"type": "n8n-nodes-base.n8n",
+			"typeVersion": 1,
+			"position": [
+				800,
+				128
+			],
+			"parameters": {
+				"resource": "workflow",
+				"operation": "deactivate",
+				"workflowId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "={{ $json.workflowId }}"
+				}
+			},
+			"onError": "continueRegularOutput"
+		},
+		{
+			"id": "05cc6984-690e-41ff-9469-dabf40a629e1",
+			"name": "Meldung bauen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1024,
+				128
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "const kandidaten = $('Auslöser prüfen').all().map(i => i.json);\nconst ergebnisse = $input.all().map(i => i.json);\nconst zeilen = kandidaten.map((k, i) => {\n  const r = ergebnisse[i] || {};\n  const name = r.name || ('Workflow ' + k.workflowId);\n  const aus = r.active === false && !r.error;\n  return (aus ? '⏸ ' : '⚠️ ') + name\n    + '\\n' + k.fehler + ' Fehlerläufe in 60 Min., kein erfolgreicher Lauf'\n    + '\\n' + (aus ? 'Automatisch abgeschaltet.' : 'Abschalten hat NICHT geklappt, bitte selbst prüfen.')\n    + '\\nhttps://n8n.hm-storage.de/workflow/' + k.workflowId;\n});\nconst text = '🛑 Schutzschalter n8n\\n\\n' + zeilen.join('\\n\\n')\n  + '\\n\\nErst wieder einschalten (Publish), wenn die Ursache behoben ist.';\nreturn [{ json: { text } }];\n"
+			}
+		},
+		{
+			"id": "51287eb6-ed5f-4024-8b3b-d06bc509d225",
+			"name": "Telegram an Timo",
+			"type": "n8n-nodes-base.telegram",
+			"typeVersion": 1.2,
+			"position": [
+				1248,
+				128
+			],
+			"parameters": {
+				"resource": "message",
+				"operation": "sendMessage",
+				"chatId": "1535402553",
+				"text": "={{ $json.text }}",
+				"additionalFields": {
+					"appendAttribution": false,
+					"disable_web_page_preview": true
+				}
+			},
+			"credentials": {
+				"telegramApi": {
+					"id": "hZktbgIoaHaiDLB7",
+					"name": "Telegram Dialyse"
+				}
+			},
+			"onError": "continueRegularOutput",
+			"webhookId": "2010593c-79b6-4200-b8ee-06477dddabb1"
+		},
+		{
+			"id": "af050519-f69a-48cb-b36c-e1b3c86017fd",
+			"name": "Sticky Note 7717c97b",
+			"type": "n8n-nodes-base.stickyNote",
+			"typeVersion": 1,
+			"position": [
+				240,
+				32
+			],
+			"parameters": {
+				"content": "## 🛑 Schutzschalter\nSchaltet Workflows automatisch ab, die **mind. 6× in 60 Min. scheitern und keinen einzigen erfolgreichen Lauf** hatten, und meldet das einmal per Telegram.\n\n**Ausnahmen:** IDs in `GESCHUETZT` im Knoten „Auslöser prüfen“ werden nie abgeschaltet.\n**Einrichten:** n8n-API-Key unter Einstellungen → n8n API anlegen und in der Zugangsdaten-Vorlage „n8n API (Schutzschalter)“ eintragen (Base URL: https://n8n.hm-storage.de/api/v1).",
+				"color": 5,
+				"width": 608,
+				"height": 224
+			}
+		}
+	],
+	"connections": {
+		"Alle 10 Minuten": {
+			"main": [
+				[
+					{
+						"node": "Fehlerläufe holen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Fehlerläufe holen": {
+			"main": [
+				[
+					{
+						"node": "Erfolgreiche Läufe holen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Erfolgreiche Läufe holen": {
+			"main": [
+				[
+					{
+						"node": "Auslöser prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Auslöser prüfen": {
+			"main": [
+				[
+					{
+						"node": "Workflow abschalten",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Workflow abschalten": {
+			"main": [
+				[
+					{
+						"node": "Meldung bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Meldung bauen": {
+			"main": [
+				[
+					{
+						"node": "Telegram an Timo",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

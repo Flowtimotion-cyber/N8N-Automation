@@ -1,0 +1,215 @@
+{
+	"id": "ZPjjW6WQuuUcQVFv",
+	"name": "SOCIAL: Medien als JPEG ablegen (intern, Claude)",
+	"active": false,
+	"isArchived": false,
+	"versionId": "cf24fa5b-8de2-40cd-9df1-e0efb83038d8",
+	"updatedAt": "2026-10-27T16:31:14.633Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "0ed333f9-2c0b-43ea-aaeb-ecf2492c9f10",
+			"name": "Medien von Claude",
+			"type": "n8n-nodes-base.webhook",
+			"typeVersion": 2.1,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {
+				"httpMethod": "POST",
+				"path": "social-medien-intern",
+				"responseMode": "lastNode",
+				"responseData": "allEntries",
+				"options": {}
+			},
+			"webhookId": "f7cb3afe-9d50-4707-b90f-4555e5840ef9"
+		},
+		{
+			"id": "2bd464f0-e6dd-4fee-b2d0-52fe13cf8370",
+			"name": "Bucket sicherstellen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				240,
+				0
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/storage/v1/bucket",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "{ \"id\": \"social-medien\", \"name\": \"social-medien\", \"public\": true }",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true,
+			"onError": "continueRegularOutput"
+		},
+		{
+			"id": "a4510d65-d875-4b4c-a158-26e193fa9b99",
+			"name": "Bilder aufteilen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				480,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "const b = $('Medien von Claude').first().json.body || {};\nconst prefix = String(b.prefix || 'beitrag').toLowerCase().replace(/[^a-z0-9_-]+/g, '-').slice(0, 40);\nconst urls = (Array.isArray(b.urls) ? b.urls : []).filter(u => /^https:\\/\\//.test(String(u))).slice(0, 10);\nconst stamp = Date.now().toString(36);\nreturn urls.map((u, i) => { const video = /\\.(mp4|mov)(\\?|$)/i.test(u); return { json: { nr: i + 1, quelle: u, video, typ: video ? 'video/mp4' : 'image/jpeg', datei: prefix + '-' + stamp + '-' + String(i + 1).padStart(2, '0') + (video ? '.mp4' : '.jpg') } }; });"
+			}
+		},
+		{
+			"id": "d73b4821-7762-47d7-81e3-5fad464c74d3",
+			"name": "Als JPEG holen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				720,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "={{ $json.video ? $json.quelle : 'https://wsrv.nl/?url=' + encodeURIComponent($json.quelle) + '&output=jpg&q=90&w=1440' }}",
+				"options": {
+					"timeout": 180000,
+					"response": {
+						"response": {
+							"responseFormat": "file",
+							"outputPropertyName": "bild"
+						}
+					}
+				}
+			}
+		},
+		{
+			"id": "08c598f5-6745-4c19-bbc2-09c1dd862531",
+			"name": "In Supabase Storage ablegen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				960,
+				0
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "=https://llhwmzhvhluamxwemaqx.supabase.co/storage/v1/object/social-medien/{{ $(\"Bilder aufteilen\").item.json.datei }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendHeaders": true,
+				"headerParameters": {
+					"parameters": [
+						{
+							"name": "x-upsert",
+							"value": "true"
+						},
+						{
+							"name": "Content-Type",
+							"value": "={{ $('Bilder aufteilen').item.json.typ }}"
+						}
+					]
+				},
+				"sendBody": true,
+				"contentType": "binaryData",
+				"inputDataFieldName": "bild",
+				"options": {
+					"timeout": 180000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"id": "c0ed7ba8-1257-4eea-add1-d487170092d5",
+			"name": "Öffentliche Links",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1200,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "return $('Bilder aufteilen').all().map((it, i) => ({ json: { nr: it.json.nr, url: 'https://llhwmzhvhluamxwemaqx.supabase.co/storage/v1/object/public/social-medien/' + it.json.datei, upload: ($input.all()[i] || {}).json || {} } }));"
+			}
+		}
+	],
+	"connections": {
+		"Medien von Claude": {
+			"main": [
+				[
+					{
+						"node": "Bucket sicherstellen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Bucket sicherstellen": {
+			"main": [
+				[
+					{
+						"node": "Bilder aufteilen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Bilder aufteilen": {
+			"main": [
+				[
+					{
+						"node": "Als JPEG holen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Als JPEG holen": {
+			"main": [
+				[
+					{
+						"node": "In Supabase Storage ablegen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"In Supabase Storage ablegen": {
+			"main": [
+				[
+					{
+						"node": "Öffentliche Links",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

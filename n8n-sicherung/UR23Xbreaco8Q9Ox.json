@@ -1,0 +1,101 @@
+{
+	"id": "UR23Xbreaco8Q9Ox",
+	"name": "SOCIAL PRÜFUNG: Instagram-Zugang Momentum (manuell, nur lesen)",
+	"active": false,
+	"isArchived": false,
+	"versionId": "d6ceffcf-7f0d-4193-a0a8-bb940f155485",
+	"updatedAt": "2026-10-27T15:03:34.541Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "9dc1dd0b-e0af-4efb-8673-a20d9b758f4d",
+			"name": "Manuell starten",
+			"type": "n8n-nodes-base.manualTrigger",
+			"typeVersion": 1,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {}
+		},
+		{
+			"id": "66603838-8601-40ac-9e30-da11e2c65003",
+			"name": "Instagram-Konto lesen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				240,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "https://graph.instagram.com/v25.0/me?fields=user_id,username,account_type,media_count",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpBearerAuth",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"credentials": {
+				"httpBearerAuth": {
+					"id": "pzNc7jryiXm03Tj8",
+					"name": "Instagram  Momentum"
+				}
+			}
+		},
+		{
+			"id": "3032ff7d-7ad1-4f35-9f25-4950cc137449",
+			"name": "Posting-Limit lesen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				480,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "https://graph.instagram.com/v25.0/me/content_publishing_limit?fields=config,quota_usage",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpBearerAuth",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"onError": "continueRegularOutput",
+			"credentials": {
+				"httpBearerAuth": {
+					"id": "pzNc7jryiXm03Tj8",
+					"name": "Instagram  Momentum"
+				}
+			}
+		}
+	],
+	"connections": {
+		"Manuell starten": {
+			"main": [
+				[
+					{
+						"node": "Instagram-Konto lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Instagram-Konto lesen": {
+			"main": [
+				[
+					{
+						"node": "Posting-Limit lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

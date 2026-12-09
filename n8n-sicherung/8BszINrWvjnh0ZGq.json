@@ -1,0 +1,262 @@
+{
+	"id": "8BszINrWvjnh0ZGq",
+	"name": "ChatGPT Ads – Kennzahlen-Schnittstelle (Team-Portal)",
+	"active": true,
+	"isArchived": false,
+	"versionId": "ab09a6b5-15d3-4f30-836b-1d2c23cb6f99",
+	"updatedAt": "2026-11-21T17:42:46.039Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "28787ddb-10fb-4336-ac35-04bb35313ddc",
+			"name": "KPI-Abruf",
+			"type": "n8n-nodes-base.webhook",
+			"typeVersion": 2.1,
+			"position": [
+				0,
+				96
+			],
+			"parameters": {
+				"httpMethod": "GET",
+				"path": "ads-kpis",
+				"responseMode": "responseNode",
+				"options": {
+					"allowedOrigins": "*"
+				},
+				"authentication": "headerAuth"
+			},
+			"webhookId": "185f4a52-5f6a-4e23-892e-52b532102df8",
+			"credentials": {
+				"httpHeaderAuth": {
+					"id": "PcPmA7UEXJL9hhaK",
+					"name": "Team-Portal KPI"
+				}
+			}
+		},
+		{
+			"id": "a746618c-f40a-412f-8a6e-a7086b2ad32a",
+			"name": "Schlüssel prüfen und Abfrage bauen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				224,
+				96
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Zugriff prüft der Webhook selbst über die Credential „Team-Portal KPI“ (Header x-api-key)\nconst q = $input.first().json.query || {};\nconst tage = Math.min(90, Math.max(1, Number(q.tage) || 7));\nconst now = Math.floor(Date.now()/1000/3600)*3600;\nconst start = now - tage*24*3600;\nconst parts = [];\nconst add = (k, v) => parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(v));\nadd('time_granularity','none'); add('aggregation_level','ad_group'); add('limit','200');\nadd('filters[]', JSON.stringify({field:'campaign.id',operator:'IN',value:['cmpn_6af5dc71540481a1b6f487223db30735']}));\nfor (const f of ['ad_group.id','ad_group.name','ad_group.impressions','ad_group.clicks','ad_group.spend']) add('fields[]', f);\nadd('time_ranges[]', JSON.stringify({type:'unix_range',start,end:now}));\nreturn [{ json: { ok: true, tage, seit: new Date(start*1000).toISOString(), url: 'https://api.ads.openai.com/v1/ad_account/insights?' + parts.join('&') } }];"
+			}
+		},
+		{
+			"id": "667ff006-cfa4-4353-b867-2eaa18a458e2",
+			"name": "Berechtigt?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				448,
+				96
+			],
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "strict"
+					},
+					"conditions": [
+						{
+							"leftValue": "={{ $json.ok }}",
+							"operator": {
+								"type": "boolean",
+								"operation": "true",
+								"singleValue": true
+							}
+						}
+					],
+					"combinator": "and"
+				}
+			}
+		},
+		{
+			"id": "7be6ed77-3bc6-401e-9c59-ddc353cd511c",
+			"name": "Insights abrufen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				672,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "={{ $json.url }}",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpHeaderAuth",
+				"options": {}
+			},
+			"credentials": {
+				"httpHeaderAuth": {
+					"id": "lxmx79htHy5ecxNC",
+					"name": "Openai Ads"
+				}
+			}
+		},
+		{
+			"id": "69ba3238-de93-4e57-8d23-5562685983cd",
+			"name": "Funnel lesen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				896,
+				0
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "get",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "sOhZ1pD2zSq4e5jm"
+				},
+				"matchType": "allConditions",
+				"filters": {
+					"conditions": [
+						{
+							"keyName": "utm_source",
+							"condition": "eq",
+							"keyValue": "chatgpt"
+						}
+					]
+				},
+				"returnAll": true
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "73c6191e-b0c7-417d-926b-a8502c6a6cfc",
+			"name": "Kennzahlen bauen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1120,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "const meta = $('Schlüssel prüfen und Abfrage bauen').first().json;\nconst body = $('Insights abrufen').first().json;\nconst rows = body.data || [];\nconst g = (r,k) => r['ad_group_'+k] ?? r[k] ?? r['ad_group.'+k] ?? (r.ad_group||{})[k];\nconst num = v => Number(v ?? 0) || 0;\nconst seit = new Date(meta.seit).getTime();\nconst ev = $('Funnel lesen').all().map(i => i.json).filter(r => r.ereignis && new Date(r.zeit || r.createdAt).getTime() >= seit);\nconst F = {};\nfor (const e of ev) { const s = e.utm_content || '(ohne)'; F[s] = F[s] || {}; F[s][e.ereignis] = (F[s][e.ereignis] || 0) + 1; }\nconst fz = (s,k) => (F[s] && F[s][k]) || 0;\nconst sit = rows.map(r => { const sr = g(r,'spend'); const kosten = num(sr) > 1000 ? num(sr)/1e6 : num(sr); const name = String(g(r,'name') || ''); const slug = name.replace(/^\\d+\\s+/, ''); const impressionen = num(g(r,'impressions')), klicks = num(g(r,'clicks')); const leads = fz(slug,'lead_gesendet'); return { situation: slug, impressionen, klicks, ctr: impressionen ? +(klicks/impressionen*100).toFixed(2) : 0, kosten: +kosten.toFixed(2), besuche: fz(slug,'seite_geladen'), video_start: fz(slug,'video_start'), video_50: fz(slug,'video_50'), check_start: fz(slug,'check_start'), leads, ergebnis_angezeigt: fz(slug,'ergebnis_angezeigt'), termin_geoeffnet: fz(slug,'termin_geoeffnet'), kosten_pro_lead: leads ? +(kosten/leads).toFixed(2) : null }; });\nsit.sort((a,b) => b.leads - a.leads || b.kosten - a.kosten || b.impressionen - a.impressionen);\nconst sum = k => +sit.reduce((t,x) => t + (x[k]||0), 0).toFixed(2);\nconst gesamt = { impressionen: sum('impressionen'), klicks: sum('klicks'), kosten: sum('kosten'), besuche: sum('besuche'), video_start: sum('video_start'), check_start: sum('check_start'), leads: sum('leads'), termin_geoeffnet: sum('termin_geoeffnet') };\ngesamt.ctr = gesamt.impressionen ? +(gesamt.klicks/gesamt.impressionen*100).toFixed(2) : 0;\ngesamt.cpc = gesamt.klicks ? +(gesamt.kosten/gesamt.klicks).toFixed(2) : null;\ngesamt.kosten_pro_lead = gesamt.leads ? +(gesamt.kosten/gesamt.leads).toFixed(2) : null;\ngesamt.situationen_mit_impressionen = sit.filter(x => x.impressionen > 0).length;\n// A/B-Test Erklärvideo: a = bisheriges Video, b = neuer Anfang (seit 21.11.2026)\nconst AB = { a: {}, b: {} };\nfor (const e of ev) { const v = e.variante; if (v !== 'a' && v !== 'b') continue; AB[v][e.ereignis] = (AB[v][e.ereignis] || 0) + 1; }\nconst quote = (z, n) => n ? +(z / n * 100).toFixed(1) : null;\nconst ab_test = {};\nfor (const v of ['a','b']) { const x = AB[v]; const n = x.seite_geladen || 0; ab_test[v] = { video: v === 'a' ? 'bisheriges Video' : 'neuer Anfang', besuche: n, video_start: x.video_start || 0, video_25: x.video_25 || 0, video_50: x.video_50 || 0, video_75: x.video_75 || 0, video_100: x.video_100 || 0, cta_klick: x.cta_klick || 0, check_start: x.check_start || 0, leads: x.lead_gesendet || 0, termin_geoeffnet: x.termin_geoeffnet || 0, quote_video_start: quote(x.video_start || 0, n), quote_video_50: quote(x.video_50 || 0, x.video_start || 0), quote_check_start: quote(x.check_start || 0, n), quote_lead: quote(x.lead_gesendet || 0, n) }; }\nab_test.hinweis = 'Quoten in Prozent: video_start und check_start und lead je Besuch, video_50 je Videostart. Aussagekräftig erst ab etwa 100 Besuchen je Variante.';\nreturn [{ json: { kampagne: 'Momentum | ChatGPT Intent Core | DE | mittel', zeitraum_tage: meta.tage, seit: meta.seit, stand: new Date().toISOString(), waehrung: 'EUR', hinweis: 'Situationen ohne Impressionen erscheinen nicht in der Liste. Besuche/Video/Check/Termin: anonyme Seitenereignisse nur bei Statistik-Einwilligung; Leads mit Namen im CRM.', gesamt, situationen: sit, ab_test } }];"
+			}
+		},
+		{
+			"id": "79a2c4b1-4263-46c6-991e-8a500bc843c8",
+			"name": "Kennzahlen senden",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				1344,
+				0
+			],
+			"parameters": {
+				"respondWith": "json",
+				"responseBody": "={{ JSON.stringify($json) }}"
+			}
+		},
+		{
+			"id": "24376a2f-767e-41a8-bbe0-bc0b019acd59",
+			"name": "Nicht berechtigt",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				672,
+				192
+			],
+			"parameters": {
+				"respondWith": "json",
+				"responseBody": "{\"fehler\":\"nicht berechtigt\"}",
+				"options": {
+					"responseCode": 401
+				}
+			}
+		}
+	],
+	"connections": {
+		"KPI-Abruf": {
+			"main": [
+				[
+					{
+						"node": "Schlüssel prüfen und Abfrage bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Schlüssel prüfen und Abfrage bauen": {
+			"main": [
+				[
+					{
+						"node": "Berechtigt?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Berechtigt?": {
+			"main": [
+				[
+					{
+						"node": "Insights abrufen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Nicht berechtigt",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Insights abrufen": {
+			"main": [
+				[
+					{
+						"node": "Funnel lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Funnel lesen": {
+			"main": [
+				[
+					{
+						"node": "Kennzahlen bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Kennzahlen bauen": {
+			"main": [
+				[
+					{
+						"node": "Kennzahlen senden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

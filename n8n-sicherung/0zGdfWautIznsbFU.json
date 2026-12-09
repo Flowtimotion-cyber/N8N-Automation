@@ -1,0 +1,267 @@
+{
+	"id": "0zGdfWautIznsbFU",
+	"name": "TEAM: ChatGPT-Werbung (Portal)",
+	"active": true,
+	"isArchived": false,
+	"versionId": "6f873291-df4f-464a-8e02-9f1c9b82e0d3",
+	"updatedAt": "2026-11-13T09:44:57.277Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true,
+		"errorWorkflow": "pka7MaqDJwuhjHpY",
+		"saveDataSuccessExecution": "none"
+	},
+	"nodes": [
+		{
+			"id": "1ad56209-b033-4e74-953d-43677c2ec053",
+			"name": "Werbung-API",
+			"type": "n8n-nodes-base.webhook",
+			"typeVersion": 2.1,
+			"position": [
+				0,
+				80
+			],
+			"parameters": {
+				"httpMethod": "POST",
+				"path": "team-ads",
+				"responseMode": "responseNode",
+				"options": {
+					"allowedOrigins": "https://flowtimotion-cyber.github.io"
+				}
+			},
+			"webhookId": "8c2045a2-5382-41cc-804c-73c2793f703b"
+		},
+		{
+			"id": "741cd05e-fbae-4c5a-b3db-961b2ec6938b",
+			"name": "Eingang",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				224,
+				80
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "// Anfrage des Portals lesen: { token, daten: { tage } }. Der Token wird nur als Hex-Zeichenkette weitergereicht.\nlet b = $('Werbung-API').first().json.body || {};\nif (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { b = {}; } }\nconst t = String(b.token || '');\nreturn [{ json: { token: /^[a-f0-9]{20,64}$/.test(t) ? t : 'ungueltig', daten: (b.daten && typeof b.daten === 'object') ? b.daten : {} } }];"
+			}
+		},
+		{
+			"id": "a8069e85-cb54-4e2f-81f4-56d750075018",
+			"name": "Mitglied prüfen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				448,
+				80
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "=https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_mitglieder?select=mitglied_id,rolle,status,typ&token=eq.{{ $json.token }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true,
+			"onError": "continueRegularOutput",
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"id": "11ea38b9-8ac8-4db3-9c46-fd0836e4f49b",
+			"name": "Anfrage prüfen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				672,
+				80
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "// Gemeinsame Logik für den Portal-Bereich „ChatGPT-Werbung“ (Kennzahlen der Anzeigenkampagne in ChatGPT).\n// Läuft in den Code-Knoten des n8n-Workflows „TEAM: ChatGPT-Werbung (Portal)“ (Webhook team-ads) und im lokalen Testadapter.\n// Keine Abhängigkeiten, kein Netz, kein Schlüssel: Der Abruf der Quelle passiert im HTTP-Knoten mit n8n-Zugangsdaten.\n// Getestet: node --test werbung/test/kennzahlen.test.mjs\n\n/** Rollen, die den Bereich sehen dürfen. Dieselbe Liste steht in docs/team/index.html (ADS_ROLLEN); ein Test hält beide gleich. */\nconst ADS_ROLLEN = ['admin'];\nconst ADS_TAGE_STANDARD = 7, ADS_TAGE_MIN = 1, ADS_TAGE_MAX = 90;\n/** So lange gilt eine Antwort der Quelle als frisch (Zwischenspeicher je Zeitraum). */\nconst ADS_CACHE_MS = 5 * 60 * 1000;\n/** Ist die Quelle nicht erreichbar, darf ein alter Stand höchstens so alt sein, um noch gezeigt zu werden. */\nconst ADS_VERALTET_MAX_MS = 24 * 60 * 60 * 1000;\nconst ADS_CACHE_EINTRAEGE = 6;\nconst ADS_QUELLE = 'https://n8n.hm-storage.de/webhook/ads-kpis';\n\n/** Zeitraum in Tagen: 1 bis 90, ohne brauchbare Angabe 7 (wie die Quelle selbst). */\nfunction tageBegrenzen(v) {\n  const n = Math.floor(Number(v));\n  if (!Number.isFinite(n) || n === 0) return ADS_TAGE_STANDARD;\n  return Math.min(ADS_TAGE_MAX, Math.max(ADS_TAGE_MIN, n));\n}\n\nconst adsZahl = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };\nconst adsZahlOderNull = v => { if (v === null || v === undefined || v === '') return null; const n = Number(v); return Number.isFinite(n) ? n : null; };\nconst adsText = (v, max) => String(v === null || v === undefined ? '' : v).slice(0, max);\n\n/**\n * Antwort der Quelle prüfen und auf die bekannten Felder zuschneiden.\n * Liefert null, wenn die Antwort nicht die erwartete Form hat (kein Objekt, gesamt fehlt, situationen ist keine Liste).\n * kosten_pro_lead und cpc bleiben null, solange es keine Leads bzw. Klicks gibt.\n */\nfunction kennzahlenLesen(body) {\n  let b = body;\n  if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { return null; } }\n  if (!b || typeof b !== 'object' || Array.isArray(b)) return null;\n  const g = b.gesamt;\n  if (!g || typeof g !== 'object' || Array.isArray(g) || !Array.isArray(b.situationen)) return null;\n  const situationen = b.situationen.filter(s => s && typeof s === 'object').slice(0, 500).map(s => ({\n    situation: adsText(s.situation, 200),\n    impressionen: adsZahl(s.impressionen), klicks: adsZahl(s.klicks), ctr: adsZahl(s.ctr), kosten: adsZahl(s.kosten),\n    besuche: adsZahl(s.besuche), video_start: adsZahl(s.video_start), video_50: adsZahl(s.video_50), check_start: adsZahl(s.check_start),\n    leads: adsZahl(s.leads), ergebnis_angezeigt: adsZahl(s.ergebnis_angezeigt), termin_geoeffnet: adsZahl(s.termin_geoeffnet),\n    kosten_pro_lead: adsZahlOderNull(s.kosten_pro_lead)\n  }));\n  const waehrung = /^[A-Z]{3}$/.test(String(b.waehrung || '')) ? String(b.waehrung) : 'EUR';\n  return {\n    kampagne: adsText(b.kampagne, 200), zeitraum_tage: tageBegrenzen(b.zeitraum_tage), seit: adsText(b.seit, 40), stand: adsText(b.stand, 40), waehrung, hinweis: adsText(b.hinweis, 1000),\n    gesamt: {\n      impressionen: adsZahl(g.impressionen), klicks: adsZahl(g.klicks), ctr: adsZahl(g.ctr), kosten: adsZahl(g.kosten), cpc: adsZahlOderNull(g.cpc),\n      besuche: adsZahl(g.besuche), video_start: adsZahl(g.video_start), check_start: adsZahl(g.check_start), leads: adsZahl(g.leads), termin_geoeffnet: adsZahl(g.termin_geoeffnet),\n      kosten_pro_lead: adsZahlOderNull(g.kosten_pro_lead), situationen_mit_impressionen: adsZahl(g.situationen_mit_impressionen)\n    },\n    situationen\n  };\n}\n\n/**\n * Erster Schritt: Zugang und Zeitraum prüfen, Zwischenspeicher befragen.\n * ich = Zeile aus team_mitglieder (oder null), daten = { tage }, cache = { [tage]: { zeit, daten } }.\n * Ergebnis: { aktion: 'fehler' | 'antwort', code, antwort } oder { aktion: 'abrufen', tage }.\n */\nfunction adsAnfrage(ich, daten, cache, jetztMs) {\n  if (!ich || !ich.mitglied_id || ich.status === 'gesperrt') return { aktion: 'fehler', code: 401, antwort: { ok: false, fehler: 'Dein Zugang ist ungültig. Bitte lade das Portal neu.' } };\n  if (ich.status !== 'aktiv' || !ADS_ROLLEN.includes(ich.rolle)) return { aktion: 'fehler', code: 403, antwort: { ok: false, fehler: 'Die Kennzahlen der ChatGPT-Werbung sieht nur die Leitung.' } };\n  const tage = tageBegrenzen(daten && daten.tage);\n  const c = cache && cache[tage];\n  if (c && c.daten && jetztMs - c.zeit >= 0 && jetztMs - c.zeit < ADS_CACHE_MS) return { aktion: 'antwort', code: 200, antwort: Object.assign({ ok: true }, c.daten, { aus_cache: true }) };\n  return { aktion: 'abrufen', tage };\n}\n\n/**\n * Zweiter Schritt: Antwort der Quelle auswerten und zwischenspeichern.\n * http = { statusCode, body } (HTTP-Knoten mit „volle Antwort“, wirft nie). Liefert { code, antwort, cache } mit dem neuen Zwischenspeicher.\n * Ist die Quelle nicht erreichbar, wird der letzte bekannte Stand (höchstens 24 Stunden alt) mit veraltet: true gezeigt.\n */\nfunction adsAntwort(http, tage, cache, jetztMs) {\n  const alt = Object.assign({}, cache || {});\n  const status = Number(http && http.statusCode) || 0;\n  const daten = status >= 200 && status < 300 ? kennzahlenLesen(http.body) : null;\n  if (daten) {\n    alt[tage] = { zeit: jetztMs, daten };\n    const neu = {};\n    Object.keys(alt).sort((a, b) => alt[b].zeit - alt[a].zeit).slice(0, ADS_CACHE_EINTRAEGE).forEach(k => { neu[k] = alt[k]; });\n    return { code: 200, antwort: Object.assign({ ok: true }, daten, { aus_cache: false }), cache: neu };\n  }\n  const c = alt[tage];\n  if (c && c.daten && jetztMs - c.zeit < ADS_VERALTET_MAX_MS) return { code: 200, antwort: Object.assign({ ok: true }, c.daten, { aus_cache: true, veraltet: true }), cache: alt };\n  const fehler = status === 401 || status === 403\n    ? 'Die Datenquelle der ChatGPT-Werbung hat den Zugang abgelehnt. Bitte gib Timo Bescheid.'\n    : 'Die Kennzahlen der ChatGPT-Werbung sind gerade nicht erreichbar. Bitte versuch es in ein paar Minuten noch einmal.';\n  return { code: 502, antwort: { ok: false, fehler }, cache: alt };\n}\n\n\n// Zugang und Zeitraum prüfen, Zwischenspeicher befragen (Workflow-Speicher, hält über Aufrufe hinweg)\nconst E = $('Eingang').first().json;\nconst ich = E.token === 'ungueltig' ? null : ($('Mitglied prüfen').all().map(i => i.json).find(m => m && m.mitglied_id) || null);\nconst sd = $getWorkflowStaticData('global');\nreturn [{ json: adsAnfrage(ich, E.daten, sd.ads || {}, Date.now()) }];"
+			}
+		},
+		{
+			"id": "4ab63404-6468-4bad-a591-449bebd502fd",
+			"name": "Was tun?",
+			"type": "n8n-nodes-base.switch",
+			"typeVersion": 3.2,
+			"position": [
+				896,
+				80
+			],
+			"parameters": {
+				"mode": "expression",
+				"numberOutputs": 2,
+				"output": "={{ $json.aktion === 'abrufen' ? 0 : 1 }}"
+			}
+		},
+		{
+			"id": "55ab4b57-2164-446f-8e0f-6979417d1d9a",
+			"name": "Kennzahlen abrufen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1120,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "https://n8n.hm-storage.de/webhook/ads-kpis",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpHeaderAuth",
+				"sendQuery": true,
+				"queryParameters": {
+					"parameters": [
+						{
+							"name": "tage",
+							"value": "={{ $json.tage }}"
+						}
+					]
+				},
+				"options": {
+					"timeout": 30000,
+					"response": {
+						"response": {
+							"fullResponse": true,
+							"neverError": true
+						}
+					}
+				}
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true,
+			"onError": "continueRegularOutput",
+			"credentials": {
+				"httpHeaderAuth": {
+					"id": "PcPmA7UEXJL9hhaK",
+					"name": "Team-Portal KPI"
+				}
+			}
+		},
+		{
+			"id": "8a351243-0864-480b-b72d-b459d62a4051",
+			"name": "Antwort bauen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1344,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "// Gemeinsame Logik für den Portal-Bereich „ChatGPT-Werbung“ (Kennzahlen der Anzeigenkampagne in ChatGPT).\n// Läuft in den Code-Knoten des n8n-Workflows „TEAM: ChatGPT-Werbung (Portal)“ (Webhook team-ads) und im lokalen Testadapter.\n// Keine Abhängigkeiten, kein Netz, kein Schlüssel: Der Abruf der Quelle passiert im HTTP-Knoten mit n8n-Zugangsdaten.\n// Getestet: node --test werbung/test/kennzahlen.test.mjs\n\n/** Rollen, die den Bereich sehen dürfen. Dieselbe Liste steht in docs/team/index.html (ADS_ROLLEN); ein Test hält beide gleich. */\nconst ADS_ROLLEN = ['admin'];\nconst ADS_TAGE_STANDARD = 7, ADS_TAGE_MIN = 1, ADS_TAGE_MAX = 90;\n/** So lange gilt eine Antwort der Quelle als frisch (Zwischenspeicher je Zeitraum). */\nconst ADS_CACHE_MS = 5 * 60 * 1000;\n/** Ist die Quelle nicht erreichbar, darf ein alter Stand höchstens so alt sein, um noch gezeigt zu werden. */\nconst ADS_VERALTET_MAX_MS = 24 * 60 * 60 * 1000;\nconst ADS_CACHE_EINTRAEGE = 6;\nconst ADS_QUELLE = 'https://n8n.hm-storage.de/webhook/ads-kpis';\n\n/** Zeitraum in Tagen: 1 bis 90, ohne brauchbare Angabe 7 (wie die Quelle selbst). */\nfunction tageBegrenzen(v) {\n  const n = Math.floor(Number(v));\n  if (!Number.isFinite(n) || n === 0) return ADS_TAGE_STANDARD;\n  return Math.min(ADS_TAGE_MAX, Math.max(ADS_TAGE_MIN, n));\n}\n\nconst adsZahl = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };\nconst adsZahlOderNull = v => { if (v === null || v === undefined || v === '') return null; const n = Number(v); return Number.isFinite(n) ? n : null; };\nconst adsText = (v, max) => String(v === null || v === undefined ? '' : v).slice(0, max);\n\n/**\n * Antwort der Quelle prüfen und auf die bekannten Felder zuschneiden.\n * Liefert null, wenn die Antwort nicht die erwartete Form hat (kein Objekt, gesamt fehlt, situationen ist keine Liste).\n * kosten_pro_lead und cpc bleiben null, solange es keine Leads bzw. Klicks gibt.\n */\nfunction kennzahlenLesen(body) {\n  let b = body;\n  if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { return null; } }\n  if (!b || typeof b !== 'object' || Array.isArray(b)) return null;\n  const g = b.gesamt;\n  if (!g || typeof g !== 'object' || Array.isArray(g) || !Array.isArray(b.situationen)) return null;\n  const situationen = b.situationen.filter(s => s && typeof s === 'object').slice(0, 500).map(s => ({\n    situation: adsText(s.situation, 200),\n    impressionen: adsZahl(s.impressionen), klicks: adsZahl(s.klicks), ctr: adsZahl(s.ctr), kosten: adsZahl(s.kosten),\n    besuche: adsZahl(s.besuche), video_start: adsZahl(s.video_start), video_50: adsZahl(s.video_50), check_start: adsZahl(s.check_start),\n    leads: adsZahl(s.leads), ergebnis_angezeigt: adsZahl(s.ergebnis_angezeigt), termin_geoeffnet: adsZahl(s.termin_geoeffnet),\n    kosten_pro_lead: adsZahlOderNull(s.kosten_pro_lead)\n  }));\n  const waehrung = /^[A-Z]{3}$/.test(String(b.waehrung || '')) ? String(b.waehrung) : 'EUR';\n  return {\n    kampagne: adsText(b.kampagne, 200), zeitraum_tage: tageBegrenzen(b.zeitraum_tage), seit: adsText(b.seit, 40), stand: adsText(b.stand, 40), waehrung, hinweis: adsText(b.hinweis, 1000),\n    gesamt: {\n      impressionen: adsZahl(g.impressionen), klicks: adsZahl(g.klicks), ctr: adsZahl(g.ctr), kosten: adsZahl(g.kosten), cpc: adsZahlOderNull(g.cpc),\n      besuche: adsZahl(g.besuche), video_start: adsZahl(g.video_start), check_start: adsZahl(g.check_start), leads: adsZahl(g.leads), termin_geoeffnet: adsZahl(g.termin_geoeffnet),\n      kosten_pro_lead: adsZahlOderNull(g.kosten_pro_lead), situationen_mit_impressionen: adsZahl(g.situationen_mit_impressionen)\n    },\n    situationen\n  };\n}\n\n/**\n * Erster Schritt: Zugang und Zeitraum prüfen, Zwischenspeicher befragen.\n * ich = Zeile aus team_mitglieder (oder null), daten = { tage }, cache = { [tage]: { zeit, daten } }.\n * Ergebnis: { aktion: 'fehler' | 'antwort', code, antwort } oder { aktion: 'abrufen', tage }.\n */\nfunction adsAnfrage(ich, daten, cache, jetztMs) {\n  if (!ich || !ich.mitglied_id || ich.status === 'gesperrt') return { aktion: 'fehler', code: 401, antwort: { ok: false, fehler: 'Dein Zugang ist ungültig. Bitte lade das Portal neu.' } };\n  if (ich.status !== 'aktiv' || !ADS_ROLLEN.includes(ich.rolle)) return { aktion: 'fehler', code: 403, antwort: { ok: false, fehler: 'Die Kennzahlen der ChatGPT-Werbung sieht nur die Leitung.' } };\n  const tage = tageBegrenzen(daten && daten.tage);\n  const c = cache && cache[tage];\n  if (c && c.daten && jetztMs - c.zeit >= 0 && jetztMs - c.zeit < ADS_CACHE_MS) return { aktion: 'antwort', code: 200, antwort: Object.assign({ ok: true }, c.daten, { aus_cache: true }) };\n  return { aktion: 'abrufen', tage };\n}\n\n/**\n * Zweiter Schritt: Antwort der Quelle auswerten und zwischenspeichern.\n * http = { statusCode, body } (HTTP-Knoten mit „volle Antwort“, wirft nie). Liefert { code, antwort, cache } mit dem neuen Zwischenspeicher.\n * Ist die Quelle nicht erreichbar, wird der letzte bekannte Stand (höchstens 24 Stunden alt) mit veraltet: true gezeigt.\n */\nfunction adsAntwort(http, tage, cache, jetztMs) {\n  const alt = Object.assign({}, cache || {});\n  const status = Number(http && http.statusCode) || 0;\n  const daten = status >= 200 && status < 300 ? kennzahlenLesen(http.body) : null;\n  if (daten) {\n    alt[tage] = { zeit: jetztMs, daten };\n    const neu = {};\n    Object.keys(alt).sort((a, b) => alt[b].zeit - alt[a].zeit).slice(0, ADS_CACHE_EINTRAEGE).forEach(k => { neu[k] = alt[k]; });\n    return { code: 200, antwort: Object.assign({ ok: true }, daten, { aus_cache: false }), cache: neu };\n  }\n  const c = alt[tage];\n  if (c && c.daten && jetztMs - c.zeit < ADS_VERALTET_MAX_MS) return { code: 200, antwort: Object.assign({ ok: true }, c.daten, { aus_cache: true, veraltet: true }), cache: alt };\n  const fehler = status === 401 || status === 403\n    ? 'Die Datenquelle der ChatGPT-Werbung hat den Zugang abgelehnt. Bitte gib Timo Bescheid.'\n    : 'Die Kennzahlen der ChatGPT-Werbung sind gerade nicht erreichbar. Bitte versuch es in ein paar Minuten noch einmal.';\n  return { code: 502, antwort: { ok: false, fehler }, cache: alt };\n}\n\n\n// Antwort der Quelle prüfen, zuschneiden und für fünf Minuten merken\nconst a = $('Anfrage prüfen').first().json;\nconst r = $input.first().json || {};\nconst sd = $getWorkflowStaticData('global');\nconst erg = adsAntwort({ statusCode: r.statusCode, body: r.body }, a.tage, sd.ads || {}, Date.now());\nsd.ads = erg.cache;\nreturn [{ json: { aktion: 'antwort', code: erg.code, antwort: erg.antwort } }];"
+			}
+		},
+		{
+			"id": "9a5e5c1e-7d4b-4cb2-a7ca-152efe2af9b3",
+			"name": "Antwort senden",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				1568,
+				80
+			],
+			"parameters": {
+				"respondWith": "json",
+				"responseBody": "={{ JSON.stringify($json.antwort) }}",
+				"options": {
+					"responseCode": "={{ $json.code }}"
+				}
+			}
+		}
+	],
+	"connections": {
+		"Werbung-API": {
+			"main": [
+				[
+					{
+						"node": "Eingang",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Eingang": {
+			"main": [
+				[
+					{
+						"node": "Mitglied prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Mitglied prüfen": {
+			"main": [
+				[
+					{
+						"node": "Anfrage prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Anfrage prüfen": {
+			"main": [
+				[
+					{
+						"node": "Was tun?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Was tun?": {
+			"main": [
+				[
+					{
+						"node": "Kennzahlen abrufen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Antwort senden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Kennzahlen abrufen": {
+			"main": [
+				[
+					{
+						"node": "Antwort bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Antwort bauen": {
+			"main": [
+				[
+					{
+						"node": "Antwort senden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

@@ -1,0 +1,288 @@
+{
+	"id": "ojQwLS5lJpQHMt9v",
+	"name": "KURS: Lernstand + Ergebnis-Mail (Modul 1)",
+	"active": true,
+	"isArchived": false,
+	"versionId": "7d558461-335e-4547-a48a-94b9266f0003",
+	"updatedAt": "2026-11-04T11:57:47.526Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true,
+		"saveDataSuccessExecution": "none",
+		"saveDataErrorExecution": "all",
+		"errorWorkflow": "pka7MaqDJwuhjHpY"
+	},
+	"nodes": [
+		{
+			"id": "ba891ae1-728a-46d5-b3d5-7f5635ccbe30",
+			"name": "Lernstand empfangen",
+			"type": "n8n-nodes-base.webhook",
+			"typeVersion": 2.1,
+			"position": [
+				0,
+				300
+			],
+			"parameters": {
+				"httpMethod": "POST",
+				"path": "kurs-lernstand",
+				"responseMode": "onReceived",
+				"options": {
+					"allowedOrigins": "*",
+					"responseData": "{\"ok\":true}"
+				}
+			},
+			"webhookId": "f559844d-4769-4790-8259-f8dd503fdaa1"
+		},
+		{
+			"id": "7b90800c-77ef-4d6a-a67c-84b97fd01eb4",
+			"name": "Kurscode prüfen und aufbereiten",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				240,
+				300
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "const KURSCODE = 'MOMENTUM26';\nconst out = [];\nconst esc = s => String(s ?? '').replace(/[&<>\"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;' }[c]));\nconst cut = (s, n) => String(s ?? '').trim().slice(0, n);\nconst ACC = '#7B3FE4', INK = '#14123A', LINE = '#DFDDEC';\nconst mailRe = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/;\nfor (const item of $input.all()) {\n  const b = item.json.body ?? item.json ?? {};\n  // Nur mit dem richtigen Kurscode (für alle gleich) wird gespeichert\n  const kurscode = cut(b.kurscode, 40).toUpperCase().replace(/\\s+/g, '');\n  if (kurscode !== KURSCODE) continue;\n  const id = cut(b.teilnehmer_id, 64);\n  if (!/^[a-zA-Z0-9_-]{8,64}$/.test(id)) continue;\n  const own = Array.isArray(b.steckbrief) ? b.steckbrief.map(x => cut(x, 1500)) : [];\n  const email = cut(b.email, 200).toLowerCase();\n  const emailOk = mailRe.test(email);\n  const mailOk = b.mail_senden === true && emailOk;\n  const name = cut(b.name, 80);\n  const merk = Array.isArray(b.merksaetze) ? b.merksaetze.map(x => cut(x, 300)).slice(0, 12) : [];\n  const kurs = cut(b.kurs, 80) || 'Modul 1.1';\n  const teil2 = /1\\.2/.test(kurs);\n  const teil3 = /1\\.3/.test(kurs);\n  // Teil 3 (Modul 1.3): die fünf Steckbrief-Felder tragen den Server-Steckbrief\n  const labels = teil3 ? ['Anbieter und Standort', 'Adresse', 'Verantwortlich', 'Backup', 'Notfall'] : ['Auslöser', 'Schritte', 'Tools', 'Ergebnis', 'Fehlerfall'];\n  const steckTitel = teil3 ? 'Dein Server-Steckbrief' : 'Dein Prozess-Steckbrief';\n  const lvGes = Number(b.level_gesamt) || (teil3 ? 6 : 8);\n  const ckGes = Number(b.check_gesamt) || (teil2 || teil3 ? 10 : 13);\n  const intro = teil3\n    ? 'hier ist deine Zusammenfassung aus <b>' + esc(kurs) + '</b>. Darin stehen dein Server-Steckbrief und die Merksätze zu Betrieb, Umzug und Wartung. Heb den Steckbrief gut auf: Er ist dein Wartungsplan, und für Chef oder IT ist er der fertige Vorschlag.'\n    : teil2\n    ? 'hier ist deine Zusammenfassung aus <b>' + esc(kurs) + '</b>. Darin stehen dein Prozess-Steckbrief und die wichtigsten Merksätze. Denk daran, deine Workflows vor Kursende als JSON zu exportieren.'\n    : 'hier ist deine Zusammenfassung aus <b>' + esc(kurs) + '</b>. Heb sie dir gut auf: Deinen Prozess-Steckbrief brauchst du in Teil 2, wenn Claude Code daraus deine Automation baut.';\n  const html = '<div style=\"font-family:Arial,sans-serif;max-width:620px;color:' + INK + '\">' +\n    '<div style=\"height:4px;background:linear-gradient(90deg,#9B4DF0,#5B6EE6 55%,#22B3B0);margin-bottom:18px\"></div>' +\n    '<p>Hallo ' + esc(name || 'zusammen') + ',</p>' +\n    '<p>' + intro + '</p>' +\n    '<h2 style=\"color:' + ACC + ';font-size:18px\">' + steckTitel + '</h2><table style=\"border-collapse:collapse;width:100%\">' +\n    labels.map((l, k) => '<tr><td style=\"padding:8px;border-bottom:1px solid ' + LINE + ';font-weight:bold;width:110px;vertical-align:top\">' + l + '</td><td style=\"padding:8px;border-bottom:1px solid ' + LINE + '\">' + (esc(own[k]) || '<i>noch leer</i>') + '</td></tr>').join('') + '</table>' +\n    (merk.length ? '<h2 style=\"color:' + ACC + ';font-size:18px\">Die Merksätze</h2><ol>' + merk.map(m => '<li style=\"margin:6px 0\">' + esc(m) + '</li>').join('') + '</ol>' : '') +\n    '<p>Dein Stand: ' + (Number(b.level_fertig) || 0) + ' von ' + lvGes + ' Levels, ' + (Number(b.xp) || 0) + ' XP' + (b.check_best != null ? ', Abschluss-Check ' + Number(b.check_best) + ' von ' + ckGes : '') + '.</p>' +\n    (teil3 ? '<p>Dein nächster Schritt: Schick den Steckbrief an Chef oder IT, oder trag deinen Prozess als Modulaufgabe in der Community ein.</p>' : '') +\n    '<p>Fragen beim Einrichten? Der Setup-Assistent auf der Kursseite hilft dir, auch mit Screenshots.</p>' +\n    '<p>' + (teil3 ? 'Viel Erfolg beim nächsten Schritt!' : 'Viel Erfolg beim Automatisieren!') + '</p>' +\n    '<p style=\"color:#62607E;font-size:13px;border-top:1px solid ' + LINE + ';padding-top:12px\">Momentum KI Akademie · Du kannst deine Kursdaten jederzeit auf der Kursseite unter „Datenschutz im Kurs“ löschen.</p></div>';\n  const startedRaw = cut(b.gestartet, 40);\n  const started = startedRaw && !isNaN(Date.parse(startedRaw)) ? new Date(startedRaw).toISOString() : new Date().toISOString();\n  out.push({ json: {\n    teilnehmer_id: id,\n    kurscode,\n    name,\n    kurs,\n    level_fertig: Number(b.level_fertig) || 0,\n    fortschritt_prozent: Math.max(0, Math.min(100, Number(b.fortschritt_prozent) || 0)),\n    xp: Number(b.xp) || 0,\n    check_best: b.check_best == null ? null : Number(b.check_best),\n    check_bestanden: b.check_bestanden === true,\n    check_versuche: Number(b.check_versuche) || 0,\n    check_fehler: cut(b.check_fehler, 2000),\n    aktueller_schritt: cut(b.aktueller_schritt, 120),\n    levels_liste: cut(b.levels_liste, 120),\n    gestartet: started,\n    steckbrief_ausloeser: own[0] || '',\n    steckbrief_schritte: own[1] || '',\n    steckbrief_tools: own[2] || '',\n    steckbrief_ergebnis: own[3] || '',\n    steckbrief_fehlerfall: own[4] || '',\n    email: emailOk ? email : '',\n    mail_senden: mailOk,\n    mail_betreff: 'Deine Zusammenfassung: ' + kurs + ' · Momentum KI Akademie',\n    mail_html: html,\n    zuletzt_aktiv: new Date().toISOString()\n  } });\n}\nreturn out;"
+			}
+		},
+		{
+			"id": "9ea226a4-c793-4b31-9191-b92a5a74a108",
+			"name": "In Lernstand-Tabelle speichern",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				480,
+				300
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "upsert",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "MeOCvarlfcZRze07",
+					"cachedResultName": "Kurs_Lernstand"
+				},
+				"matchType": "allConditions",
+				"filters": {
+					"conditions": [
+						{
+							"condition": "eq",
+							"keyName": "teilnehmer_id",
+							"keyValue": "={{ $json.teilnehmer_id }}"
+						},
+						{
+							"condition": "eq",
+							"keyName": "kurs",
+							"keyValue": "={{ $json.kurs }}"
+						}
+					]
+				},
+				"columns": {
+					"mappingMode": "defineBelow",
+					"matchingColumns": [
+						"teilnehmer_id",
+						"kurs"
+					],
+					"schema": [],
+					"value": {
+						"aktueller_schritt": "={{ $json.aktueller_schritt }}",
+						"check_best": "={{ $json.check_best }}",
+						"check_bestanden": "={{ $json.check_bestanden }}",
+						"check_fehler": "={{ $json.check_fehler }}",
+						"check_versuche": "={{ $json.check_versuche }}",
+						"email": "={{ $json.email }}",
+						"fortschritt_prozent": "={{ $json.fortschritt_prozent }}",
+						"gestartet": "={{ $json.gestartet }}",
+						"kurs": "={{ $json.kurs }}",
+						"level_fertig": "={{ $json.level_fertig }}",
+						"levels_liste": "={{ $json.levels_liste }}",
+						"name": "={{ $json.name }}",
+						"steckbrief_ausloeser": "={{ $json.steckbrief_ausloeser }}",
+						"steckbrief_ergebnis": "={{ $json.steckbrief_ergebnis }}",
+						"steckbrief_fehlerfall": "={{ $json.steckbrief_fehlerfall }}",
+						"steckbrief_schritte": "={{ $json.steckbrief_schritte }}",
+						"steckbrief_tools": "={{ $json.steckbrief_tools }}",
+						"teilnehmer_id": "={{ $json.teilnehmer_id }}",
+						"xp": "={{ $json.xp }}",
+						"zuletzt_aktiv": "={{ $json.zuletzt_aktiv }}",
+						"kurscode": "={{ $json.kurscode }}"
+					}
+				}
+			}
+		},
+		{
+			"id": "c5a76813-a08c-4daf-8691-6a93a2879364",
+			"name": "Mail gewünscht?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				720,
+				300
+			],
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "strict"
+					},
+					"conditions": [
+						{
+							"leftValue": "={{ $('Kurscode prüfen und aufbereiten').item.json.mail_senden }}",
+							"operator": {
+								"type": "boolean",
+								"operation": "true",
+								"singleValue": true
+							},
+							"rightValue": ""
+						}
+					],
+					"combinator": "and"
+				}
+			}
+		},
+		{
+			"id": "5f1783ed-04ae-4ed5-a467-e633f9fd1fca",
+			"name": "Mailversand vermerken",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				1200,
+				200
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "upsert",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "MeOCvarlfcZRze07",
+					"cachedResultName": "Kurs_Lernstand"
+				},
+				"matchType": "allConditions",
+				"filters": {
+					"conditions": [
+						{
+							"condition": "eq",
+							"keyName": "teilnehmer_id",
+							"keyValue": "={{ $('Kurscode prüfen und aufbereiten').item.json.teilnehmer_id }}"
+						},
+						{
+							"condition": "eq",
+							"keyName": "kurs",
+							"keyValue": "={{ $('Kurscode prüfen und aufbereiten').item.json.kurs }}"
+						}
+					]
+				},
+				"columns": {
+					"mappingMode": "defineBelow",
+					"value": {
+						"teilnehmer_id": "={{ $('Kurscode prüfen und aufbereiten').item.json.teilnehmer_id }}",
+						"email": "={{ $('Kurscode prüfen und aufbereiten').item.json.email }}",
+						"mail_gesendet_am": "={{ $now.toISO() }}",
+						"kurs": "={{ $('Kurscode prüfen und aufbereiten').item.json.kurs }}"
+					},
+					"matchingColumns": [
+						"teilnehmer_id",
+						"kurs"
+					],
+					"schema": []
+				}
+			},
+			"disabled": false
+		},
+		{
+			"id": "d19f7f5a-e29f-4e4b-900f-4eee90bc41b1",
+			"name": "Zusammenfassung per Mail senden",
+			"type": "n8n-nodes-base.emailSend",
+			"typeVersion": 2.1,
+			"position": [
+				960,
+				200
+			],
+			"parameters": {
+				"resource": "email",
+				"operation": "send",
+				"fromEmail": "Momentum KI Akademie <hermetikm@gmail.com>",
+				"toEmail": "={{ $('Kurscode prüfen und aufbereiten').item.json.email }}",
+				"subject": "={{ $('Kurscode prüfen und aufbereiten').item.json.mail_betreff }}",
+				"emailFormat": "html",
+				"html": "={{ $('Kurscode prüfen und aufbereiten').item.json.mail_html }}",
+				"options": {
+					"appendAttribution": false,
+					"replyTo": "hermetikm@gmail.com"
+				}
+			},
+			"disabled": false,
+			"webhookId": "0e26d92b-7692-409b-8a69-806943ad7bf3",
+			"credentials": {
+				"smtp": {
+					"id": "AmekA6FZj4ee7KiO",
+					"name": "SMTP account"
+				}
+			}
+		}
+	],
+	"connections": {
+		"Lernstand empfangen": {
+			"main": [
+				[
+					{
+						"node": "Kurscode prüfen und aufbereiten",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Kurscode prüfen und aufbereiten": {
+			"main": [
+				[
+					{
+						"node": "In Lernstand-Tabelle speichern",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"In Lernstand-Tabelle speichern": {
+			"main": [
+				[
+					{
+						"node": "Mail gewünscht?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Mail gewünscht?": {
+			"main": [
+				[
+					{
+						"node": "Zusammenfassung per Mail senden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Zusammenfassung per Mail senden": {
+			"main": [
+				[
+					{
+						"node": "Mailversand vermerken",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

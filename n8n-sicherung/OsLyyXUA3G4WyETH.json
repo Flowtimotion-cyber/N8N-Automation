@@ -1,0 +1,491 @@
+{
+	"id": "OsLyyXUA3G4WyETH",
+	"name": "TEAM: WhatsApp-Vorlage senden (App)",
+	"active": true,
+	"isArchived": false,
+	"versionId": "20180063-32fa-48ed-b6de-799af748a305",
+	"updatedAt": "2026-11-24T15:22:40.357Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true,
+		"binaryMode": "separate"
+	},
+	"nodes": [
+		{
+			"parameters": {
+				"httpMethod": "POST",
+				"path": "team-inbox-vorlage",
+				"responseMode": "responseNode",
+				"options": {
+					"allowedOrigins": "https://flowtimotion-cyber.github.io"
+				}
+			},
+			"id": "7b036ace-19d3-4b59-acb5-0130d3b81a40",
+			"name": "Vorlage-API",
+			"type": "n8n-nodes-base.webhook",
+			"typeVersion": 2.1,
+			"position": [
+				0,
+				224
+			],
+			"webhookId": "fe096bbb-21ad-4518-8657-41e3c6077b64"
+		},
+		{
+			"parameters": {
+				"jsCode": "let b = $('Vorlage-API').first().json.body || {};\nif (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { b = {}; } }\nconst t = String(b.token || '');\nreturn [{ json: { token: /^[a-f0-9]{20,64}$/.test(t) ? t : 'ungueltig', aktion: String(b.aktion || ''), daten: (b.daten && typeof b.daten === 'object') ? b.daten : {} } }];"
+			},
+			"id": "da48d965-192b-4660-9c9c-e3e7f3b88746",
+			"name": "Eingang",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				224,
+				224
+			]
+		},
+		{
+			"parameters": {
+				"url": "=https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_mitglieder?select=mitglied_id,name,rolle,status,typ&token=eq.{{ $json.token }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 15000
+				}
+			},
+			"id": "30dcec36-ad40-4fa0-88c4-883e9866153d",
+			"name": "Mitglied prüfen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				448,
+				224
+			],
+			"alwaysOutputData": true,
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"parameters": {
+				"jsCode": "const VORLAGEN = {\n  rueckfrage_offen: { n: 2, text: w => 'Hallo ' + w[0] + ', zu deiner Anfrage bei der Momentum KI Akademie zum Thema ' + w[1] + ' haben wir noch eine Rückfrage. Antworte kurz auf diese Nachricht, dann machen wir direkt weiter.' },\n  nachfassen_interesse: { n: 3, text: w => 'Hallo ' + w[0] + ', du hast uns am ' + w[1] + ' wegen ' + w[2] + ' geschrieben. Wir haben dazu noch keine Antwort von dir gehört. Möchtest du, dass wir dir dazu weiterhelfen? Antworte mit Ja oder Nein.' },\n  termin_angebot: { n: 2, text: w => 'Hallo ' + w[0] + ', zu deiner Anfrage zum Thema ' + w[1] + ' würden wir gern kurz mit dir telefonieren. Antworte mit einem Wunschtermin, zum Beispiel Dienstag, 10 Uhr. Dann bestätigen wir dir den Termin.' },\n};\nconst ROLLEN = ['admin', 'dozent', 'vertrieb'];\nconst e = $('Eingang').first().json;\nconst ich = ($input.all().map(i => i.json).find(x => x && x.mitglied_id)) || null;\nconst raus = (code, fehler) => [{ json: { ok: false, code, antwort: { ok: false, fehler } } }];\nif (!ich || ich.status === 'gesperrt' || ich.typ === 'agent') return raus(401, 'Dein Zugang ist ungültig. Bitte melde dich neu an.');\nif (!ROLLEN.includes(ich.rolle)) return raus(403, 'Die WhatsApp-Inbox sehen Timo, die Dozenten und das Vertriebsteam.');\nif (e.aktion !== 'vorlage') return raus(400, 'Unbekannte Aktion.');\nconst d = e.daten || {};\nconst konv = String(d.konversation_id || '');\nif (!/^wa:[A-Za-z0-9_.-]{3,80}$/.test(konv)) return raus(400, 'Vorlagen gehen nur bei WhatsApp-Gesprächen.');\nconst v = VORLAGEN[String(d.vorlage || '')];\nif (!v) return raus(400, 'Diese Vorlage gibt es nicht.');\nconst werte = (Array.isArray(d.werte) ? d.werte : []).map(x => String(x || '').replace(/[\\r\\n\\t]+/g, ' ').replace(/ {2,}/g, ' ').trim());\nif (werte.length !== v.n || werte.some(x => x.length < 1 || x.length > 60)) return raus(400, 'Bitte alle Felder der Vorlage ausfüllen (je höchstens 60 Zeichen).');\nreturn [{ json: { ok: true, konversation_id: konv, vorlage: String(d.vorlage), werte, text: v.text(werte), wer: 'mitglied:' + ich.mitglied_id } }];"
+			},
+			"id": "93c8b3ad-1ae2-4acc-9756-60ab3102f64a",
+			"name": "Vorlage prüfen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				672,
+				224
+			]
+		},
+		{
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "loose",
+						"version": 1
+					},
+					"conditions": [
+						{
+							"leftValue": "={{ $json.ok }}",
+							"operator": {
+								"type": "boolean",
+								"operation": "true",
+								"singleValue": true
+							}
+						}
+					],
+					"combinator": "and"
+				},
+				"options": {}
+			},
+			"id": "464e4f5e-771a-415a-9726-b9a34d06983f",
+			"name": "Erlaubt?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				896,
+				224
+			]
+		},
+		{
+			"parameters": {
+				"url": "=https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/kom_konversationen?select=konversation_id,kanal,kontakt_extern&konversation_id=eq.{{ encodeURIComponent($json.konversation_id) }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 15000
+				}
+			},
+			"id": "5c9c13b0-f364-4859-a2f7-8efeac6a953d",
+			"name": "Gespräch laden",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1120,
+				144
+			],
+			"alwaysOutputData": true,
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"parameters": {
+				"jsCode": "const a = $('Vorlage prüfen').first().json;\nconst k = ($input.all().map(i => i.json).find(x => x && x.konversation_id)) || null;\nif (!k) return [{ json: { ok: false, code: 404, antwort: { ok: false, fehler: 'Gespräch nicht gefunden.' } } }];\nif (k.kanal !== 'whatsapp' || !/^[0-9]{8,15}$/.test(String(k.kontakt_extern || ''))) return [{ json: { ok: false, code: 400, antwort: { ok: false, fehler: 'Vorlagen gehen nur bei WhatsApp-Gesprächen.' } } }];\nconst wa_body = { messaging_product: 'whatsapp', to: String(k.kontakt_extern), type: 'template', template: { name: a.vorlage, language: { code: 'de' }, components: [{ type: 'body', parameters: a.werte.map(t => ({ type: 'text', text: t })) }] } };\nreturn [{ json: { ok: true, wa_body } }];"
+			},
+			"id": "82fccbe7-08ed-47c6-832e-a3a19e0020a4",
+			"name": "Nachricht bauen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1344,
+				144
+			]
+		},
+		{
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "loose",
+						"version": 1
+					},
+					"conditions": [
+						{
+							"leftValue": "={{ $json.ok }}",
+							"operator": {
+								"type": "boolean",
+								"operation": "true",
+								"singleValue": true
+							}
+						}
+					],
+					"combinator": "and"
+				},
+				"options": {}
+			},
+			"id": "a0e8785f-6383-4560-9e35-dcb8fea58dc9",
+			"name": "Darf raus?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				1568,
+				144
+			]
+		},
+		{
+			"parameters": {
+				"method": "POST",
+				"url": "https://graph.facebook.com/v26.0/1412160901975864/messages",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpHeaderAuth",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify($json.wa_body) }}",
+				"options": {
+					"response": {
+						"response": {
+							"fullResponse": true,
+							"neverError": true
+						}
+					},
+					"timeout": 20000
+				}
+			},
+			"id": "2a0a4b31-757f-4e67-94f4-38ea5fbe5037",
+			"name": "WhatsApp senden",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1792,
+				80
+			],
+			"credentials": {
+				"httpHeaderAuth": {
+					"id": "oDj3WB8KAgr3AgTy",
+					"name": "Whatsapp Momentum"
+				}
+			}
+		},
+		{
+			"parameters": {
+				"jsCode": "const r = $input.first().json || {};\nconst code = Number(r.statusCode || 0), b = r.body || {};\nconst id = b.messages && b.messages[0] && b.messages[0].id;\nif (code >= 200 && code < 300 && id) return [{ json: { ok: true, nachricht_id: String(id) } }];\nconst f = b.error || {};\nconst hinweis = f.code === 132001 ? 'Diese Vorlage ist bei Meta (noch) nicht freigegeben.' : (f.message || 'WhatsApp hat die Vorlage nicht angenommen.');\nreturn [{ json: { ok: false, code: 502, antwort: { ok: false, fehler: 'Nicht gesendet: ' + hinweis } } }];"
+			},
+			"id": "9b287641-f3dd-44dd-ac54-9dab12a3560e",
+			"name": "Versand auswerten",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				2016,
+				80
+			]
+		},
+		{
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "loose",
+						"version": 1
+					},
+					"conditions": [
+						{
+							"leftValue": "={{ $json.ok }}",
+							"operator": {
+								"type": "boolean",
+								"operation": "true",
+								"singleValue": true
+							}
+						}
+					],
+					"combinator": "and"
+				},
+				"options": {}
+			},
+			"id": "785e01f8-b504-48fc-beca-ef507c9548f4",
+			"name": "Gesendet?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				2240,
+				80
+			]
+		},
+		{
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/kom_ausgang",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ p: { konversation_id: $('Vorlage prüfen').first().json.konversation_id, nachricht_id: $json.nachricht_id, absender: $('Vorlage prüfen').first().json.wer, typ: 'text', text: $('Vorlage prüfen').first().json.text, status: 'gesendet' } }) }}",
+				"options": {
+					"timeout": 15000
+				}
+			},
+			"id": "9b8c35de-fb54-4678-b676-fa665402769c",
+			"name": "Ausgang speichern",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				2464,
+				0
+			],
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"parameters": {
+				"jsCode": "const a = $('Vorlage prüfen').first().json;\nreturn [{ json: { code: 200, antwort: { ok: true, nachricht: { id: $('Versand auswerten').first().json.nachricht_id, richtung: 'aus', absender: a.wer, typ: 'text', text: a.text, status: 'gesendet', zeit: new Date().toISOString() }, hinweis: 'Vorlage gesendet. Sobald die Person antwortet, kannst du wieder frei schreiben.' } } }];"
+			},
+			"id": "a3fd1d97-c22c-4339-9b76-24e804d1980a",
+			"name": "Gesendet melden",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				2688,
+				0
+			]
+		},
+		{
+			"parameters": {
+				"respondWith": "json",
+				"responseBody": "={{ JSON.stringify($json.antwort) }}",
+				"options": {
+					"responseCode": "={{ $json.code }}"
+				}
+			},
+			"id": "71e35543-6644-4c18-84b7-82d0b1a2df92",
+			"name": "Antwort senden",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				2912,
+				224
+			]
+		}
+	],
+	"connections": {
+		"Vorlage-API": {
+			"main": [
+				[
+					{
+						"node": "Eingang",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Eingang": {
+			"main": [
+				[
+					{
+						"node": "Mitglied prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Mitglied prüfen": {
+			"main": [
+				[
+					{
+						"node": "Vorlage prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Vorlage prüfen": {
+			"main": [
+				[
+					{
+						"node": "Erlaubt?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Erlaubt?": {
+			"main": [
+				[
+					{
+						"node": "Gespräch laden",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Antwort senden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Gespräch laden": {
+			"main": [
+				[
+					{
+						"node": "Nachricht bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Nachricht bauen": {
+			"main": [
+				[
+					{
+						"node": "Darf raus?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Darf raus?": {
+			"main": [
+				[
+					{
+						"node": "WhatsApp senden",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Antwort senden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"WhatsApp senden": {
+			"main": [
+				[
+					{
+						"node": "Versand auswerten",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Versand auswerten": {
+			"main": [
+				[
+					{
+						"node": "Gesendet?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Gesendet?": {
+			"main": [
+				[
+					{
+						"node": "Ausgang speichern",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Antwort senden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Ausgang speichern": {
+			"main": [
+				[
+					{
+						"node": "Gesendet melden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Gesendet melden": {
+			"main": [
+				[
+					{
+						"node": "Antwort senden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

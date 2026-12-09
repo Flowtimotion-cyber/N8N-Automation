@@ -1,0 +1,401 @@
+{
+	"id": "5ycEJzTTwsxgtLYN",
+	"name": "TEAM: Social-Kommentare (Portal)",
+	"active": false,
+	"isArchived": false,
+	"versionId": "fcdc91b1-a566-4d8a-b52f-f70d6f537148",
+	"updatedAt": "2026-11-30T19:03:27.535Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "3b0aacfc-48cd-4847-8ba3-fb2b6beee97d",
+			"name": "Kommentar-API",
+			"type": "n8n-nodes-base.webhook",
+			"typeVersion": 2.1,
+			"position": [
+				0,
+				200
+			],
+			"parameters": {
+				"httpMethod": "POST",
+				"path": "team-social-kommentare",
+				"responseMode": "responseNode",
+				"options": {
+					"allowedOrigins": "https://flowtimotion-cyber.github.io"
+				}
+			},
+			"webhookId": "32c2e194-12e4-494b-b3bb-c8e712765277"
+		},
+		{
+			"id": "c64fb1d7-d49b-42c7-ba41-36e6a375e9a5",
+			"name": "Eingang",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				220,
+				200
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "let b = $('Kommentar-API').first().json.body || {};\nif (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { b = {}; } }\nconst t = String(b.token || '');\nreturn [{ json: { token: /^[a-f0-9]{20,64}$/.test(t) ? t : 'ungueltig', aktion: String(b.aktion || ''), daten: (b.daten && typeof b.daten === 'object') ? b.daten : {} } }];"
+			}
+		},
+		{
+			"id": "43f777bf-8f4c-46d7-9da0-065b8600303f",
+			"name": "Mitglied prüfen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				440,
+				200
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "=https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_mitglieder?select=mitglied_id,name,rolle,status,typ&token=eq.{{ $json.token }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 15000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true,
+			"onError": "continueRegularOutput"
+		},
+		{
+			"id": "2e81364b-c82b-4bbe-8e8f-dec45c498e2a",
+			"name": "Anfrage prüfen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				660,
+				200
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "// Kommentare und Änderungswünsche zu Social-Beiträgen im Portal-Kalender (30.11.2026).\n// Läuft im n8n-Code-Knoten von „TEAM: Social-Kommentare (Portal)“ (eingebettet von social/n8n/bauen-kommentare.mjs)\n// und in Node (Tests). Kein Netzwerk, kein require, kein URL.\n\nconst KOMMENTAR_AKTIONEN = ['liste', 'speichern'];\nconst fehlerK = (code, text) => ({ aktion: 'fehler', code, antwort: { ok: false, fehler: text } });\n\n/** Anfrage aus dem Portal prüfen. ich = Zeile aus team_mitglieder (oder null). */\nfunction kommentarAnfrage(ich, aktion, daten) {\n  const d = daten && typeof daten === 'object' ? daten : {};\n  if (!ich || !ich.mitglied_id || ich.status === 'gesperrt') return fehlerK(401, 'Dein Zugang ist ungültig. Bitte lade das Portal neu.');\n  if (!KOMMENTAR_AKTIONEN.includes(aktion)) return fehlerK(400, 'Unbekannte Aktion.');\n  if (aktion === 'liste') return { aktion };\n  if (ich.typ === 'agent' || ich.rolle === 'agent') return fehlerK(403, 'Agenten antworten über die interne Schnittstelle.');\n  const post_id = String(d.post_id || '');\n  if (!/^p_[A-Za-z0-9_]{3,40}$/.test(post_id)) return fehlerK(400, 'Beitrag nicht gefunden.');\n  const text = String(d.text == null ? '' : d.text).replace(/\\r\\n/g, '\\n').trim().slice(0, 2000);\n  if (text.length < 2) return fehlerK(400, 'Bitte einen Kommentar schreiben.');\n  return { aktion, rpc: { p_post: post_id, p_text: text, p_aenderung: d.aenderung === true, p_von: ich.mitglied_id } };\n}\n\n/** Antwort von Supabase (rpc) in eine Portal-Antwort übersetzen. */\nfunction kommentarAntwort(aktion, r) {\n  const x = r && typeof r === 'object' ? r : {};\n  if (aktion === 'liste') {\n    const liste = Array.isArray(r) ? r : (Array.isArray(x.kommentare) ? x.kommentare : null);\n    if (!liste) return { code: 502, antwort: { ok: false, fehler: 'Kommentare konnten nicht geladen werden' + (x.message ? ': ' + x.message : '.') } };\n    return { code: 200, antwort: { ok: true, kommentare: liste.filter(k => k && k.post_id).map(k => ({ kommentar_id: k.kommentar_id, post_id: k.post_id, art: k.art, text: k.text, von: k.von, status: k.status, erstellt: k.erstellt, erledigt_am: k.erledigt_am || null })) } };\n  }\n  if (x.ok === true) return { code: 200, antwort: { ok: true, kommentar_id: x.kommentar_id, status: x.status } };\n  const m = String(x.message || x.error || '');\n  return { code: m ? 400 : 502, antwort: { ok: false, fehler: m || 'Speichern hat nicht geklappt. Bitte gleich noch einmal versuchen.' } };\n}\n\nconst E = $('Eingang').first().json;\nconst ich = E.token === 'ungueltig' ? null : ($('Mitglied prüfen').all().map(i => i.json).find(m => m && m.mitglied_id) || null);\nreturn [{ json: kommentarAnfrage(ich, E.aktion, E.daten) }];"
+			}
+		},
+		{
+			"id": "affe334c-aedf-4954-ac52-0a07dbefa421",
+			"name": "Was tun?",
+			"type": "n8n-nodes-base.switch",
+			"typeVersion": 3.2,
+			"position": [
+				880,
+				200
+			],
+			"parameters": {
+				"rules": {
+					"values": [
+						{
+							"outputKey": "liste",
+							"conditions": {
+								"options": {
+									"caseSensitive": true,
+									"leftValue": "",
+									"typeValidation": "strict"
+								},
+								"conditions": [
+									{
+										"leftValue": "={{ $json.aktion }}",
+										"operator": {
+											"type": "string",
+											"operation": "equals"
+										},
+										"rightValue": "liste"
+									}
+								],
+								"combinator": "and"
+							}
+						},
+						{
+							"outputKey": "speichern",
+							"conditions": {
+								"options": {
+									"caseSensitive": true,
+									"leftValue": "",
+									"typeValidation": "strict"
+								},
+								"conditions": [
+									{
+										"leftValue": "={{ $json.aktion }}",
+										"operator": {
+											"type": "string",
+											"operation": "equals"
+										},
+										"rightValue": "speichern"
+									}
+								],
+								"combinator": "and"
+							}
+						},
+						{
+							"outputKey": "fehler",
+							"conditions": {
+								"options": {
+									"caseSensitive": true,
+									"leftValue": "",
+									"typeValidation": "strict"
+								},
+								"conditions": [
+									{
+										"leftValue": "={{ $json.aktion }}",
+										"operator": {
+											"type": "string",
+											"operation": "equals"
+										},
+										"rightValue": "fehler"
+									}
+								],
+								"combinator": "and"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"id": "a80e4cd6-2d65-466c-b37d-c10a9d540c73",
+			"name": "Kommentare laden",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1100,
+				60
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/social_kommentare_liste",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "{}",
+				"options": {
+					"timeout": 20000,
+					"response": {
+						"response": {
+							"neverError": true
+						}
+					}
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "5334c4ca-0b04-402f-a36f-4b7d9cbdd3a8",
+			"name": "Liste melden",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1320,
+				60
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "// Kommentare und Änderungswünsche zu Social-Beiträgen im Portal-Kalender (30.11.2026).\n// Läuft im n8n-Code-Knoten von „TEAM: Social-Kommentare (Portal)“ (eingebettet von social/n8n/bauen-kommentare.mjs)\n// und in Node (Tests). Kein Netzwerk, kein require, kein URL.\n\nconst KOMMENTAR_AKTIONEN = ['liste', 'speichern'];\nconst fehlerK = (code, text) => ({ aktion: 'fehler', code, antwort: { ok: false, fehler: text } });\n\n/** Anfrage aus dem Portal prüfen. ich = Zeile aus team_mitglieder (oder null). */\nfunction kommentarAnfrage(ich, aktion, daten) {\n  const d = daten && typeof daten === 'object' ? daten : {};\n  if (!ich || !ich.mitglied_id || ich.status === 'gesperrt') return fehlerK(401, 'Dein Zugang ist ungültig. Bitte lade das Portal neu.');\n  if (!KOMMENTAR_AKTIONEN.includes(aktion)) return fehlerK(400, 'Unbekannte Aktion.');\n  if (aktion === 'liste') return { aktion };\n  if (ich.typ === 'agent' || ich.rolle === 'agent') return fehlerK(403, 'Agenten antworten über die interne Schnittstelle.');\n  const post_id = String(d.post_id || '');\n  if (!/^p_[A-Za-z0-9_]{3,40}$/.test(post_id)) return fehlerK(400, 'Beitrag nicht gefunden.');\n  const text = String(d.text == null ? '' : d.text).replace(/\\r\\n/g, '\\n').trim().slice(0, 2000);\n  if (text.length < 2) return fehlerK(400, 'Bitte einen Kommentar schreiben.');\n  return { aktion, rpc: { p_post: post_id, p_text: text, p_aenderung: d.aenderung === true, p_von: ich.mitglied_id } };\n}\n\n/** Antwort von Supabase (rpc) in eine Portal-Antwort übersetzen. */\nfunction kommentarAntwort(aktion, r) {\n  const x = r && typeof r === 'object' ? r : {};\n  if (aktion === 'liste') {\n    const liste = Array.isArray(r) ? r : (Array.isArray(x.kommentare) ? x.kommentare : null);\n    if (!liste) return { code: 502, antwort: { ok: false, fehler: 'Kommentare konnten nicht geladen werden' + (x.message ? ': ' + x.message : '.') } };\n    return { code: 200, antwort: { ok: true, kommentare: liste.filter(k => k && k.post_id).map(k => ({ kommentar_id: k.kommentar_id, post_id: k.post_id, art: k.art, text: k.text, von: k.von, status: k.status, erstellt: k.erstellt, erledigt_am: k.erledigt_am || null })) } };\n  }\n  if (x.ok === true) return { code: 200, antwort: { ok: true, kommentar_id: x.kommentar_id, status: x.status } };\n  const m = String(x.message || x.error || '');\n  return { code: m ? 400 : 502, antwort: { ok: false, fehler: m || 'Speichern hat nicht geklappt. Bitte gleich noch einmal versuchen.' } };\n}\n\nconst alle = $input.all().map(i => i.json);\n// Supabase liefert ein Array; n8n macht daraus Einträge. Leere Liste → ein leerer Eintrag. Fehler → { message }.\nconst r = alle.length === 1 && !alle[0].post_id ? (alle[0].message || alle[0].error ? alle[0] : []) : alle;\nreturn [{ json: kommentarAntwort('liste', r) }];"
+			}
+		},
+		{
+			"id": "a3f4e826-2a40-44f5-9612-35be3dc474ea",
+			"name": "Antwort senden",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				1540,
+				200
+			],
+			"parameters": {
+				"respondWith": "json",
+				"responseBody": "={{ JSON.stringify($json.antwort) }}",
+				"options": {
+					"responseCode": "={{ $json.code }}"
+				}
+			}
+		},
+		{
+			"id": "3244f150-e925-4f1b-b181-999519a1442d",
+			"name": "Kommentar speichern",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1100,
+				220
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/social_kommentar_speichern",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify($('Anfrage prüfen').first().json.rpc) }}",
+				"options": {
+					"timeout": 20000,
+					"response": {
+						"response": {
+							"neverError": true
+						}
+					}
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "129569e2-58bf-431e-8683-bf9d7449ca1d",
+			"name": "Speichern melden",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1320,
+				220
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "// Kommentare und Änderungswünsche zu Social-Beiträgen im Portal-Kalender (30.11.2026).\n// Läuft im n8n-Code-Knoten von „TEAM: Social-Kommentare (Portal)“ (eingebettet von social/n8n/bauen-kommentare.mjs)\n// und in Node (Tests). Kein Netzwerk, kein require, kein URL.\n\nconst KOMMENTAR_AKTIONEN = ['liste', 'speichern'];\nconst fehlerK = (code, text) => ({ aktion: 'fehler', code, antwort: { ok: false, fehler: text } });\n\n/** Anfrage aus dem Portal prüfen. ich = Zeile aus team_mitglieder (oder null). */\nfunction kommentarAnfrage(ich, aktion, daten) {\n  const d = daten && typeof daten === 'object' ? daten : {};\n  if (!ich || !ich.mitglied_id || ich.status === 'gesperrt') return fehlerK(401, 'Dein Zugang ist ungültig. Bitte lade das Portal neu.');\n  if (!KOMMENTAR_AKTIONEN.includes(aktion)) return fehlerK(400, 'Unbekannte Aktion.');\n  if (aktion === 'liste') return { aktion };\n  if (ich.typ === 'agent' || ich.rolle === 'agent') return fehlerK(403, 'Agenten antworten über die interne Schnittstelle.');\n  const post_id = String(d.post_id || '');\n  if (!/^p_[A-Za-z0-9_]{3,40}$/.test(post_id)) return fehlerK(400, 'Beitrag nicht gefunden.');\n  const text = String(d.text == null ? '' : d.text).replace(/\\r\\n/g, '\\n').trim().slice(0, 2000);\n  if (text.length < 2) return fehlerK(400, 'Bitte einen Kommentar schreiben.');\n  return { aktion, rpc: { p_post: post_id, p_text: text, p_aenderung: d.aenderung === true, p_von: ich.mitglied_id } };\n}\n\n/** Antwort von Supabase (rpc) in eine Portal-Antwort übersetzen. */\nfunction kommentarAntwort(aktion, r) {\n  const x = r && typeof r === 'object' ? r : {};\n  if (aktion === 'liste') {\n    const liste = Array.isArray(r) ? r : (Array.isArray(x.kommentare) ? x.kommentare : null);\n    if (!liste) return { code: 502, antwort: { ok: false, fehler: 'Kommentare konnten nicht geladen werden' + (x.message ? ': ' + x.message : '.') } };\n    return { code: 200, antwort: { ok: true, kommentare: liste.filter(k => k && k.post_id).map(k => ({ kommentar_id: k.kommentar_id, post_id: k.post_id, art: k.art, text: k.text, von: k.von, status: k.status, erstellt: k.erstellt, erledigt_am: k.erledigt_am || null })) } };\n  }\n  if (x.ok === true) return { code: 200, antwort: { ok: true, kommentar_id: x.kommentar_id, status: x.status } };\n  const m = String(x.message || x.error || '');\n  return { code: m ? 400 : 502, antwort: { ok: false, fehler: m || 'Speichern hat nicht geklappt. Bitte gleich noch einmal versuchen.' } };\n}\n\nreturn [{ json: kommentarAntwort('speichern', $input.first().json) }];"
+			}
+		}
+	],
+	"connections": {
+		"Kommentar-API": {
+			"main": [
+				[
+					{
+						"node": "Eingang",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Eingang": {
+			"main": [
+				[
+					{
+						"node": "Mitglied prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Mitglied prüfen": {
+			"main": [
+				[
+					{
+						"node": "Anfrage prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Anfrage prüfen": {
+			"main": [
+				[
+					{
+						"node": "Was tun?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Was tun?": {
+			"main": [
+				[
+					{
+						"node": "Kommentare laden",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Kommentar speichern",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Antwort senden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Kommentare laden": {
+			"main": [
+				[
+					{
+						"node": "Liste melden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Liste melden": {
+			"main": [
+				[
+					{
+						"node": "Antwort senden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Kommentar speichern": {
+			"main": [
+				[
+					{
+						"node": "Speichern melden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Speichern melden": {
+			"main": [
+				[
+					{
+						"node": "Antwort senden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

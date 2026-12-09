@@ -1,0 +1,287 @@
+{
+	"id": "jHo7rD7U2fln9AF4",
+	"name": "PORTAL: Fehler-Workflow (Pilot) [dev]",
+	"active": true,
+	"isArchived": false,
+	"versionId": "89d4bd92-ee43-4ed4-b2ab-f03dabfde77a",
+	"updatedAt": "2026-11-04T11:58:53.745Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true,
+		"timezone": "Europe/Berlin",
+		"saveExecutionProgress": false,
+		"saveManualExecutions": false,
+		"saveDataErrorExecution": "none",
+		"saveDataSuccessExecution": "none"
+	},
+	"nodes": [
+		{
+			"id": "30067de4-b5cc-4d03-b995-9d6228fc8f6e",
+			"name": "Fehler-Trigger",
+			"type": "n8n-nodes-base.errorTrigger",
+			"typeVersion": 1,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {}
+		},
+		{
+			"id": "d1cef7b5-70b2-4cff-ae3b-66219d032106",
+			"name": "Störung vorbereiten",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				224,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Macht aus der Fehlermeldung von n8n einen kurzen Abschnitt für die Störungs-Notiz. Keine Ausführungsdaten, keine Stacktraces.\nconst e = $input.first().json || {};\nconst ex = e.execution || {};\nconst fehler = (ex.error || (e.trigger && e.trigger.error) || {});\nconst wf = (e.workflow && e.workflow.name) || 'unbekannter Workflow';\nconst knoten = ex.lastNodeExecuted || '–';\nconst meldung = String(fehler.message || 'keine Meldung').replace(/\\s+/g, ' ').trim().slice(0, 300);\nconst jetzt = new Date();\nconst datum = jetzt.toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', year: 'numeric' });\nconst tagId = jetzt.toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' }).replace(/-/g, '');\nconst uhr = jetzt.toLocaleTimeString('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' });\nconst block = '### ' + uhr + ' Uhr – ' + wf + '\\n- Knoten: ' + knoten + '\\n- Meldung: ' + meldung + '\\n- Ausführung in n8n: ' + (ex.id || '–') + '\\n- Was tun: In n8n bei diesem Workflow unter „Ausführungen“ nachsehen. Aus Datenschutzgründen werden dort keine Daten gespeichert; die Meldung oben ist der Hinweis.';\nreturn [{ json: { notiz_id: 'n_stoerung_' + tagId, titel: 'Störung ' + datum, datum, uhr, workflow: wf, knoten, meldung, block } }];\n"
+			}
+		},
+		{
+			"id": "1e65eb27-6d23-454b-8dbd-e4ea2ae21dbc",
+			"name": "Admin suchen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				448,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "https://zpzrxssmcfisvdtmgbzq.supabase.co/rest/v1/team_mitglieder?select=mitglied_id,name,email&rolle=eq.admin&status=neq.gesperrt&order=mitglied_id.asc&limit=1",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 20000,
+					"response": {
+						"response": {
+							"neverError": true
+						}
+					}
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "JIO4FHCpxQDYAo56",
+					"name": "Supabase account Pilot"
+				}
+			},
+			"onError": "continueRegularOutput"
+		},
+		{
+			"id": "67a856c5-6daa-4b9f-94ca-0d24cd2b94bd",
+			"name": "Projekt des Admins",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				672,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "=https://zpzrxssmcfisvdtmgbzq.supabase.co/rest/v1/team_projekte?select=name&verantwortlich=eq.{{ encodeURIComponent($json.mitglied_id || '') }}&order=reihenfolge.asc&limit=1",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 20000,
+					"response": {
+						"response": {
+							"neverError": true
+						}
+					}
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "JIO4FHCpxQDYAo56",
+					"name": "Supabase account Pilot"
+				}
+			},
+			"onError": "continueRegularOutput"
+		},
+		{
+			"id": "01f864ed-e2d5-4aac-8687-661071b4d978",
+			"name": "Bisherige Notiz",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				896,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "=https://zpzrxssmcfisvdtmgbzq.supabase.co/rest/v1/team_notizen?select=inhalt&notiz_id=eq.{{ encodeURIComponent($('Störung vorbereiten').first().json.notiz_id) }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 20000,
+					"response": {
+						"response": {
+							"neverError": true
+						}
+					}
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "JIO4FHCpxQDYAo56",
+					"name": "Supabase account Pilot"
+				}
+			},
+			"onError": "continueRegularOutput"
+		},
+		{
+			"id": "dd394a0d-b5cf-4d49-a2d9-79e191580c9e",
+			"name": "Notiz bauen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1120,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Baut die Störungs-Notiz: hängt den neuen Abschnitt an die Notiz des Tages an (falls es schon eine gibt) und legt sie in das erste Projekt des Admins.\nconst v = $('Störung vorbereiten').first().json;\nconst admin = $('Admin suchen').first().json || {};\nif (!admin.mitglied_id) throw new Error('Im Team gibt es keinen Admin: Störungs-Notiz nicht geschrieben.');\nconst proj = $('Projekt des Admins').first().json || {};\nconst alt = $('Bisherige Notiz').first().json || {};\nconst jetzt = new Date().toISOString();\nlet inhalt = (alt.inhalt ? String(alt.inhalt) + '\\n\\n' : 'Automatische Störungsmeldungen des Portals. Neueste unten.\\n\\n') + v.block;\nif (inhalt.length > 40000) inhalt = inhalt.slice(-40000);\nconst body = { notiz_id: v.notiz_id, titel: v.titel, inhalt, projekt: proj.name || '', geaendert_von: admin.mitglied_id, geaendert: jetzt };\nif (!alt.inhalt) { body.autor = admin.mitglied_id; body.erstellt = jetzt; }\nconst email = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(String(admin.email || '')) ? String(admin.email).trim() : '';\nreturn [{ json: { pfad: 'team_notizen?on_conflict=notiz_id', body, an: email, betreff: 'Störung im Team-Portal: ' + v.workflow, text: 'Im Team-Portal gab es eine Störung.\\n\\nWorkflow: ' + v.workflow + '\\nKnoten: ' + v.knoten + '\\nUm: ' + v.datum + ' ' + v.uhr + ' Uhr\\nMeldung: ' + v.meldung + '\\n\\nDie Notiz „' + v.titel + '“ im Portal enthält dieselben Angaben.' } }];\n"
+			}
+		},
+		{
+			"id": "c8ccd6d3-d985-4057-8b64-e92d52b15dbb",
+			"name": "Notiz schreiben",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				1344,
+				-96
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "={{ 'https://zpzrxssmcfisvdtmgbzq.supabase.co/rest/v1/' + $json.pfad }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendHeaders": true,
+				"headerParameters": {
+					"parameters": [
+						{
+							"name": "Prefer",
+							"value": "resolution=merge-duplicates,return=minimal"
+						}
+					]
+				},
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify($json.body) }}",
+				"options": {}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "JIO4FHCpxQDYAo56",
+					"name": "Supabase account Pilot"
+				}
+			}
+		},
+		{
+			"id": "58a67686-3d49-4338-bd3c-66985476cfc6",
+			"name": "E-Mail an Admin",
+			"type": "n8n-nodes-base.emailSend",
+			"typeVersion": 2.1,
+			"position": [
+				1344,
+				96
+			],
+			"parameters": {
+				"resource": "email",
+				"operation": "send",
+				"fromEmail": "absender@bitte-eintragen.invalid",
+				"toEmail": "={{ $json.an }}",
+				"subject": "={{ $json.betreff }}",
+				"emailFormat": "text",
+				"text": "={{ $json.text }}",
+				"options": {
+					"appendAttribution": false
+				}
+			},
+			"disabled": true,
+			"onError": "continueRegularOutput",
+			"webhookId": "77e8480c-48c6-418f-b1f9-22979ba23549"
+		}
+	],
+	"connections": {
+		"Fehler-Trigger": {
+			"main": [
+				[
+					{
+						"node": "Störung vorbereiten",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Störung vorbereiten": {
+			"main": [
+				[
+					{
+						"node": "Admin suchen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Admin suchen": {
+			"main": [
+				[
+					{
+						"node": "Projekt des Admins",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Projekt des Admins": {
+			"main": [
+				[
+					{
+						"node": "Bisherige Notiz",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Bisherige Notiz": {
+			"main": [
+				[
+					{
+						"node": "Notiz bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Notiz bauen": {
+			"main": [
+				[
+					{
+						"node": "Notiz schreiben",
+						"type": "main",
+						"index": 0
+					},
+					{
+						"node": "E-Mail an Admin",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

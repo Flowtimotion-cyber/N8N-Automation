@@ -1,0 +1,1186 @@
+{
+	"id": "D0jPTU1LjNzhGfyI",
+	"name": "TEAM: Office-Ausführer orchestrierer",
+	"active": false,
+	"isArchived": false,
+	"versionId": "b3460992-c1f3-468d-b8a7-a17d1f8ec2cf",
+	"updatedAt": "2026-11-04T20:00:41.549Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true,
+		"timezone": "Europe/Berlin",
+		"saveManualExecutions": false,
+		"saveDataErrorExecution": "all",
+		"saveDataSuccessExecution": "none",
+		"errorWorkflow": "pka7MaqDJwuhjHpY"
+	},
+	"nodes": [
+		{
+			"id": "93e22d96-9d41-476f-954a-ff7a9429ea15",
+			"name": "Sticky Note 38ebe07d",
+			"type": "n8n-nodes-base.stickyNote",
+			"typeVersion": 1,
+			"position": [
+				0,
+				-120
+			],
+			"parameters": {
+				"content": "## TEAM: Office-Ausführer orchestrierer\nAusführer des Orchestrierers (docs/office/ARCHITEKTUR.md Abschnitt 10b). Quelle: office/n8n/ausfuehrer-orchestrierer.workflow.js.\n\n**Oben (Webhook):** Auftrag zerlegen – eine Zeile oder ein Semikolon-Abschnitt je Teil, optional „@agent-id:“ am Anfang – und je Teil `auftrag_delegieren` (Team team-<run_id>). Danach wartet der Orchestrierer nicht aktiv: offene Kind-Runs sind sein Lebenszeichen.\n\n**Unten (alle 5 Minuten):** Sind alle Kind-Runs beendet, entsteht die Notiz „Teamergebnis <run_id>“ deterministisch aus den Kind-Zusammenfassungen; Ereignis, Artefakt, `run_beenden` (abgeschlossen oder fehlgeschlagen).\n\n**Zugang:** Token von agent-claude zur Laufzeit aus team_mitglieder (Supabase-Credential). Rückmelde-Schlüssel gegen office_run_schluessel. Kein Modellaufruf, keine externen Aktionen. Werkzeuge: aufgaben_lesen, registry_lesen, auftrag_delegieren, notiz_speichern.",
+				"color": 4,
+				"width": 520,
+				"height": 360
+			}
+		},
+		{
+			"id": "3d8ffa49-2812-403f-8b4b-10ee49b5ae83",
+			"name": "Auftrag vom Office",
+			"type": "n8n-nodes-base.webhook",
+			"typeVersion": 2.1,
+			"position": [
+				0,
+				300
+			],
+			"parameters": {
+				"httpMethod": "POST",
+				"path": "office-ausfuehrer-orchestrierer",
+				"responseMode": "onReceived",
+				"options": {}
+			},
+			"webhookId": "1594fc6d-832c-4757-a2ea-b3f29e4dabe9"
+		},
+		{
+			"id": "85eb07ca-5f02-4e0a-b548-2af4102f33d3",
+			"name": "Einstellungen",
+			"type": "n8n-nodes-base.set",
+			"typeVersion": 3.4,
+			"position": [
+				220,
+				300
+			],
+			"parameters": {
+				"mode": "manual",
+				"assignments": {
+					"assignments": [
+						{
+							"id": "e1",
+							"name": "run_id",
+							"type": "string",
+							"value": "={{ $json.body?.run_id ?? \"\" }}"
+						},
+						{
+							"id": "e2",
+							"name": "agent_id",
+							"type": "string",
+							"value": "={{ $json.body?.agent_id ?? \"\" }}"
+						},
+						{
+							"id": "e3",
+							"name": "art",
+							"type": "string",
+							"value": "={{ $json.body?.art ?? \"\" }}"
+						},
+						{
+							"id": "e4",
+							"name": "schluessel",
+							"type": "string",
+							"value": "={{ $json.body?.rueckmelde_schluessel ?? \"\" }}"
+						},
+						{
+							"id": "e5",
+							"name": "mitglied_id",
+							"type": "string",
+							"value": "agent-claude"
+						},
+						{
+							"id": "e6",
+							"name": "office_api",
+							"type": "string",
+							"value": "https://n8n.hm-storage.de/webhook/office-api"
+						},
+						{
+							"id": "e7",
+							"name": "supabase",
+							"type": "string",
+							"value": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/"
+						}
+					]
+				},
+				"options": {}
+			}
+		},
+		{
+			"id": "6b27edc0-e281-4dd3-97ba-e9a78780ee8f",
+			"name": "Start?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				440,
+				300
+			],
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "loose",
+						"version": 2
+					},
+					"conditions": [
+						{
+							"leftValue": "={{ $json.art }}",
+							"operator": {
+								"type": "string",
+								"operation": "equals"
+							},
+							"rightValue": "start"
+						},
+						{
+							"leftValue": "={{ $json.run_id }}",
+							"operator": {
+								"type": "string",
+								"operation": "regex"
+							},
+							"rightValue": "^[A-Za-z0-9_.:-]{6,80}$"
+						},
+						{
+							"leftValue": "={{ $json.schluessel }}",
+							"operator": {
+								"type": "string",
+								"operation": "regex"
+							},
+							"rightValue": "^[A-Za-z0-9_-]{16,128}$"
+						}
+					],
+					"combinator": "and"
+				}
+			}
+		},
+		{
+			"id": "92abebf2-8c46-42b0-a205-81494cdaa6bd",
+			"name": "Zugang laden",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				660,
+				200
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "={{ $json.supabase }}team_mitglieder?mitglied_id=eq.{{ $json.mitglied_id }}&select=mitglied_id,status,token",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {}
+			},
+			"alwaysOutputData": true,
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"id": "89a99e2e-f2f6-4ab0-875d-fb7e34037fd6",
+			"name": "Abbruch zur Kenntnis",
+			"type": "n8n-nodes-base.noOp",
+			"typeVersion": 1,
+			"position": [
+				660,
+				520
+			],
+			"parameters": {}
+		},
+		{
+			"id": "a8fc1939-0578-4e53-a582-ec2d1fcd7772",
+			"name": "Schlüssel prüfen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				880,
+				200
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "={{ $(\"Einstellungen\").first().json.supabase }}office_run_schluessel?run_id=eq.{{ $(\"Einstellungen\").first().json.run_id }}&select=run_id,schluessel",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {}
+			},
+			"alwaysOutputData": true,
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"id": "6aff62d7-006f-4b73-9fce-76c52595d908",
+			"name": "Zugang prüfen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1100,
+				200
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Identität und Auftrag prüfen. Token kommt aus Supabase (team_mitglieder), nicht aus dem Workflow.\nconst E = $('Einstellungen').first().json;\nconst m = $('Zugang laden').all().map(i => i.json).find(x => x && x.mitglied_id === E.mitglied_id);\nif (!m || !m.token) throw new Error('Kein Token für ' + E.mitglied_id + ' in team_mitglieder.');\nif (m.status !== 'aktiv') throw new Error('Mitglied ' + E.mitglied_id + ' ist nicht aktiv.');\nconst s = $('Schlüssel prüfen').all().map(i => i.json).find(x => x && x.run_id === E.run_id);\nif (!s || !s.schluessel || String(s.schluessel) !== String(E.schluessel)) throw new Error('Rückmelde-Schlüssel passt nicht zum Run ' + E.run_id + '. Aufruf verworfen.');\nreturn [{ json: { token: m.token, run_id: E.run_id, agent_id: E.agent_id, mitglied_id: E.mitglied_id } }];\n"
+			}
+		},
+		{
+			"id": "79ddc267-1bad-4ee1-b26a-96feae7e2ce8",
+			"name": "Lebenszeichen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				1320,
+				200
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://n8n.hm-storage.de/webhook/office-api",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ token: $(\"Zugang prüfen\").first().json.token, aktion: \"lebenszeichen\", daten: { run_id: $(\"Zugang prüfen\").first().json.run_id } }) }}",
+				"options": {
+					"timeout": 30000
+				}
+			},
+			"onError": "continueErrorOutput"
+		},
+		{
+			"id": "85ea7b30-84d6-4683-a275-493703e04375",
+			"name": "Daten laden",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				1540,
+				200
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://n8n.hm-storage.de/webhook/office-api",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ token: $(\"Zugang prüfen\").first().json.token, aktion: \"laden\", daten: {} }) }}",
+				"options": {
+					"timeout": 30000
+				}
+			},
+			"onError": "continueErrorOutput"
+		},
+		{
+			"id": "3554a745-4dab-40ca-8db1-917bc975b2e1",
+			"name": "Zerlegen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1760,
+				200
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Auftrag des Runs in Teilaufträge zerlegen und je Teil einen Agenten wählen. Deterministisch, kein Modellaufruf.\n// Format im Auftrag: eine Zeile (oder ein Semikolon-Abschnitt) je Teil, optional „@agent-id:“ am Anfang.\nconst Z = $('Zugang prüfen').first().json;\nconst D = $('Daten laden').first().json || {};\nif (D.ok === false) throw new Error('Office-API laden: ' + (D.fehler || 'fehlgeschlagen'));\nconst run = (D.runs || []).find(r => r && r.run_id === Z.run_id);\nif (!run) throw new Error('Run ' + Z.run_id + ' ist in den geladenen Daten nicht sichtbar.');\nconst reg = (D.agenten || []).filter(a => a && a.agent_id);\nconst projekt = String(run.projekt || '');\nconst kandidaten = reg.filter(a => a.aktiv !== false && a.agent_id !== run.agent_id && Array.isArray(a.projekte) && a.projekte.includes(projekt) && !(a.erlaubte_tools || []).includes('auftrag_delegieren'));\nconst zeilen = String(run.auftrag || '').split(/\\r?\\n|;/).map(s => s.replace(/^\\s*(?:[-*•]|\\d+[.)])\\s+/, '').trim()).filter(s => s.length >= 3);\nconst teile = [], fehler = [];\nlet frei = 0;\nzeilen.forEach((z, i) => {\n  const m = z.match(/^@([A-Za-z0-9][A-Za-z0-9_.-]{1,60})\\s*:\\s*(.*)$/);\n  let agent = null, text = z;\n  if (m) {\n    text = m[2].trim();\n    agent = reg.find(a => a.agent_id === m[1]);\n    if (!agent) { fehler.push('Zeile ' + (i + 1) + ': Agent „' + m[1] + '“ steht nicht in der Registry.'); return; }\n    if (agent.aktiv === false) { fehler.push('Zeile ' + (i + 1) + ': Agent „' + agent.name + '“ ist deaktiviert.'); return; }\n    if (agent.agent_id === run.agent_id || (agent.erlaubte_tools || []).includes('auftrag_delegieren')) { fehler.push('Zeile ' + (i + 1) + ': „' + agent.name + '“ ist selbst Orchestrierer; Teilaufträge gehen nur an ausführende Agenten.'); return; }\n    if (!(Array.isArray(agent.projekte) && agent.projekte.includes(projekt))) { fehler.push('Zeile ' + (i + 1) + ': „' + agent.name + '“ ist dem Projekt „' + projekt + '“ nicht zugeordnet.'); return; }\n  } else {\n    if (!kandidaten.length) { fehler.push('Zeile ' + (i + 1) + ': kein aktiver Agent ohne das Werkzeug auftrag_delegieren im Projekt „' + projekt + '“. Agenten per „@agent-id:“ angeben oder Registry anpassen.'); return; }\n    agent = kandidaten[frei % kandidaten.length]; frei++;\n  }\n  if (text.length < 3) { fehler.push('Zeile ' + (i + 1) + ': Teilauftrag zu kurz (mindestens 3 Zeichen).'); return; }\n  teile.push({ n: teile.length + 1, agent_id: agent.agent_id, agent_name: agent.name, text });\n});\nif (fehler.length) throw new Error('Zerlegung abgebrochen, nichts delegiert: ' + fehler.join(' '));\nif (!teile.length) throw new Error('Zerlegung leer: Der Auftrag enthält keine Teilaufträge. Erwartet wird eine Zeile (oder ein Semikolon-Abschnitt) je Teil, optional mit „@agent-id:“ am Anfang.');\nteile.forEach(t => { t.auftrag = ('Teil ' + t.n + ' von ' + teile.length + ': ' + t.text).slice(0, 1900); });\nconst gewaehlt = []; teile.forEach(t => { if (!gewaehlt.some(g => g.agent_id === t.agent_id)) gewaehlt.push({ agent_id: t.agent_id, name: t.agent_name }); });\nconst aufgabenProjekt = (D.aufgaben || []).filter(a => a && a.projekt === projekt);\nreturn [{ json: { run_id: run.run_id, agent_id: run.agent_id, projekt, team_id: 'team-' + run.run_id, auftrag: String(run.auftrag || ''), teile, gewaehlt, kandidaten: kandidaten.map(a => a.agent_id),\n  zeilen: zeilen.length, aufgaben_projekt: aufgabenProjekt.length, aufgaben_offen: aufgabenProjekt.filter(a => a.status !== 'Erledigt').length, aufgaben_gesamt: (D.aufgaben || []).length, agenten_gesamt: reg.length, n8n_execution_id: $execution.id } }];\n"
+			},
+			"onError": "continueErrorOutput"
+		},
+		{
+			"id": "b1ff5f7f-5ac0-48f5-bcfc-1fa0e7dd0174",
+			"name": "Ereignis: Aufgaben gelesen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				1980,
+				200
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://n8n.hm-storage.de/webhook/office-api",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ token: $(\"Zugang prüfen\").first().json.token, aktion: \"ereignis\", daten: { run_id: $json.run_id, art: \"tool\", tool: \"aufgaben_lesen\", titel: \"Auftrag und Aufgaben des Projekts „\" + $json.projekt + \"“ gelesen (\" + $json.aufgaben_offen + \" offene Aufgaben, \" + $json.zeilen + \" Zeilen im Auftrag, \" + $json.teile.length + \" Teilaufträge)\", quelle_ref: \"https://n8n.hm-storage.de/webhook/office-api#laden\", details: { aufgaben_projekt: $json.aufgaben_projekt, aufgaben_offen: $json.aufgaben_offen, aufgaben_gesamt: $json.aufgaben_gesamt, zeilen: $json.zeilen, teile: $json.teile.length, n8n_execution_id: $json.n8n_execution_id, workflow: $workflow.name }, idempotenz: \"orch-gelesen-\" + $json.run_id + \"-\" + $json.n8n_execution_id } }) }}",
+				"options": {
+					"timeout": 30000
+				}
+			},
+			"onError": "continueErrorOutput"
+		},
+		{
+			"id": "4fd4e0f7-3c3a-4a67-a98c-9d29efa4c966",
+			"name": "Ereignis: Registry gelesen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				2200,
+				200
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://n8n.hm-storage.de/webhook/office-api",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ token: $(\"Zugang prüfen\").first().json.token, aktion: \"ereignis\", daten: { run_id: $(\"Zerlegen\").first().json.run_id, art: \"tool\", tool: \"registry_lesen\", titel: \"Registry gelesen (\" + $(\"Zerlegen\").first().json.agenten_gesamt + \" Agenten), \" + $(\"Zerlegen\").first().json.gewaehlt.length + \" für das Team gewählt: \" + $(\"Zerlegen\").first().json.gewaehlt.map(g => g.name).join(\", \"), quelle_ref: \"https://n8n.hm-storage.de/webhook/office-api#laden\", details: { gewaehlt: $(\"Zerlegen\").first().json.gewaehlt, kandidaten: $(\"Zerlegen\").first().json.kandidaten, teile: $(\"Zerlegen\").first().json.teile.map(t => ({ n: t.n, agent_id: t.agent_id })), n8n_execution_id: $(\"Zerlegen\").first().json.n8n_execution_id }, idempotenz: \"orch-registry-\" + $(\"Zerlegen\").first().json.run_id + \"-\" + $(\"Zerlegen\").first().json.n8n_execution_id } }) }}",
+				"options": {
+					"timeout": 30000
+				}
+			},
+			"onError": "continueErrorOutput"
+		},
+		{
+			"id": "b1e0a2e1-d5f6-4177-92cb-1345bb59e93c",
+			"name": "Teile aufteilen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				2420,
+				200
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Je Teilauftrag ein Item für den HTTP-Knoten „Delegieren“.\nconst Z = $('Zugang prüfen').first().json;\nconst X = $('Zerlegen').first().json;\nreturn X.teile.map(t => ({ json: { token: Z.token, run_id: X.run_id, projekt: X.projekt, team_id: X.team_id, n: t.n, agent_id: t.agent_id, agent_name: t.agent_name, auftrag: t.auftrag, idempotenzschluessel: 'deleg-' + X.run_id + '-' + t.n } }));\n"
+			},
+			"onError": "continueErrorOutput"
+		},
+		{
+			"id": "af9d3e5c-e61c-4178-b2ce-9f5f4577db52",
+			"name": "Delegieren",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				2640,
+				200
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://n8n.hm-storage.de/webhook/office-api",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ token: $json.token, aktion: \"auftrag_delegieren\", daten: { eltern_run_id: $json.run_id, agent_id: $json.agent_id, projekt: $json.projekt, auftrag: $json.auftrag, team_id: $json.team_id, idempotenzschluessel: $json.idempotenzschluessel } }) }}",
+				"options": {
+					"timeout": 30000,
+					"response": {
+						"response": {
+							"fullResponse": true,
+							"neverError": true
+						}
+					}
+				}
+			},
+			"onError": "continueErrorOutput"
+		},
+		{
+			"id": "0e39c756-b8ef-4bc5-9fb9-05b3aeda2fa7",
+			"name": "Delegation prüfen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				2860,
+				200
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Antworten der Office-API auf auftrag_delegieren auswerten (gleiche Reihenfolge wie die Teile) und das Abschluss-Ereignis vorbereiten.\nconst Z = $('Zugang prüfen').first().json;\nconst X = $('Zerlegen').first().json;\nconst T = $('Teile aufteilen').all().map(i => i.json);\nconst R = $input.all().map(i => i.json);\nconst parse = b => { if (typeof b !== 'string') return b || {}; try { return JSON.parse(b); } catch (e) { return { fehler: b.slice(0, 200) }; } };\nconst ok = [], fehl = [];\nT.forEach((t, i) => {\n  const r = R[i] || {}; const code = Number(r.statusCode) || 0; const b = parse(r.body);\n  if (code >= 200 && code < 300 && b.ok !== false && b.run_id) ok.push({ n: t.n, agent_id: t.agent_id, agent_name: t.agent_name, kind_run_id: b.run_id, team_id: b.team_id || t.team_id, wiederholt: b.wiederholt === true });\n  else fehl.push({ n: t.n, agent_id: t.agent_id, http: code, fehler: String(b.fehler || 'ohne Antwort').slice(0, 300) });\n});\nif (!ok.length) throw new Error('Keine Delegation gelungen: ' + fehl.map(f => 'Teil ' + f.n + ' (' + f.agent_id + '): HTTP ' + f.http + ' ' + f.fehler).join(' | '));\nconst titel = (ok.length + ' Teilaufträge delegiert' + (fehl.length ? ', ' + fehl.length + ' nicht delegiert' : '') + ' (Team ' + X.team_id + ': ' + ok.map(k => k.agent_name).join(', ') + ')').slice(0, 200);\nreturn [{ json: { token: Z.token, run_id: Z.run_id, delegiert: ok.length, nicht_delegiert: fehl.length,\n  ereignis: { run_id: Z.run_id, art: 'schritt', titel, details: { team_id: X.team_id, kinder: ok, fehlgeschlagen: fehl, n8n_execution_id: X.n8n_execution_id, workflow: $workflow.name }, idempotenz: 'orch-delegiert-' + Z.run_id + '-' + X.n8n_execution_id } } }];\n"
+			},
+			"onError": "continueErrorOutput"
+		},
+		{
+			"id": "a8cbc120-75d5-4789-8b03-2ef7ef3a9dc7",
+			"name": "Ereignis: Teilaufträge delegiert",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				3080,
+				200
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://n8n.hm-storage.de/webhook/office-api",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ token: $json.token, aktion: \"ereignis\", daten: $json.ereignis }) }}",
+				"options": {
+					"timeout": 30000
+				}
+			},
+			"onError": "continueErrorOutput"
+		},
+		{
+			"id": "d012b94f-b51f-46eb-9d41-2bfe9d9ed44e",
+			"name": "Delegiert, wartet auf Kinder",
+			"type": "n8n-nodes-base.noOp",
+			"typeVersion": 1,
+			"position": [
+				3300,
+				200
+			],
+			"parameters": {}
+		},
+		{
+			"id": "ba210b14-5def-4bfc-8dd7-7a85c21080c4",
+			"name": "Fehlertext bauen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				2640,
+				520
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Fehler aus einem der Schritte in einen Text fassen, den das Office anzeigen kann.\nlet Z = null; try { Z = $('Zugang prüfen').first().json; } catch (e) {}\nif (!Z || !Z.token) throw new Error('Kein Zugang – Fehler kann nicht an die Office-API gemeldet werden.');\nconst j = $input.first().json || {};\nconst e = j.error || j;\nconst msg = typeof e === 'string' ? e : (e.message || e.description || JSON.stringify(e).slice(0, 500));\nreturn [{ json: { token: Z.token, run_id: Z.run_id, fehler: ('Ausführer n8n (Execution ' + $execution.id + '): ' + msg).slice(0, 1900) } }];\n"
+			}
+		},
+		{
+			"id": "6281b679-a056-4216-a08a-dfc2515c9ece",
+			"name": "Run fehlgeschlagen melden",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				2860,
+				520
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://n8n.hm-storage.de/webhook/office-api",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ token: $json.token, aktion: \"run_beenden\", daten: { run_id: $json.run_id, status: \"fehlgeschlagen\", fehler: $json.fehler } }) }}",
+				"options": {
+					"timeout": 30000,
+					"response": {
+						"response": {
+							"fullResponse": true,
+							"neverError": true
+						}
+					}
+				}
+			},
+			"onError": "continueRegularOutput"
+		},
+		{
+			"id": "359e3cd8-24d7-4647-9bc4-b825fc302205",
+			"name": "Alle 5 Minuten",
+			"type": "n8n-nodes-base.scheduleTrigger",
+			"typeVersion": 1.2,
+			"position": [
+				0,
+				900
+			],
+			"parameters": {
+				"rule": {
+					"interval": [
+						{
+							"field": "minutes",
+							"minutesInterval": 5
+						}
+					]
+				}
+			}
+		},
+		{
+			"id": "463f8680-78d0-4eb5-b7c3-e00ab775cffa",
+			"name": "Einstellungen (Zeitplan)",
+			"type": "n8n-nodes-base.set",
+			"typeVersion": 3.4,
+			"position": [
+				220,
+				900
+			],
+			"parameters": {
+				"mode": "manual",
+				"assignments": {
+					"assignments": [
+						{
+							"id": "z1",
+							"name": "mitglied_id",
+							"type": "string",
+							"value": "agent-claude"
+						},
+						{
+							"id": "z2",
+							"name": "agent_id",
+							"type": "string",
+							"value": "orchestrierer"
+						},
+						{
+							"id": "z3",
+							"name": "office_api",
+							"type": "string",
+							"value": "https://n8n.hm-storage.de/webhook/office-api"
+						},
+						{
+							"id": "z4",
+							"name": "supabase",
+							"type": "string",
+							"value": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/"
+						}
+					]
+				},
+				"options": {}
+			}
+		},
+		{
+			"id": "377a4a40-049a-4de9-a2d6-d584e62079b3",
+			"name": "Zugang laden (Zeitplan)",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				440,
+				900
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "={{ $json.supabase }}team_mitglieder?mitglied_id=eq.{{ $json.mitglied_id }}&select=mitglied_id,status,token",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {}
+			},
+			"alwaysOutputData": true,
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"retryOnFail": true,
+			"maxTries": 3,
+			"waitBetweenTries": 5000
+		},
+		{
+			"id": "a95f90e8-5d4d-4db8-ae4d-a16f6f9364da",
+			"name": "Token prüfen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				660,
+				900
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Zeitplan-Pfad: Token des Mitglieds agent-claude aus team_mitglieder (Supabase-Credential, nie im Workflow).\nconst E = $('Einstellungen (Zeitplan)').first().json;\nconst m = $input.all().map(i => i.json).find(x => x && x.mitglied_id === E.mitglied_id);\nif (!m || !m.token) throw new Error('Kein Token für ' + E.mitglied_id + ' in team_mitglieder.');\nif (m.status !== 'aktiv') throw new Error('Mitglied ' + E.mitglied_id + ' ist nicht aktiv.');\nreturn [{ json: { token: m.token, mitglied_id: E.mitglied_id, agent_id: E.agent_id } }];\n"
+			}
+		},
+		{
+			"id": "88b7a4cc-3c83-4a12-b6b1-2327d6e78021",
+			"name": "Daten laden (Zeitplan)",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				880,
+				900
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://n8n.hm-storage.de/webhook/office-api",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ token: $json.token, aktion: \"laden\", daten: {} }) }}",
+				"options": {
+					"timeout": 30000
+				}
+			}
+		},
+		{
+			"id": "b90a4033-e001-4e9a-a549-a69c894f5ed6",
+			"name": "Teams prüfen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1100,
+				900
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Zeitplan-Pfad: fertige Teams finden und die Zusammenfassung deterministisch aus den Kind-Runs bauen. Kein Modellaufruf.\n// Ein Team ist fertig, wenn der Run des Orchestrierers „in_arbeit“ ist, Kind-Runs hat und alle Kinder in einem Endzustand sind.\nconst Z = $('Token prüfen').first().json;\nconst D = $('Daten laden (Zeitplan)').first().json || {};\nif (D.ok === false) throw new Error('Office-API laden: ' + (D.fehler || 'fehlgeschlagen'));\nconst END = ['abgeschlossen', 'fehlgeschlagen', 'abgebrochen', 'unbekannt'];\nconst TXT = D.status_text || {};\nconst runs = (D.runs || []).filter(r => r && r.run_id);\nconst GEHEIM = /(passw|kennw|password|pwd|\\bpw\\b|token|api[\\s_-]?key|secret|zugangsdaten)/i;\nconst sauber = (t, n) => String(t || '').split('\\n').filter(z => !GEHEIM.test(z)).join(' ').replace(/\\s+/g, ' ').trim().slice(0, n || 300);\nconst statusText = s => TXT[s] || s || '–';\nconst name = id => ((D.agenten || []).find(a => a && a.agent_id === id) || {}).name || id || '–';\nconst fmt = iso => { try { return new Date(iso || Date.now()).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { return String(iso || ''); } };\nconst out = [];\nfor (const run of runs.filter(r => r.agent_id === Z.agent_id && r.status === 'in_arbeit')) {\n  const kinder = runs.filter(k => k.eltern_run_id === run.run_id).sort((a, b) => String(a.erstellt).localeCompare(String(b.erstellt)));\n  if (!kinder.length) continue;\n  if (kinder.some(k => !END.includes(k.status))) continue;\n  const ereignisse = (D.ereignisse || []).filter(e => e && e.run_id === run.run_id);\n  // Die Office-API speichert verschachtelte Details als JSON-Text (klein(), höchstens 1000 Zeichen). Darum parsen; ist der Text gekürzt,\n  // zählt die Anzahl aus dem Titel „n Teilaufträge delegiert, m nicht delegiert“.\n  const nichtDelegiert = ereignisse.filter(e => e.art === 'schritt' && e.details && e.details.fehlgeschlagen != null).flatMap(e => {\n    let v = e.details.fehlgeschlagen;\n    if (typeof v === 'string') { try { v = JSON.parse(v); } catch (x) { v = null; } }\n    if (Array.isArray(v)) return v;\n    const m = String(e.titel || '').match(/(\\d+) nicht delegiert/);\n    return m ? Array.from({ length: Number(m[1]) }, (x, i) => ({ n: '?', agent_id: '?', fehler: 'Details gekürzt, siehe Ereignis „' + String(e.titel).slice(0, 80) + '“' })) : [];\n  });\n  const gut = kinder.filter(k => k.status === 'abgeschlossen');\n  const schlecht = kinder.filter(k => k.status !== 'abgeschlossen');\n  const artefakte = (D.artefakte || []).filter(a => a && kinder.some(k => k.run_id === a.run_id));\n  const teile = kinder.map((k, i) => {\n    const ak = artefakte.filter(a => a.run_id === k.run_id);\n    return ['## Teil ' + (i + 1) + ' – ' + name(k.agent_id) + ' (' + statusText(k.status) + ')', 'Auftrag: ' + sauber(k.auftrag, 400),\n      k.zusammenfassung ? 'Ergebnis: ' + sauber(k.zusammenfassung, 1500) : '', k.fehler ? 'Fehler: ' + sauber(k.fehler, 500) : '',\n      ak.length ? 'Ergebnisse: ' + ak.map(a => sauber(a.titel, 120) + (a.ablageort ? ' (' + sauber(a.ablageort, 200) + ')' : '')).join('; ') : '', 'Run: ' + k.run_id].filter(Boolean).join('\\n');\n  });\n  const status = (schlecht.length || nichtDelegiert.length) ? 'fehlgeschlagen' : 'abgeschlossen';\n  const fehler = status === 'fehlgeschlagen' ? [\n    schlecht.length ? schlecht.length + ' von ' + kinder.length + ' Teilaufträgen nicht abgeschlossen: ' + schlecht.map(k => name(k.agent_id) + ' (' + statusText(k.status) + (k.fehler ? ': ' + sauber(k.fehler, 200) : '') + ')').join('; ') : '',\n    nichtDelegiert.length ? nichtDelegiert.length + ' Teilaufträge konnten nicht delegiert werden: ' + nichtDelegiert.map(f => 'Teil ' + f.n + ' (' + f.agent_id + '): ' + sauber(f.fehler, 200)).join('; ') : ''\n  ].filter(Boolean).join(' ').slice(0, 1900) : null;\n  const titel = 'Teamergebnis ' + run.run_id;\n  const text = ['# ' + titel + ' (Stand ' + fmt(D.stand) + ')', '',\n    'Automatisch zusammengeführt vom Agenten „' + name(run.agent_id) + '“ (KI Office, deterministisch, kein Modellaufruf). Zählbare Ergebnisse der Teilaufträge, keine Bewertung.', '',\n    'Auftrag: ' + sauber(run.auftrag, 800), '',\n    'Projekt „' + run.projekt + '“, Team ' + (run.team_id || '–') + ': ' + kinder.length + ' Teilaufträge, ' + gut.length + ' abgeschlossen, ' + schlecht.length + ' nicht abgeschlossen.' + (nichtDelegiert.length ? ' ' + nichtDelegiert.length + ' Teile konnten nicht delegiert werden.' : ''), '']\n    .concat(teile.join('\\n\\n')).concat(fehler ? ['', '## Fehler', fehler] : []).join('\\n');\n  const kurz = ('Team mit ' + kinder.length + ' Teilaufträgen: ' + gut.length + ' abgeschlossen' + (schlecht.length ? ', ' + schlecht.length + ' nicht abgeschlossen' : '') + '. '\n    + kinder.map((k, i) => 'Teil ' + (i + 1) + ' (' + name(k.agent_id) + ', ' + statusText(k.status) + '): ' + sauber(k.zusammenfassung || k.fehler || 'ohne Zusammenfassung', 400)).join(' ')).slice(0, 3400);\n  const jetzt = new Date().toISOString();\n  out.push({ json: { token: Z.token, run_id: run.run_id, projekt: run.projekt, team_id: run.team_id || null, status, fehler, titel, text, kurz,\n    kinder: kinder.map(k => ({ run_id: k.run_id, agent_id: k.agent_id, status: k.status })), artefakt_noetig: !(D.artefakte || []).some(a => a && a.run_id === run.run_id && a.titel === titel),\n    notiz: { notiz_id: 'n_office_teamergebnis_' + run.run_id.replace(/[^A-Za-z0-9_]/g, '_'), titel, projekt: run.projekt, inhalt: text, autor: Z.mitglied_id, geaendert_von: Z.mitglied_id, erstellt: jetzt, geaendert: jetzt },\n    n8n_execution_id: $execution.id } });\n}\nreturn out;\n"
+			}
+		},
+		{
+			"id": "89af474d-b46c-4a2b-9c1c-33c783c408c9",
+			"name": "Notiz speichern",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				1320,
+				900
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_notizen?on_conflict=notiz_id",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendHeaders": true,
+				"headerParameters": {
+					"parameters": [
+						{
+							"name": "Prefer",
+							"value": "resolution=merge-duplicates,return=minimal"
+						}
+					]
+				},
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify($json.notiz) }}",
+				"options": {
+					"timeout": 30000,
+					"response": {
+						"response": {
+							"fullResponse": true,
+							"neverError": true
+						}
+					}
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"id": "1920c0b5-dbaf-46b2-806b-fd55e9a9a1db",
+			"name": "Ablage prüfen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1540,
+				900
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Zeitplan-Pfad: Prüfen, ob die Notiz gespeichert wurde (gleiche Reihenfolge wie die Teams), und die Rückmeldungen an die Office-API vorbereiten.\nconst T = $('Teams prüfen').all().map(i => i.json);\nconst R = $input.all().map(i => i.json);\nreturn T.map((t, i) => {\n  const r = R[i] || {}; const code = Number(r.statusCode) || 0; const notizOk = code >= 200 && code < 300;\n  const ablageort = notizOk ? 'Notiz „' + t.titel + '“ im Projekt „' + t.projekt + '“ (Team-Portal)' : '';\n  const zusammenfassung = (t.kurz + (notizOk ? ' Vollständiges Teamergebnis: ' + ablageort + '.' : ' Notiz konnte nicht gespeichert werden (HTTP ' + code + ').')).slice(0, 3900);\n  const beenden = { run_id: t.run_id, status: t.status, zusammenfassung };\n  if (t.fehler) beenden.fehler = t.fehler;\n  return { json: { token: t.token, run_id: t.run_id, artefakt_noetig: t.artefakt_noetig === true,\n    ereignis: { run_id: t.run_id, art: 'schritt', titel: ('Teilergebnisse zusammengeführt: ' + t.kinder.filter(k => k.status === 'abgeschlossen').length + ' von ' + t.kinder.length + ' Teilaufträgen abgeschlossen' + (notizOk ? ', Notiz gespeichert' : ', Notiz nicht gespeichert (HTTP ' + code + ')')).slice(0, 200),\n      tool: notizOk ? 'notiz_speichern' : null, quelle_ref: notizOk ? 'team_notizen/' + t.notiz.notiz_id : null, details: { team_id: t.team_id, kinder: t.kinder, status: t.status, notiz_gespeichert: notizOk, notiz_http: code, n8n_execution_id: t.n8n_execution_id, zeichen: t.text.length }, idempotenz: 'orch-zusammen-' + t.run_id },\n    artefakt: { run_id: t.run_id, art: 'notiz', titel: t.titel, zusammenfassung: t.kurz.slice(0, 1000), ablageort, groesse: t.text.length },\n    beenden } };\n});\n"
+			}
+		},
+		{
+			"id": "afb3ab9e-5952-49d9-bd87-724d15f8d189",
+			"name": "Ereignis: Teamergebnis",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				1760,
+				900
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://n8n.hm-storage.de/webhook/office-api",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ token: $json.token, aktion: \"ereignis\", daten: $json.ereignis }) }}",
+				"options": {
+					"timeout": 30000
+				}
+			}
+		},
+		{
+			"id": "7356a735-5e90-42c5-8a73-ab3131531d91",
+			"name": "Artefakt nötig?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				1980,
+				900
+			],
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "loose",
+						"version": 2
+					},
+					"conditions": [
+						{
+							"leftValue": "={{ $(\"Ablage prüfen\").item.json.artefakt_noetig }}",
+							"operator": {
+								"type": "boolean",
+								"operation": "true",
+								"singleValue": true
+							}
+						}
+					],
+					"combinator": "and"
+				}
+			}
+		},
+		{
+			"id": "77fffeca-b836-4461-aad7-cd66f5722042",
+			"name": "Artefakt melden",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				2200,
+				800
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://n8n.hm-storage.de/webhook/office-api",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ token: $(\"Ablage prüfen\").item.json.token, aktion: \"artefakt\", daten: $(\"Ablage prüfen\").item.json.artefakt }) }}",
+				"options": {
+					"timeout": 30000
+				}
+			}
+		},
+		{
+			"id": "c5ca6d05-6493-465b-b55e-9e9461dc2cbf",
+			"name": "Run abschließen (Team)",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				2420,
+				900
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://n8n.hm-storage.de/webhook/office-api",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ token: $(\"Ablage prüfen\").item.json.token, aktion: \"run_beenden\", daten: $(\"Ablage prüfen\").item.json.beenden }) }}",
+				"options": {
+					"timeout": 30000
+				}
+			}
+		},
+		{
+			"id": "3bd3cc8d-3c42-4424-9d87-2c5c9301ef73",
+			"name": "Team fertig",
+			"type": "n8n-nodes-base.noOp",
+			"typeVersion": 1,
+			"position": [
+				2640,
+				900
+			],
+			"parameters": {}
+		},
+		{
+			"id": "9e417c1a-543c-4004-b681-a20c0aa4ee31",
+			"name": "Nacheinander delegieren",
+			"type": "n8n-nodes-base.splitInBatches",
+			"typeVersion": 3,
+			"position": [
+				2530,
+				380
+			],
+			"parameters": {
+				"batchSize": 1,
+				"options": {}
+			},
+			"notes": "Ein auftrag_delegieren nach dem anderen. Fertig-Ausgang → Delegation prüfen (alle Antworten in Reihenfolge der Teile)."
+		}
+	],
+	"connections": {
+		"Auftrag vom Office": {
+			"main": [
+				[
+					{
+						"node": "Einstellungen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Einstellungen": {
+			"main": [
+				[
+					{
+						"node": "Start?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Start?": {
+			"main": [
+				[
+					{
+						"node": "Zugang laden",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Abbruch zur Kenntnis",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Zugang laden": {
+			"main": [
+				[
+					{
+						"node": "Schlüssel prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Schlüssel prüfen": {
+			"main": [
+				[
+					{
+						"node": "Zugang prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Zugang prüfen": {
+			"main": [
+				[
+					{
+						"node": "Lebenszeichen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Lebenszeichen": {
+			"main": [
+				[
+					{
+						"node": "Daten laden",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehlertext bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Daten laden": {
+			"main": [
+				[
+					{
+						"node": "Zerlegen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehlertext bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Zerlegen": {
+			"main": [
+				[
+					{
+						"node": "Ereignis: Aufgaben gelesen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehlertext bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Ereignis: Aufgaben gelesen": {
+			"main": [
+				[
+					{
+						"node": "Ereignis: Registry gelesen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehlertext bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Ereignis: Registry gelesen": {
+			"main": [
+				[
+					{
+						"node": "Teile aufteilen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehlertext bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Teile aufteilen": {
+			"main": [
+				[
+					{
+						"node": "Nacheinander delegieren",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehlertext bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Delegieren": {
+			"main": [
+				[
+					{
+						"node": "Nacheinander delegieren",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehlertext bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Delegation prüfen": {
+			"main": [
+				[
+					{
+						"node": "Ereignis: Teilaufträge delegiert",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehlertext bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Ereignis: Teilaufträge delegiert": {
+			"main": [
+				[
+					{
+						"node": "Delegiert, wartet auf Kinder",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehlertext bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Fehlertext bauen": {
+			"main": [
+				[
+					{
+						"node": "Run fehlgeschlagen melden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Alle 5 Minuten": {
+			"main": [
+				[
+					{
+						"node": "Einstellungen (Zeitplan)",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Einstellungen (Zeitplan)": {
+			"main": [
+				[
+					{
+						"node": "Zugang laden (Zeitplan)",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Zugang laden (Zeitplan)": {
+			"main": [
+				[
+					{
+						"node": "Token prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Token prüfen": {
+			"main": [
+				[
+					{
+						"node": "Daten laden (Zeitplan)",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Daten laden (Zeitplan)": {
+			"main": [
+				[
+					{
+						"node": "Teams prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Teams prüfen": {
+			"main": [
+				[
+					{
+						"node": "Notiz speichern",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Notiz speichern": {
+			"main": [
+				[
+					{
+						"node": "Ablage prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Ablage prüfen": {
+			"main": [
+				[
+					{
+						"node": "Ereignis: Teamergebnis",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Ereignis: Teamergebnis": {
+			"main": [
+				[
+					{
+						"node": "Artefakt nötig?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Artefakt nötig?": {
+			"main": [
+				[
+					{
+						"node": "Artefakt melden",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Run abschließen (Team)",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Artefakt melden": {
+			"main": [
+				[
+					{
+						"node": "Run abschließen (Team)",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Run abschließen (Team)": {
+			"main": [
+				[
+					{
+						"node": "Team fertig",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Nacheinander delegieren": {
+			"main": [
+				[
+					{
+						"node": "Delegation prüfen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Delegieren",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

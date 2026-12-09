@@ -1,0 +1,237 @@
+{
+	"id": "e40CBoDLw002S4yB",
+	"name": "KOM: Bot-Wissen laden (manuell)",
+	"active": false,
+	"isArchived": false,
+	"versionId": "93517748-6281-41b6-bd2b-7e412d827a22",
+	"updatedAt": "2026-11-26T16:35:56.317Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "23ca15b2-e38c-4bc2-b7bd-bda0c6130df4",
+			"name": "Start",
+			"type": "n8n-nodes-base.manualTrigger",
+			"typeVersion": 1,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {}
+		},
+		{
+			"id": "a4501164-06e7-451b-9ddd-221b75c1b1e7",
+			"name": "Quelle",
+			"type": "n8n-nodes-base.set",
+			"typeVersion": 3.4,
+			"position": [
+				224,
+				0
+			],
+			"parameters": {
+				"mode": "manual",
+				"includeOtherFields": false,
+				"assignments": {
+					"assignments": [
+						{
+							"id": "b",
+							"name": "basis",
+							"value": "https://raw.githubusercontent.com/Flowtimotion-cyber/N8N-Automation/main/kommunikation/agent/",
+							"type": "string"
+						}
+					]
+				}
+			}
+		},
+		{
+			"id": "c9f82b73-fb3b-4994-b3df-eac077bec945",
+			"name": "Prompt holen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				448,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "={{ $json.basis }}systemprompt.md",
+				"options": {
+					"response": {
+						"response": {
+							"responseFormat": "text",
+							"outputPropertyName": "text"
+						}
+					}
+				}
+			},
+			"executeOnce": true
+		},
+		{
+			"id": "1aeda3fe-8d18-4206-971c-265babb5a6f9",
+			"name": "Wissen holen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				672,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "={{ $('Quelle').first().json.basis }}wissen.md",
+				"options": {
+					"response": {
+						"response": {
+							"responseFormat": "text",
+							"outputPropertyName": "text"
+						}
+					}
+				}
+			},
+			"executeOnce": true
+		},
+		{
+			"id": "8961e08c-4346-45b8-a16f-9dad2b8ce594",
+			"name": "Zeilen bauen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				896,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "// Prompt ab der Trennlinie '---' (davor stehen nur Hinweise für Menschen), Wissen ohne Quellen und interne offene Punkte.\nconst p = String($('Prompt holen').first().json.text || '');\nconst w = String($('Wissen holen').first().json.text || '');\nconst i = p.indexOf('\\n---\\n');\nif (i < 0 || p.length < 2000) throw new Error('Prompt sieht unvollständig aus (' + p.length + ' Zeichen).');\nconst prompt = p.slice(i + 5).trim();\nconst wissen = w.split('\\n## Quellen')[0].trim();\nif (wissen.length < 3000 || !/Förderung/.test(wissen)) throw new Error('Wissen sieht unvollständig aus (' + wissen.length + ' Zeichen).');\nconst jetzt = new Date().toISOString();\nreturn [{ json: { zeilen: [ { schluessel: 'wa_prompt', wert: prompt, geaendert: jetzt }, { schluessel: 'wa_wissen', wert: wissen, geaendert: jetzt } ], laengen: { prompt: prompt.length, wissen: wissen.length } } }];"
+			}
+		},
+		{
+			"id": "89f5125d-3cfc-4d3d-a59b-87e36470d33e",
+			"name": "In Supabase speichern",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1120,
+				0
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/kom_einstellungen?on_conflict=schluessel",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendHeaders": true,
+				"specifyHeaders": "keypair",
+				"headerParameters": {
+					"parameters": [
+						{
+							"name": "Prefer",
+							"value": "resolution=merge-duplicates,return=minimal"
+						}
+					]
+				},
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify($json.zeilen) }}",
+				"options": {
+					"response": {
+						"response": {
+							"fullResponse": true,
+							"neverError": true
+						}
+					}
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true
+		},
+		{
+			"id": "345eb55c-7cf5-4923-b804-74e8372b224f",
+			"name": "Ergebnis",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1344,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "const r = $input.first().json;\nconst ok = Number(r.statusCode) >= 200 && Number(r.statusCode) < 300;\nif (!ok) throw new Error('Speichern fehlgeschlagen: ' + r.statusCode + ' ' + JSON.stringify(r.body).slice(0, 300));\nreturn [{ json: { ok, ...$('Zeilen bauen').first().json.laengen } }];"
+			}
+		}
+	],
+	"connections": {
+		"Start": {
+			"main": [
+				[
+					{
+						"node": "Quelle",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Quelle": {
+			"main": [
+				[
+					{
+						"node": "Prompt holen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Prompt holen": {
+			"main": [
+				[
+					{
+						"node": "Wissen holen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Wissen holen": {
+			"main": [
+				[
+					{
+						"node": "Zeilen bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Zeilen bauen": {
+			"main": [
+				[
+					{
+						"node": "In Supabase speichern",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"In Supabase speichern": {
+			"main": [
+				[
+					{
+						"node": "Ergebnis",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

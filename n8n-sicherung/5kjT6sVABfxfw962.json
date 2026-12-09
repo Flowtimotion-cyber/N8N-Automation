@@ -1,0 +1,337 @@
+{
+	"id": "5kjT6sVABfxfw962",
+	"name": "SOCIAL: Neue Instagram-Kommentare melden (Momentum)",
+	"active": true,
+	"isArchived": false,
+	"versionId": "2cd0dbbc-9a17-4f17-b37c-5b05b6217adb",
+	"updatedAt": "2026-12-09T16:32:02.111Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true,
+		"errorWorkflow": "pka7MaqDJwuhjHpY",
+		"timezone": "Europe/Berlin"
+	},
+	"nodes": [
+		{
+			"id": "344e6597-b4e1-4802-b940-9a0147a1a3b8",
+			"name": "Alle 15 Minuten",
+			"type": "n8n-nodes-base.scheduleTrigger",
+			"typeVersion": 1.4,
+			"position": [
+				0,
+				96
+			],
+			"parameters": {
+				"rule": {
+					"interval": [
+						{
+							"field": "minutes",
+							"minutesInterval": 15
+						}
+					]
+				}
+			}
+		},
+		{
+			"id": "fdebf194-bff2-4289-93ed-1118d5967484",
+			"name": "Letzte Beiträge holen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				224,
+				96
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "https://graph.instagram.com/v25.0/me/media?fields=id,permalink,caption,comments_count,timestamp&limit=15",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpBearerAuth",
+				"options": {}
+			},
+			"credentials": {
+				"httpBearerAuth": {
+					"id": "pzNc7jryiXm03Tj8",
+					"name": "Instagram  Momentum"
+				}
+			}
+		},
+		{
+			"id": "fc3e4cd4-a36f-4f36-8552-cff07e1bfb46",
+			"name": "Beiträge mit Kommentaren",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				448,
+				96
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "const liste = ($input.first().json.data || []).filter(m => Number(m.comments_count || 0) > 0);\nreturn liste.map(m => ({ json: { id: m.id, permalink: m.permalink || '', titel: String(m.caption || '').split('\\n')[0].slice(0, 60) } }));"
+			}
+		},
+		{
+			"id": "417ab443-4ea8-4da1-9e7e-94bedd371631",
+			"name": "Kommentare holen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				672,
+				96
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "=https://graph.instagram.com/v25.0/{{ $json.id }}/comments?fields=id,text,username,from,timestamp,replies{id,text,username,from,timestamp}&limit=50",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpBearerAuth",
+				"options": {}
+			},
+			"credentials": {
+				"httpBearerAuth": {
+					"id": "pzNc7jryiXm03Tj8",
+					"name": "Instagram  Momentum"
+				}
+			}
+		},
+		{
+			"id": "b4e9fac1-a031-4d9c-acb7-97412878655a",
+			"name": "Schon gemeldete lesen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				896,
+				96
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "get",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "yoOIkL4AaIUoV2Lz",
+					"cachedResultName": "Instagram Kommentare gemeldet"
+				},
+				"returnAll": true
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "4a1bd216-3858-4f1f-a01c-a4a7e48594f8",
+			"name": "Neue Kommentare finden",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1120,
+				96
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Erstlauf (Tabelle leer): alle vorhandenen Kommentare nur merken, nicht melden.\nconst schon = new Set($input.all().map(i => String(i.json.kommentar_id || '')).filter(Boolean));\nconst erstlauf = schon.size === 0;\nconst medien = $('Beiträge mit Kommentaren').all();\nconst antworten = $('Kommentare holen').all();\nconst esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst wer = c => String(c.username || (c.from && c.from.username) || '');\nconst neu = []; const drin = new Set();\nantworten.forEach((a, i) => {\n  const m = (medien[i] || {}).json || {};\n  for (const k of (a.json.data || [])) {\n    const alle = [k].concat(((k.replies || {}).data) || []);\n    for (const c of alle) {\n      if (!c || !c.id) continue;\n      const id = String(c.id);\n      if (schon.has(id) || drin.has(id)) continue;\n      drin.add(id);\n      const user = wer(c);\n      if (user.toLowerCase() === 'momentumkiakademie') { neu.push({ id, beitrag: m.id, eigen: true }); continue; }\n      neu.push({ id, beitrag: m.id, eigen: false, user: user || 'unbekannt', text: c.text, permalink: m.permalink, titel: m.titel, antwort: c !== k });\n    }\n  }\n});\nif (!neu.length) return [];\nconst melden = neu.filter(n => !n.eigen);\nconst stich = /(^|[^a-zäöüß])(crm|förderung|foerderung|kurs|info|interesse|kie|kie\\.ai|schulung)(?=$|[^a-zäöüß])/i;\nconst zeilen = melden.slice(0, 15).map(n => (stich.test(n.text || '') ? '🔥 ' : '💬 ') + '<b>@' + esc(n.user) + '</b>' + (n.antwort ? ' (Antwort)' : '') + ': ' + esc(String(n.text || '').slice(0, 200)) + '\\n   ↳ ' + esc(n.titel) + (n.permalink ? '\\n   ' + n.permalink : ''));\nconst text = '📣 <b>Neue Instagram-Kommentare @momentumkiakademie</b> (' + melden.length + ')\\n\\n' + zeilen.join('\\n\\n') + (melden.length > 15 ? '\\n\\n… und ' + (melden.length - 15) + ' weitere' : '') + '\\n\\n🔥 = Stichwort wie CRM, KIE, Schulung, Förderung, Kurs: bitte persönlich antworten.';\nreturn neu.map(n => ({ json: { kommentar_id: n.id, beitrag_id: String(n.beitrag || ''), melden: !erstlauf && melden.length > 0, text } }));"
+			}
+		},
+		{
+			"id": "a9c47a25-b4cb-47dc-8f03-2dd9d4bbd4da",
+			"name": "Als gemeldet merken",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				1344,
+				0
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "insert",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "yoOIkL4AaIUoV2Lz",
+					"cachedResultName": "Instagram Kommentare gemeldet"
+				},
+				"columns": {
+					"mappingMode": "defineBelow",
+					"value": {
+						"kommentar_id": "={{ $json.kommentar_id }}",
+						"beitrag_id": "={{ $json.beitrag_id }}",
+						"gemeldet_am": "={{ $now.toISO() }}"
+					},
+					"matchingColumns": [],
+					"schema": [
+						{
+							"id": "kommentar_id",
+							"displayName": "kommentar_id",
+							"required": false,
+							"defaultMatch": false,
+							"display": true,
+							"type": "string",
+							"canBeUsedToMatch": true
+						},
+						{
+							"id": "beitrag_id",
+							"displayName": "beitrag_id",
+							"required": false,
+							"defaultMatch": false,
+							"display": true,
+							"type": "string",
+							"canBeUsedToMatch": true
+						},
+						{
+							"id": "gemeldet_am",
+							"displayName": "gemeldet_am",
+							"required": false,
+							"defaultMatch": false,
+							"display": true,
+							"type": "dateTime",
+							"canBeUsedToMatch": true
+						}
+					]
+				}
+			}
+		},
+		{
+			"id": "98563c43-fba1-4ede-9f0f-38210e155c6a",
+			"name": "Melden?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				1344,
+				192
+			],
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "strict"
+					},
+					"conditions": [
+						{
+							"leftValue": "={{ $json.melden }}",
+							"operator": {
+								"type": "boolean",
+								"operation": "true",
+								"singleValue": true
+							}
+						}
+					],
+					"combinator": "and"
+				}
+			}
+		},
+		{
+			"id": "8d58be97-45ba-4b52-bc4c-16a5d7dbc166",
+			"name": "Telegram an Timo",
+			"type": "n8n-nodes-base.telegram",
+			"typeVersion": 1.2,
+			"position": [
+				1568,
+				192
+			],
+			"parameters": {
+				"resource": "message",
+				"operation": "sendMessage",
+				"chatId": "1535402553",
+				"text": "={{ $json.text }}",
+				"additionalFields": {
+					"appendAttribution": false,
+					"parse_mode": "HTML",
+					"disable_web_page_preview": true
+				}
+			},
+			"credentials": {
+				"telegramApi": {
+					"id": "hZktbgIoaHaiDLB7",
+					"name": "Telegram Dialyse"
+				}
+			},
+			"executeOnce": true,
+			"webhookId": "719f620f-bf3a-4e93-b87a-ec9d877701d5"
+		}
+	],
+	"connections": {
+		"Alle 15 Minuten": {
+			"main": [
+				[
+					{
+						"node": "Letzte Beiträge holen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Letzte Beiträge holen": {
+			"main": [
+				[
+					{
+						"node": "Beiträge mit Kommentaren",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Beiträge mit Kommentaren": {
+			"main": [
+				[
+					{
+						"node": "Kommentare holen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Kommentare holen": {
+			"main": [
+				[
+					{
+						"node": "Schon gemeldete lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Schon gemeldete lesen": {
+			"main": [
+				[
+					{
+						"node": "Neue Kommentare finden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Neue Kommentare finden": {
+			"main": [
+				[
+					{
+						"node": "Als gemeldet merken",
+						"type": "main",
+						"index": 0
+					},
+					{
+						"node": "Melden?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Melden?": {
+			"main": [
+				[
+					{
+						"node": "Telegram an Timo",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

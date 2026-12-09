@@ -1,0 +1,189 @@
+{
+	"id": "hPzdrq5j54Rspzwt",
+	"name": "ChatGPT Ads – Verbindungstest",
+	"active": false,
+	"isArchived": false,
+	"versionId": "4b2ade11-cd3a-403e-8a92-a8079af9c93e",
+	"updatedAt": "2026-11-19T15:37:35.264Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "33509e9e-3e85-4930-8c1b-43402c95e64a",
+			"name": "Start",
+			"type": "n8n-nodes-base.manualTrigger",
+			"typeVersion": 1,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {}
+		},
+		{
+			"id": "4c4d03c8-9932-40e4-baa3-dc6703ef64b4",
+			"name": "Ad Account abrufen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				224,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "https://api.ads.openai.com/v1/ad_account",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpHeaderAuth",
+				"options": {
+					"response": {
+						"response": {
+							"fullResponse": true,
+							"neverError": true
+						}
+					}
+				}
+			},
+			"credentials": {
+				"httpHeaderAuth": {
+					"id": "lxmx79htHy5ecxNC",
+					"name": "Openai Ads"
+				}
+			}
+		},
+		{
+			"id": "8c5a63dc-fac7-48aa-885d-8e3e83c5146a",
+			"name": "Lesen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				448,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "https://api.ads.openai.com/v1/ads?limit=100",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpHeaderAuth",
+				"options": {
+					"response": {
+						"response": {
+							"fullResponse": true,
+							"neverError": true
+						}
+					}
+				},
+				"contentType": "json",
+				"jsonBody": "{\"budget\":{\"daily_spend_limit_micros\":15000000}}",
+				"sendBody": false,
+				"specifyBody": "json"
+			},
+			"credentials": {
+				"httpHeaderAuth": {
+					"id": "lxmx79htHy5ecxNC",
+					"name": "Openai Ads"
+				},
+				"httpBearerAuth": {
+					"id": "rlJP4wWKYVbUon0O",
+					"name": "Twentyapi"
+				}
+			},
+			"executeOnce": true
+		},
+		{
+			"id": "867798ba-a58b-4b94-bd75-35a3f2642ca2",
+			"name": "Funnel alle",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				672,
+				0
+			],
+			"parameters": {
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "sOhZ1pD2zSq4e5jm"
+				},
+				"filters": {
+					"conditions": [
+						{
+							"condition": "eq",
+							"keyName": "utm_source",
+							"keyValue": "test"
+						},
+						{
+							"condition": "eq",
+							"keyName": "utm_source",
+							"keyValue": "chatgpt"
+						}
+					]
+				},
+				"matchType": "anyCondition",
+				"operation": "get",
+				"resource": "row",
+				"returnAll": true
+			},
+			"alwaysOutputData": true,
+			"executeOnce": true,
+			"disabled": true
+		},
+		{
+			"id": "277d1ce8-a248-4847-9fcd-b6e5f5776fb0",
+			"name": "Seite auswerten",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				672,
+				200
+			],
+			"parameters": {
+				"jsCode": "const b = String($input.first().json.body || '');\nconst h1 = (b.match(/<h1[^>]*>([\\s\\S]*?)<\\/h1>/) || [])[1] || '';\nreturn [{ json: { status: $input.first().json.statusCode, laenge: b.length, h1: h1.replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim(), fakten: /780 Unterrichtseinheiten/.test(b), check: /foerder-check/.test(b) } }];",
+				"language": "javaScript",
+				"mode": "runOnceForAllItems"
+			},
+			"disabled": true
+		}
+	],
+	"connections": {
+		"Start": {
+			"main": [
+				[
+					{
+						"node": "Ad Account abrufen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Ad Account abrufen": {
+			"main": [
+				[
+					{
+						"node": "Lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Lesen": {
+			"main": [
+				[
+					{
+						"node": "Funnel alle",
+						"type": "main",
+						"index": 0
+					},
+					{
+						"node": "Seite auswerten",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

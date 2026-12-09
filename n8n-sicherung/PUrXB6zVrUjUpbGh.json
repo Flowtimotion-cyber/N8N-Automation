@@ -1,0 +1,1094 @@
+{
+	"id": "PUrXB6zVrUjUpbGh",
+	"name": "TEAM: WhatsApp-Inbox (Portal)",
+	"active": true,
+	"isArchived": false,
+	"versionId": "5ce5e200-1f41-4616-bd47-8e04d77f6b45",
+	"updatedAt": "2026-10-27T11:59:07.206Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true,
+		"errorWorkflow": "pka7MaqDJwuhjHpY",
+		"saveDataSuccessExecution": "none"
+	},
+	"nodes": [
+		{
+			"id": "5380fd76-f93a-48d8-9687-2aaeea3d3a37",
+			"name": "Inbox-API",
+			"type": "n8n-nodes-base.webhook",
+			"typeVersion": 2.1,
+			"position": [
+				0,
+				608
+			],
+			"parameters": {
+				"httpMethod": "POST",
+				"path": "team-inbox",
+				"responseMode": "responseNode",
+				"options": {
+					"allowedOrigins": "https://flowtimotion-cyber.github.io"
+				}
+			},
+			"webhookId": "abcea342-6d2e-4007-861c-451235b3cca9"
+		},
+		{
+			"id": "217f6a98-dd7d-4d0b-a54b-0ebe286bb688",
+			"name": "Eingang",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				224,
+				608
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "let b = $('Inbox-API').first().json.body || {};\nif (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { b = {}; } }\nconst t = String(b.token || '');\nreturn [{ json: { token: /^[a-f0-9]{20,64}$/.test(t) ? t : 'ungueltig', aktion: String(b.aktion || ''), daten: (b.daten && typeof b.daten === 'object') ? b.daten : {} } }];"
+			}
+		},
+		{
+			"id": "013792a2-2680-40aa-8b56-12563cc036f8",
+			"name": "Mitglied prüfen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				448,
+				608
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "=https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_mitglieder?select=mitglied_id,name,rolle,status,typ&token=eq.{{ $json.token }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 15000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true,
+			"onError": "continueRegularOutput"
+		},
+		{
+			"id": "38341924-0f02-4e73-b405-3d51b5643564",
+			"name": "Anfrage prüfen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				672,
+				608
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "// Kommunikation: Logik der WhatsApp-Inbox im Team-Portal (n8n „TEAM: WhatsApp-Inbox (Portal)“).\n// Läuft im n8n-Code-Knoten (eingebettet von bauen-inbox.mjs) und in Node (Tests). Kein Netzwerk, kein require.\n\nconst INBOX_ROLLEN = ['admin', 'dozent', 'vertrieb'];\nconst INBOX_AKTIONEN = ['liste', 'verlauf', 'senden', 'modus', 'status'];\nconst FENSTER_MS = 24 * 60 * 60 * 1000;\n\n/** Anfrage aus dem Portal prüfen. ich = Zeile aus team_mitglieder (oder null). */\nfunction inboxAnfrage(ich, aktion, daten) {\n  const d = daten && typeof daten === 'object' ? daten : {};\n  if (!ich || !ich.mitglied_id || ich.status === 'gesperrt' || ich.typ === 'agent') return { aktion: 'fehler', code: 401, antwort: { ok: false, fehler: 'Dein Zugang ist ungültig. Bitte lade das Portal neu.' } };\n  // Automatische WhatsApp zu einer Aufgabe abwählen: darf jedes aktive Teammitglied (wer zuweist, entscheidet).\n  if (aktion === 'benachrichtigung_aus') {\n    const aid = String(d.aufgabe_id || '');\n    if (!/^[A-Za-z0-9_.:-]{1,80}$/.test(aid)) return { aktion: 'fehler', code: 400, antwort: { ok: false, fehler: 'Aufgabe nicht gefunden.' } };\n    return { aktion, aufgabe_id: aid, wer: 'mitglied:' + ich.mitglied_id, mitglied_id: ich.mitglied_id };\n  }\n  if (!INBOX_ROLLEN.includes(ich.rolle)) return { aktion: 'fehler', code: 403, antwort: { ok: false, fehler: 'Die WhatsApp-Inbox sehen Timo, die Dozenten und das Vertriebsteam.' } };\n  if (!INBOX_AKTIONEN.includes(aktion)) return { aktion: 'fehler', code: 400, antwort: { ok: false, fehler: 'Unbekannte Aktion.' } };\n  const konv = String(d.konversation_id || '');\n  if (aktion !== 'liste' && !/^(wa|ig|web):[A-Za-z0-9_.-]{3,80}$/.test(konv)) return { aktion: 'fehler', code: 400, antwort: { ok: false, fehler: 'Gespräch nicht gefunden.' } };\n  const r = { aktion, konversation_id: konv, wer: 'mitglied:' + ich.mitglied_id, mitglied_id: ich.mitglied_id, name: ich.name || '' };\n  if (aktion === 'senden') r.text = String(d.text || '').replace(/\\r\\n/g, '\\n').trim();\n  if (aktion === 'modus') r.modus = d.modus === 'ki' ? 'ki' : 'mensch';\n  if (aktion === 'status') r.status = d.status === 'erledigt' ? 'erledigt' : 'offen';\n  return r;\n}\n\n/** Kurztext einer Nachricht für Liste und Verlauf. */\nfunction nachrichtKurz(n) {\n  const t = String((n && n.text) || '').trim();\n  const typ = (n && n.typ) || 'text';\n  if (typ === 'text' || typ === 'interactive' || typ === 'button') return t;\n  const art = { image: '📷 Bild', audio: '🎤 Sprachnachricht', video: '🎬 Video', document: '📄 Dokument', sticker: 'Sticker', location: '📍 Standort', contacts: 'Kontakt', reaction: 'Reaktion' }[typ] || 'Nachricht';\n  return art + (t ? ': ' + t : '');\n}\n\n/** Ist das 24-Stunden-Fenster offen (freie Antworten erlaubt)? */\nfunction fensterOffen(letzteKundeAm, jetzt) {\n  const t = Date.parse(letzteKundeAm || '');\n  if (!t) return false;\n  return (Number(jetzt) || Date.now()) - t < FENSTER_MS;\n}\n\n/** Gesprächsliste: Konversationen + letzte Nachrichten (neueste zuerst) → sortierte Liste. */\nfunction inboxListe(konvs, nachrichten, jetzt) {\n  const letzte = {}, ungelesen = {}, gesehenAus = {};\n  for (const n of nachrichten || []) {\n    if (!n || !n.konversation_id) continue;\n    const k = n.konversation_id;\n    if (!letzte[k]) letzte[k] = n;\n    if (n.richtung === 'aus') gesehenAus[k] = true;\n    else if (!gesehenAus[k]) ungelesen[k] = (ungelesen[k] || 0) + 1;   // Kundennachrichten seit unserer letzten Antwort\n  }\n  return (konvs || []).filter(c => c && c.konversation_id).map(c => {\n    const l = letzte[c.konversation_id];\n    return {\n      id: c.konversation_id, kanal: c.kanal, name: c.kontakt_name || '', telefon: c.telefon_e164 || (c.kanal === 'whatsapp' ? '+' + c.kontakt_extern : ''),\n      marke: c.marke, modus: c.modus, status: c.status, zugewiesen: c.zugewiesen || null, zusammenfassung: c.zusammenfassung || '',\n      fenster: fensterOffen(c.letzte_kunde_am, jetzt), letzte_kunde_am: c.letzte_kunde_am || null,\n      letzte: l ? { text: nachrichtKurz(l).slice(0, 140), richtung: l.richtung, absender: l.absender, zeit: l.zeit } : null,\n      zeit: (l && l.zeit) || c.letzte_kunde_am || c.erstellt || '',\n      offen: c.modus === 'mensch' && c.status !== 'erledigt' ? (ungelesen[c.konversation_id] || 0) : 0,\n      wartet: (ungelesen[c.konversation_id] || 0)\n    };\n  }).sort((a, b) => String(b.zeit).localeCompare(String(a.zeit)));\n}\n\n/** Verlauf einer Konversation (aufsteigend) für das Chatfenster. */\nfunction inboxVerlauf(konv, nachrichten, jetzt) {\n  const c = konv || {};\n  return {\n    gespraech: { id: c.konversation_id, kanal: c.kanal, name: c.kontakt_name || '', telefon: c.telefon_e164 || (c.kanal === 'whatsapp' && c.kontakt_extern ? '+' + c.kontakt_extern : ''), marke: c.marke, modus: c.modus, status: c.status, zusammenfassung: c.zusammenfassung || '', fenster: fensterOffen(c.letzte_kunde_am, jetzt), letzte_kunde_am: c.letzte_kunde_am || null },\n    nachrichten: (nachrichten || []).filter(n => n && n.nachricht_id).map(n => ({ id: n.nachricht_id, richtung: n.richtung, absender: n.absender, typ: n.typ, text: nachrichtKurz(n), status: n.status, zeit: n.zeit }))\n  };\n}\n\n/** Darf diese Antwort aus dem Portal raus? Liefert den Cloud-API-Body. */\nfunction sendenPruefen(konv, text, jetzt) {\n  if (!konv || !konv.konversation_id) return { ok: false, fehler: 'Gespräch nicht gefunden.' };\n  if (konv.kanal !== 'whatsapp') return { ok: false, fehler: 'Antworten aus dem Portal gehen bisher nur bei WhatsApp. Instagram bitte in der Instagram-App beantworten.' };\n  if (!text) return { ok: false, fehler: 'Die Nachricht ist leer.' };\n  if (text.length > 4000) return { ok: false, fehler: 'Die Nachricht ist zu lang (höchstens 4000 Zeichen).' };\n  if (!fensterOffen(konv.letzte_kunde_am, jetzt)) return { ok: false, fehler: 'Die letzte Nachricht des Kontakts ist älter als 24 Stunden. WhatsApp erlaubt dann nur genehmigte Vorlagen, freie Antworten sind gesperrt.' };\n  return { ok: true, wa_body: { messaging_product: 'whatsapp', recipient_type: 'individual', to: String(konv.kontakt_extern), type: 'text', text: { preview_url: true, body: text } } };\n}\n\nconst E = $('Eingang').first().json;\nconst ich = E.token === 'ungueltig' ? null : $('Mitglied prüfen').all().map(i => i.json).find(m => m && m.mitglied_id);\nreturn [{ json: inboxAnfrage(ich, E.aktion, E.daten) }];"
+			}
+		},
+		{
+			"id": "fb8bee24-a1b0-4d9f-89c0-e2dd21fbb557",
+			"name": "Was tun?",
+			"type": "n8n-nodes-base.switch",
+			"typeVersion": 3.2,
+			"position": [
+				896,
+				544
+			],
+			"parameters": {
+				"rules": {
+					"values": [
+						{
+							"conditions": {
+								"combinator": "and",
+								"conditions": [
+									{
+										"leftValue": "={{ $json.aktion }}",
+										"operator": {
+											"operation": "equals",
+											"type": "string"
+										},
+										"rightValue": "liste"
+									}
+								],
+								"options": {
+									"caseSensitive": true,
+									"leftValue": "",
+									"typeValidation": "strict"
+								}
+							},
+							"outputKey": "liste"
+						},
+						{
+							"conditions": {
+								"combinator": "and",
+								"conditions": [
+									{
+										"leftValue": "={{ $json.aktion }}",
+										"operator": {
+											"operation": "equals",
+											"type": "string"
+										},
+										"rightValue": "verlauf"
+									}
+								],
+								"options": {
+									"caseSensitive": true,
+									"leftValue": "",
+									"typeValidation": "strict"
+								}
+							},
+							"outputKey": "verlauf"
+						},
+						{
+							"conditions": {
+								"combinator": "and",
+								"conditions": [
+									{
+										"leftValue": "={{ $json.aktion }}",
+										"operator": {
+											"operation": "equals",
+											"type": "string"
+										},
+										"rightValue": "senden"
+									}
+								],
+								"options": {
+									"caseSensitive": true,
+									"leftValue": "",
+									"typeValidation": "strict"
+								}
+							},
+							"outputKey": "senden"
+						},
+						{
+							"conditions": {
+								"combinator": "and",
+								"conditions": [
+									{
+										"leftValue": "={{ $json.aktion }}",
+										"operator": {
+											"operation": "equals",
+											"type": "string"
+										},
+										"rightValue": "modus"
+									}
+								],
+								"options": {
+									"caseSensitive": true,
+									"leftValue": "",
+									"typeValidation": "strict"
+								}
+							},
+							"outputKey": "modus"
+						},
+						{
+							"conditions": {
+								"combinator": "and",
+								"conditions": [
+									{
+										"leftValue": "={{ $json.aktion }}",
+										"operator": {
+											"operation": "equals",
+											"type": "string"
+										},
+										"rightValue": "status"
+									}
+								],
+								"options": {
+									"caseSensitive": true,
+									"leftValue": "",
+									"typeValidation": "strict"
+								}
+							},
+							"outputKey": "status"
+						},
+						{
+							"conditions": {
+								"combinator": "and",
+								"conditions": [
+									{
+										"leftValue": "={{ $json.aktion }}",
+										"operator": {
+											"operation": "equals",
+											"type": "string"
+										},
+										"rightValue": "fehler"
+									}
+								],
+								"options": {
+									"caseSensitive": true,
+									"leftValue": "",
+									"typeValidation": "strict"
+								}
+							},
+							"outputKey": "fehler"
+						},
+						{
+							"conditions": {
+								"combinator": "and",
+								"conditions": [
+									{
+										"leftValue": "={{ $json.aktion }}",
+										"operator": {
+											"operation": "equals",
+											"type": "string"
+										},
+										"rightValue": "benachrichtigung_aus"
+									}
+								],
+								"options": {
+									"caseSensitive": true,
+									"leftValue": "",
+									"typeValidation": "strict"
+								}
+							},
+							"outputKey": "benachrichtigung_aus"
+						}
+					]
+				}
+			}
+		},
+		{
+			"id": "19883349-6470-4880-bc92-ba1f067e1a71",
+			"name": "Gespräche laden",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				2240,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "=https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/kom_konversationen?select=konversation_id,kanal,kontakt_extern,kontakt_name,telefon_e164,marke,modus,status,zugewiesen,zusammenfassung,letzte_kunde_am,erstellt&order=geaendert.desc&limit=200",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 15000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true,
+			"retryOnFail": true,
+			"maxTries": 3,
+			"waitBetweenTries": 1000,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "c1bb955b-7e6d-4bb8-b083-6183e159e358",
+			"name": "Letzte Nachrichten",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				2464,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "=https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/kom_nachrichten?select=konversation_id,richtung,absender,typ,text,zeit&order=zeit.desc&limit=1000",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 15000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true,
+			"retryOnFail": true,
+			"maxTries": 3,
+			"waitBetweenTries": 1000,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "21e2b200-4681-4086-9ea2-f1ce01d96008",
+			"name": "Liste bauen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				2688,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "// Kommunikation: Logik der WhatsApp-Inbox im Team-Portal (n8n „TEAM: WhatsApp-Inbox (Portal)“).\n// Läuft im n8n-Code-Knoten (eingebettet von bauen-inbox.mjs) und in Node (Tests). Kein Netzwerk, kein require.\n\nconst INBOX_ROLLEN = ['admin', 'dozent', 'vertrieb'];\nconst INBOX_AKTIONEN = ['liste', 'verlauf', 'senden', 'modus', 'status'];\nconst FENSTER_MS = 24 * 60 * 60 * 1000;\n\n/** Anfrage aus dem Portal prüfen. ich = Zeile aus team_mitglieder (oder null). */\nfunction inboxAnfrage(ich, aktion, daten) {\n  const d = daten && typeof daten === 'object' ? daten : {};\n  if (!ich || !ich.mitglied_id || ich.status === 'gesperrt' || ich.typ === 'agent') return { aktion: 'fehler', code: 401, antwort: { ok: false, fehler: 'Dein Zugang ist ungültig. Bitte lade das Portal neu.' } };\n  if (!INBOX_ROLLEN.includes(ich.rolle)) return { aktion: 'fehler', code: 403, antwort: { ok: false, fehler: 'Die WhatsApp-Inbox sehen Timo, die Dozenten und das Vertriebsteam.' } };\n  if (!INBOX_AKTIONEN.includes(aktion)) return { aktion: 'fehler', code: 400, antwort: { ok: false, fehler: 'Unbekannte Aktion.' } };\n  const konv = String(d.konversation_id || '');\n  if (aktion !== 'liste' && !/^(wa|ig|web):[A-Za-z0-9_.-]{3,80}$/.test(konv)) return { aktion: 'fehler', code: 400, antwort: { ok: false, fehler: 'Gespräch nicht gefunden.' } };\n  const r = { aktion, konversation_id: konv, wer: 'mitglied:' + ich.mitglied_id, mitglied_id: ich.mitglied_id, name: ich.name || '' };\n  if (aktion === 'senden') r.text = String(d.text || '').replace(/\\r\\n/g, '\\n').trim();\n  if (aktion === 'modus') r.modus = d.modus === 'ki' ? 'ki' : 'mensch';\n  if (aktion === 'status') r.status = d.status === 'erledigt' ? 'erledigt' : 'offen';\n  return r;\n}\n\n/** Kurztext einer Nachricht für Liste und Verlauf. */\nfunction nachrichtKurz(n) {\n  const t = String((n && n.text) || '').trim();\n  const typ = (n && n.typ) || 'text';\n  if (typ === 'text' || typ === 'interactive' || typ === 'button') return t;\n  const art = { image: '📷 Bild', audio: '🎤 Sprachnachricht', video: '🎬 Video', document: '📄 Dokument', sticker: 'Sticker', location: '📍 Standort', contacts: 'Kontakt', reaction: 'Reaktion' }[typ] || 'Nachricht';\n  return art + (t ? ': ' + t : '');\n}\n\n/** Ist das 24-Stunden-Fenster offen (freie Antworten erlaubt)? */\nfunction fensterOffen(letzteKundeAm, jetzt) {\n  const t = Date.parse(letzteKundeAm || '');\n  if (!t) return false;\n  return (Number(jetzt) || Date.now()) - t < FENSTER_MS;\n}\n\n/** Gesprächsliste: Konversationen + letzte Nachrichten (neueste zuerst) → sortierte Liste. */\nfunction inboxListe(konvs, nachrichten, jetzt) {\n  const letzte = {}, ungelesen = {}, gesehenAus = {};\n  for (const n of nachrichten || []) {\n    if (!n || !n.konversation_id) continue;\n    const k = n.konversation_id;\n    if (!letzte[k]) letzte[k] = n;\n    if (n.richtung === 'aus') gesehenAus[k] = true;\n    else if (!gesehenAus[k]) ungelesen[k] = (ungelesen[k] || 0) + 1;   // Kundennachrichten seit unserer letzten Antwort\n  }\n  return (konvs || []).filter(c => c && c.konversation_id).map(c => {\n    const l = letzte[c.konversation_id];\n    return {\n      id: c.konversation_id, kanal: c.kanal, name: c.kontakt_name || '', telefon: c.telefon_e164 || (c.kanal === 'whatsapp' ? '+' + c.kontakt_extern : ''),\n      marke: c.marke, modus: c.modus, status: c.status, zugewiesen: c.zugewiesen || null, zusammenfassung: c.zusammenfassung || '',\n      fenster: fensterOffen(c.letzte_kunde_am, jetzt), letzte_kunde_am: c.letzte_kunde_am || null,\n      letzte: l ? { text: nachrichtKurz(l).slice(0, 140), richtung: l.richtung, absender: l.absender, zeit: l.zeit } : null,\n      zeit: (l && l.zeit) || c.letzte_kunde_am || c.erstellt || '',\n      offen: c.modus === 'mensch' && c.status !== 'erledigt' ? (ungelesen[c.konversation_id] || 0) : 0,\n      wartet: (ungelesen[c.konversation_id] || 0)\n    };\n  }).sort((a, b) => String(b.zeit).localeCompare(String(a.zeit)));\n}\n\n/** Verlauf einer Konversation (aufsteigend) für das Chatfenster. */\nfunction inboxVerlauf(konv, nachrichten, jetzt) {\n  const c = konv || {};\n  return {\n    gespraech: { id: c.konversation_id, kanal: c.kanal, name: c.kontakt_name || '', telefon: c.telefon_e164 || (c.kanal === 'whatsapp' && c.kontakt_extern ? '+' + c.kontakt_extern : ''), marke: c.marke, modus: c.modus, status: c.status, zusammenfassung: c.zusammenfassung || '', fenster: fensterOffen(c.letzte_kunde_am, jetzt), letzte_kunde_am: c.letzte_kunde_am || null },\n    nachrichten: (nachrichten || []).filter(n => n && n.nachricht_id).map(n => ({ id: n.nachricht_id, richtung: n.richtung, absender: n.absender, typ: n.typ, text: nachrichtKurz(n), status: n.status, zeit: n.zeit }))\n  };\n}\n\n/** Darf diese Antwort aus dem Portal raus? Liefert den Cloud-API-Body. */\nfunction sendenPruefen(konv, text, jetzt) {\n  if (!konv || !konv.konversation_id) return { ok: false, fehler: 'Gespräch nicht gefunden.' };\n  if (konv.kanal !== 'whatsapp') return { ok: false, fehler: 'Antworten aus dem Portal gehen bisher nur bei WhatsApp. Instagram bitte in der Instagram-App beantworten.' };\n  if (!text) return { ok: false, fehler: 'Die Nachricht ist leer.' };\n  if (text.length > 4000) return { ok: false, fehler: 'Die Nachricht ist zu lang (höchstens 4000 Zeichen).' };\n  if (!fensterOffen(konv.letzte_kunde_am, jetzt)) return { ok: false, fehler: 'Die letzte Nachricht des Kontakts ist älter als 24 Stunden. WhatsApp erlaubt dann nur genehmigte Vorlagen, freie Antworten sind gesperrt.' };\n  return { ok: true, wa_body: { messaging_product: 'whatsapp', recipient_type: 'individual', to: String(konv.kontakt_extern), type: 'text', text: { preview_url: true, body: text } } };\n}\n\nconst liste = inboxListe($('Gespräche laden').all().map(i => i.json).filter(x => x && x.konversation_id), $('Letzte Nachrichten').all().map(i => i.json).filter(x => x && x.konversation_id), Date.now());\nreturn [{ json: { code: 200, antwort: { ok: true, gespraeche: liste, stand: new Date().toISOString() } } }];"
+			}
+		},
+		{
+			"id": "cb16fb50-9685-48b7-a1f5-8b9d5579420b",
+			"name": "Antwort senden",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				2912,
+				608
+			],
+			"parameters": {
+				"respondWith": "json",
+				"responseBody": "={{ JSON.stringify($json.antwort) }}",
+				"options": {
+					"responseCode": "={{ $json.code }}"
+				}
+			}
+		},
+		{
+			"id": "77f39b7f-1166-40bb-96d5-fd7bc491526a",
+			"name": "Gespräch laden",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				2240,
+				192
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "=https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/kom_konversationen?select=*&konversation_id=eq.{{ encodeURIComponent($('Anfrage prüfen').first().json.konversation_id) }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 15000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true,
+			"retryOnFail": true,
+			"maxTries": 3,
+			"waitBetweenTries": 1000,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "3c714bf3-9801-44a6-9f3b-47b838fa44ac",
+			"name": "Nachrichten laden",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				2464,
+				192
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "=https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/kom_nachrichten?select=nachricht_id,richtung,absender,typ,text,status,zeit&order=zeit.asc&limit=400&konversation_id=eq.{{ encodeURIComponent($('Anfrage prüfen').first().json.konversation_id) }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 15000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true,
+			"retryOnFail": true,
+			"maxTries": 3,
+			"waitBetweenTries": 1000,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "b091e1e6-8e79-48d3-bc1a-732281ecef57",
+			"name": "Verlauf bauen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				2688,
+				192
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "// Kommunikation: Logik der WhatsApp-Inbox im Team-Portal (n8n „TEAM: WhatsApp-Inbox (Portal)“).\n// Läuft im n8n-Code-Knoten (eingebettet von bauen-inbox.mjs) und in Node (Tests). Kein Netzwerk, kein require.\n\nconst INBOX_ROLLEN = ['admin', 'dozent', 'vertrieb'];\nconst INBOX_AKTIONEN = ['liste', 'verlauf', 'senden', 'modus', 'status'];\nconst FENSTER_MS = 24 * 60 * 60 * 1000;\n\n/** Anfrage aus dem Portal prüfen. ich = Zeile aus team_mitglieder (oder null). */\nfunction inboxAnfrage(ich, aktion, daten) {\n  const d = daten && typeof daten === 'object' ? daten : {};\n  if (!ich || !ich.mitglied_id || ich.status === 'gesperrt' || ich.typ === 'agent') return { aktion: 'fehler', code: 401, antwort: { ok: false, fehler: 'Dein Zugang ist ungültig. Bitte lade das Portal neu.' } };\n  if (!INBOX_ROLLEN.includes(ich.rolle)) return { aktion: 'fehler', code: 403, antwort: { ok: false, fehler: 'Die WhatsApp-Inbox sehen Timo, die Dozenten und das Vertriebsteam.' } };\n  if (!INBOX_AKTIONEN.includes(aktion)) return { aktion: 'fehler', code: 400, antwort: { ok: false, fehler: 'Unbekannte Aktion.' } };\n  const konv = String(d.konversation_id || '');\n  if (aktion !== 'liste' && !/^(wa|ig|web):[A-Za-z0-9_.-]{3,80}$/.test(konv)) return { aktion: 'fehler', code: 400, antwort: { ok: false, fehler: 'Gespräch nicht gefunden.' } };\n  const r = { aktion, konversation_id: konv, wer: 'mitglied:' + ich.mitglied_id, mitglied_id: ich.mitglied_id, name: ich.name || '' };\n  if (aktion === 'senden') r.text = String(d.text || '').replace(/\\r\\n/g, '\\n').trim();\n  if (aktion === 'modus') r.modus = d.modus === 'ki' ? 'ki' : 'mensch';\n  if (aktion === 'status') r.status = d.status === 'erledigt' ? 'erledigt' : 'offen';\n  return r;\n}\n\n/** Kurztext einer Nachricht für Liste und Verlauf. */\nfunction nachrichtKurz(n) {\n  const t = String((n && n.text) || '').trim();\n  const typ = (n && n.typ) || 'text';\n  if (typ === 'text' || typ === 'interactive' || typ === 'button') return t;\n  const art = { image: '📷 Bild', audio: '🎤 Sprachnachricht', video: '🎬 Video', document: '📄 Dokument', sticker: 'Sticker', location: '📍 Standort', contacts: 'Kontakt', reaction: 'Reaktion' }[typ] || 'Nachricht';\n  return art + (t ? ': ' + t : '');\n}\n\n/** Ist das 24-Stunden-Fenster offen (freie Antworten erlaubt)? */\nfunction fensterOffen(letzteKundeAm, jetzt) {\n  const t = Date.parse(letzteKundeAm || '');\n  if (!t) return false;\n  return (Number(jetzt) || Date.now()) - t < FENSTER_MS;\n}\n\n/** Gesprächsliste: Konversationen + letzte Nachrichten (neueste zuerst) → sortierte Liste. */\nfunction inboxListe(konvs, nachrichten, jetzt) {\n  const letzte = {}, ungelesen = {}, gesehenAus = {};\n  for (const n of nachrichten || []) {\n    if (!n || !n.konversation_id) continue;\n    const k = n.konversation_id;\n    if (!letzte[k]) letzte[k] = n;\n    if (n.richtung === 'aus') gesehenAus[k] = true;\n    else if (!gesehenAus[k]) ungelesen[k] = (ungelesen[k] || 0) + 1;   // Kundennachrichten seit unserer letzten Antwort\n  }\n  return (konvs || []).filter(c => c && c.konversation_id).map(c => {\n    const l = letzte[c.konversation_id];\n    return {\n      id: c.konversation_id, kanal: c.kanal, name: c.kontakt_name || '', telefon: c.telefon_e164 || (c.kanal === 'whatsapp' ? '+' + c.kontakt_extern : ''),\n      marke: c.marke, modus: c.modus, status: c.status, zugewiesen: c.zugewiesen || null, zusammenfassung: c.zusammenfassung || '',\n      fenster: fensterOffen(c.letzte_kunde_am, jetzt), letzte_kunde_am: c.letzte_kunde_am || null,\n      letzte: l ? { text: nachrichtKurz(l).slice(0, 140), richtung: l.richtung, absender: l.absender, zeit: l.zeit } : null,\n      zeit: (l && l.zeit) || c.letzte_kunde_am || c.erstellt || '',\n      offen: c.modus === 'mensch' && c.status !== 'erledigt' ? (ungelesen[c.konversation_id] || 0) : 0,\n      wartet: (ungelesen[c.konversation_id] || 0)\n    };\n  }).sort((a, b) => String(b.zeit).localeCompare(String(a.zeit)));\n}\n\n/** Verlauf einer Konversation (aufsteigend) für das Chatfenster. */\nfunction inboxVerlauf(konv, nachrichten, jetzt) {\n  const c = konv || {};\n  return {\n    gespraech: { id: c.konversation_id, kanal: c.kanal, name: c.kontakt_name || '', telefon: c.telefon_e164 || (c.kanal === 'whatsapp' && c.kontakt_extern ? '+' + c.kontakt_extern : ''), marke: c.marke, modus: c.modus, status: c.status, zusammenfassung: c.zusammenfassung || '', fenster: fensterOffen(c.letzte_kunde_am, jetzt), letzte_kunde_am: c.letzte_kunde_am || null },\n    nachrichten: (nachrichten || []).filter(n => n && n.nachricht_id).map(n => ({ id: n.nachricht_id, richtung: n.richtung, absender: n.absender, typ: n.typ, text: nachrichtKurz(n), status: n.status, zeit: n.zeit }))\n  };\n}\n\n/** Darf diese Antwort aus dem Portal raus? Liefert den Cloud-API-Body. */\nfunction sendenPruefen(konv, text, jetzt) {\n  if (!konv || !konv.konversation_id) return { ok: false, fehler: 'Gespräch nicht gefunden.' };\n  if (konv.kanal !== 'whatsapp') return { ok: false, fehler: 'Antworten aus dem Portal gehen bisher nur bei WhatsApp. Instagram bitte in der Instagram-App beantworten.' };\n  if (!text) return { ok: false, fehler: 'Die Nachricht ist leer.' };\n  if (text.length > 4000) return { ok: false, fehler: 'Die Nachricht ist zu lang (höchstens 4000 Zeichen).' };\n  if (!fensterOffen(konv.letzte_kunde_am, jetzt)) return { ok: false, fehler: 'Die letzte Nachricht des Kontakts ist älter als 24 Stunden. WhatsApp erlaubt dann nur genehmigte Vorlagen, freie Antworten sind gesperrt.' };\n  return { ok: true, wa_body: { messaging_product: 'whatsapp', recipient_type: 'individual', to: String(konv.kontakt_extern), type: 'text', text: { preview_url: true, body: text } } };\n}\n\nconst konv = $('Gespräch laden').all().map(i => i.json).filter(x => x && x.konversation_id)[0];\nif (!konv) return [{ json: { code: 404, antwort: { ok: false, fehler: 'Gespräch nicht gefunden.' } } }];\nconst v = inboxVerlauf(konv, $('Nachrichten laden').all().map(i => i.json).filter(x => x && x.nachricht_id), Date.now());\nreturn [{ json: { code: 200, antwort: { ok: true, ...v } } }];"
+			}
+		},
+		{
+			"id": "8caa639c-a776-4f93-8e37-57dde3b6c5d1",
+			"name": "Gespräch zum Senden",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1120,
+				528
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "=https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/kom_konversationen?select=konversation_id,kanal,kontakt_extern,letzte_kunde_am&konversation_id=eq.{{ encodeURIComponent($('Anfrage prüfen').first().json.konversation_id) }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 15000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true,
+			"retryOnFail": true,
+			"maxTries": 3,
+			"waitBetweenTries": 1000,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "197178b0-b880-461c-bc70-cc1cfd89f5e9",
+			"name": "Senden prüfen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1344,
+				528
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "// Kommunikation: Logik der WhatsApp-Inbox im Team-Portal (n8n „TEAM: WhatsApp-Inbox (Portal)“).\n// Läuft im n8n-Code-Knoten (eingebettet von bauen-inbox.mjs) und in Node (Tests). Kein Netzwerk, kein require.\n\nconst INBOX_ROLLEN = ['admin', 'dozent', 'vertrieb'];\nconst INBOX_AKTIONEN = ['liste', 'verlauf', 'senden', 'modus', 'status'];\nconst FENSTER_MS = 24 * 60 * 60 * 1000;\n\n/** Anfrage aus dem Portal prüfen. ich = Zeile aus team_mitglieder (oder null). */\nfunction inboxAnfrage(ich, aktion, daten) {\n  const d = daten && typeof daten === 'object' ? daten : {};\n  if (!ich || !ich.mitglied_id || ich.status === 'gesperrt' || ich.typ === 'agent') return { aktion: 'fehler', code: 401, antwort: { ok: false, fehler: 'Dein Zugang ist ungültig. Bitte lade das Portal neu.' } };\n  if (!INBOX_ROLLEN.includes(ich.rolle)) return { aktion: 'fehler', code: 403, antwort: { ok: false, fehler: 'Die WhatsApp-Inbox sehen Timo, die Dozenten und das Vertriebsteam.' } };\n  if (!INBOX_AKTIONEN.includes(aktion)) return { aktion: 'fehler', code: 400, antwort: { ok: false, fehler: 'Unbekannte Aktion.' } };\n  const konv = String(d.konversation_id || '');\n  if (aktion !== 'liste' && !/^(wa|ig|web):[A-Za-z0-9_.-]{3,80}$/.test(konv)) return { aktion: 'fehler', code: 400, antwort: { ok: false, fehler: 'Gespräch nicht gefunden.' } };\n  const r = { aktion, konversation_id: konv, wer: 'mitglied:' + ich.mitglied_id, mitglied_id: ich.mitglied_id, name: ich.name || '' };\n  if (aktion === 'senden') r.text = String(d.text || '').replace(/\\r\\n/g, '\\n').trim();\n  if (aktion === 'modus') r.modus = d.modus === 'ki' ? 'ki' : 'mensch';\n  if (aktion === 'status') r.status = d.status === 'erledigt' ? 'erledigt' : 'offen';\n  return r;\n}\n\n/** Kurztext einer Nachricht für Liste und Verlauf. */\nfunction nachrichtKurz(n) {\n  const t = String((n && n.text) || '').trim();\n  const typ = (n && n.typ) || 'text';\n  if (typ === 'text' || typ === 'interactive' || typ === 'button') return t;\n  const art = { image: '📷 Bild', audio: '🎤 Sprachnachricht', video: '🎬 Video', document: '📄 Dokument', sticker: 'Sticker', location: '📍 Standort', contacts: 'Kontakt', reaction: 'Reaktion' }[typ] || 'Nachricht';\n  return art + (t ? ': ' + t : '');\n}\n\n/** Ist das 24-Stunden-Fenster offen (freie Antworten erlaubt)? */\nfunction fensterOffen(letzteKundeAm, jetzt) {\n  const t = Date.parse(letzteKundeAm || '');\n  if (!t) return false;\n  return (Number(jetzt) || Date.now()) - t < FENSTER_MS;\n}\n\n/** Gesprächsliste: Konversationen + letzte Nachrichten (neueste zuerst) → sortierte Liste. */\nfunction inboxListe(konvs, nachrichten, jetzt) {\n  const letzte = {}, ungelesen = {}, gesehenAus = {};\n  for (const n of nachrichten || []) {\n    if (!n || !n.konversation_id) continue;\n    const k = n.konversation_id;\n    if (!letzte[k]) letzte[k] = n;\n    if (n.richtung === 'aus') gesehenAus[k] = true;\n    else if (!gesehenAus[k]) ungelesen[k] = (ungelesen[k] || 0) + 1;   // Kundennachrichten seit unserer letzten Antwort\n  }\n  return (konvs || []).filter(c => c && c.konversation_id).map(c => {\n    const l = letzte[c.konversation_id];\n    return {\n      id: c.konversation_id, kanal: c.kanal, name: c.kontakt_name || '', telefon: c.telefon_e164 || (c.kanal === 'whatsapp' ? '+' + c.kontakt_extern : ''),\n      marke: c.marke, modus: c.modus, status: c.status, zugewiesen: c.zugewiesen || null, zusammenfassung: c.zusammenfassung || '',\n      fenster: fensterOffen(c.letzte_kunde_am, jetzt), letzte_kunde_am: c.letzte_kunde_am || null,\n      letzte: l ? { text: nachrichtKurz(l).slice(0, 140), richtung: l.richtung, absender: l.absender, zeit: l.zeit } : null,\n      zeit: (l && l.zeit) || c.letzte_kunde_am || c.erstellt || '',\n      offen: c.modus === 'mensch' && c.status !== 'erledigt' ? (ungelesen[c.konversation_id] || 0) : 0,\n      wartet: (ungelesen[c.konversation_id] || 0)\n    };\n  }).sort((a, b) => String(b.zeit).localeCompare(String(a.zeit)));\n}\n\n/** Verlauf einer Konversation (aufsteigend) für das Chatfenster. */\nfunction inboxVerlauf(konv, nachrichten, jetzt) {\n  const c = konv || {};\n  return {\n    gespraech: { id: c.konversation_id, kanal: c.kanal, name: c.kontakt_name || '', telefon: c.telefon_e164 || (c.kanal === 'whatsapp' && c.kontakt_extern ? '+' + c.kontakt_extern : ''), marke: c.marke, modus: c.modus, status: c.status, zusammenfassung: c.zusammenfassung || '', fenster: fensterOffen(c.letzte_kunde_am, jetzt), letzte_kunde_am: c.letzte_kunde_am || null },\n    nachrichten: (nachrichten || []).filter(n => n && n.nachricht_id).map(n => ({ id: n.nachricht_id, richtung: n.richtung, absender: n.absender, typ: n.typ, text: nachrichtKurz(n), status: n.status, zeit: n.zeit }))\n  };\n}\n\n/** Darf diese Antwort aus dem Portal raus? Liefert den Cloud-API-Body. */\nfunction sendenPruefen(konv, text, jetzt) {\n  if (!konv || !konv.konversation_id) return { ok: false, fehler: 'Gespräch nicht gefunden.' };\n  if (konv.kanal !== 'whatsapp') return { ok: false, fehler: 'Antworten aus dem Portal gehen bisher nur bei WhatsApp. Instagram bitte in der Instagram-App beantworten.' };\n  if (!text) return { ok: false, fehler: 'Die Nachricht ist leer.' };\n  if (text.length > 4000) return { ok: false, fehler: 'Die Nachricht ist zu lang (höchstens 4000 Zeichen).' };\n  if (!fensterOffen(konv.letzte_kunde_am, jetzt)) return { ok: false, fehler: 'Die letzte Nachricht des Kontakts ist älter als 24 Stunden. WhatsApp erlaubt dann nur genehmigte Vorlagen, freie Antworten sind gesperrt.' };\n  return { ok: true, wa_body: { messaging_product: 'whatsapp', recipient_type: 'individual', to: String(konv.kontakt_extern), type: 'text', text: { preview_url: true, body: text } } };\n}\n\nconst konv = $('Gespräch zum Senden').all().map(i => i.json).filter(x => x && x.konversation_id)[0];\nconst p = sendenPruefen(konv, $('Anfrage prüfen').first().json.text, Date.now());\nreturn [{ json: p.ok ? { ok: true, wa_body: p.wa_body } : { ok: false, code: 400, antwort: { ok: false, fehler: p.fehler } } }];"
+			}
+		},
+		{
+			"id": "34839195-a6cd-4dd9-b5ca-c73583ea2ff3",
+			"name": "Darf raus?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				1568,
+				528
+			],
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "loose"
+					},
+					"conditions": [
+						{
+							"leftValue": "={{ $json.ok }}",
+							"operator": {
+								"type": "boolean",
+								"operation": "true",
+								"singleValue": true
+							}
+						}
+					],
+					"combinator": "and"
+				}
+			}
+		},
+		{
+			"id": "87c1816a-f4a8-4fc3-a1c5-0c0545aeb68f",
+			"name": "WhatsApp senden",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1792,
+				464
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://graph.facebook.com/v26.0/1412160901975864/messages",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpHeaderAuth",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify($json.wa_body) }}",
+				"options": {
+					"timeout": 20000,
+					"response": {
+						"response": {
+							"fullResponse": true,
+							"neverError": true
+						}
+					}
+				}
+			},
+			"credentials": {
+				"httpHeaderAuth": {
+					"id": "oDj3WB8KAgr3AgTy",
+					"name": "Whatsapp Momentum"
+				}
+			}
+		},
+		{
+			"id": "08b99aee-88b8-48f8-8611-a491b70d905d",
+			"name": "Versand auswerten",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				2016,
+				464
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "const r = $input.first().json || {};\nconst code = Number(r.statusCode || 0), b = r.body || {};\nconst id = b.messages && b.messages[0] && b.messages[0].id;\nif (code >= 200 && code < 300 && id) return [{ json: { ok: true, nachricht_id: String(id) } }];\nconst f = b.error || {};\nconst hinweis = f.code === 131047 ? 'Das 24-Stunden-Fenster ist abgelaufen, freie Antworten sind gesperrt.' : (f.message || 'WhatsApp hat die Nachricht nicht angenommen.');\nreturn [{ json: { ok: false, code: 502, antwort: { ok: false, fehler: 'Nicht gesendet: ' + hinweis } } }];"
+			}
+		},
+		{
+			"id": "87300881-da26-4337-93a6-ae4c2420c262",
+			"name": "Gesendet?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				2240,
+				464
+			],
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "loose"
+					},
+					"conditions": [
+						{
+							"leftValue": "={{ $json.ok }}",
+							"operator": {
+								"type": "boolean",
+								"operation": "true",
+								"singleValue": true
+							}
+						}
+					],
+					"combinator": "and"
+				}
+			}
+		},
+		{
+			"id": "44d28376-4fbd-4c96-8cc8-bc5713a43ae1",
+			"name": "Ausgang speichern",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				2464,
+				384
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/kom_ausgang",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ p: { konversation_id: $('Anfrage prüfen').first().json.konversation_id, nachricht_id: $json.nachricht_id, absender: $('Anfrage prüfen').first().json.wer, typ: 'text', text: $('Anfrage prüfen').first().json.text, status: 'gesendet' } }) }}",
+				"options": {
+					"timeout": 15000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true,
+			"retryOnFail": true,
+			"maxTries": 3,
+			"waitBetweenTries": 1000,
+			"alwaysOutputData": true,
+			"onError": "continueRegularOutput"
+		},
+		{
+			"id": "02afcc5c-4ae6-456b-9d7e-dfbfcc58b53d",
+			"name": "Gesendet melden",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				2688,
+				384
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "const a = $('Anfrage prüfen').first().json;\nreturn [{ json: { code: 200, antwort: { ok: true, nachricht: { id: $('Versand auswerten').first().json.nachricht_id, richtung: 'aus', absender: a.wer, typ: 'text', text: a.text, status: 'gesendet', zeit: new Date().toISOString() }, hinweis: 'Gesendet. Der Bot pausiert in diesem Gespräch, bis du ihn wieder einschaltest.' } } }];"
+			}
+		},
+		{
+			"id": "e38e95bf-a43f-4bc8-9ef0-2d42ce69f1c5",
+			"name": "Modus setzen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				2464,
+				800
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/kom_modus_setzen",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ p_konversation: $('Anfrage prüfen').first().json.konversation_id, p_modus: $('Anfrage prüfen').first().json.modus, p_wer: $('Anfrage prüfen').first().json.wer }) }}",
+				"options": {
+					"timeout": 15000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true,
+			"retryOnFail": true,
+			"maxTries": 3,
+			"waitBetweenTries": 1000,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "5855f6c0-76dd-45bd-ba19-b77503a65e76",
+			"name": "Modus melden",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				2688,
+				800
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "const a = $('Anfrage prüfen').first().json;\nreturn [{ json: { code: 200, antwort: { ok: true, modus: a.modus } } }];"
+			}
+		},
+		{
+			"id": "ee5c9ab6-3576-4ec8-8bfb-17398c62e3b6",
+			"name": "Status setzen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				2464,
+				992
+			],
+			"parameters": {
+				"method": "PATCH",
+				"url": "=https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/kom_konversationen?konversation_id=eq.{{ encodeURIComponent($('Anfrage prüfen').first().json.konversation_id) }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ status: $('Anfrage prüfen').first().json.status, geaendert: new Date().toISOString() }) }}",
+				"options": {
+					"timeout": 15000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true,
+			"retryOnFail": true,
+			"maxTries": 3,
+			"waitBetweenTries": 1000,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "ad66ec9d-6d51-4534-b9ab-efc8a378717e",
+			"name": "Status melden",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				2688,
+				992
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "const a = $('Anfrage prüfen').first().json;\nreturn [{ json: { code: 200, antwort: { ok: true, status: a.status } } }];"
+			}
+		},
+		{
+			"id": "9bf22fc1-3739-43bf-9447-7fe1c253a8fc",
+			"name": "WhatsApp abwählen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1340,
+				1100
+			],
+			"parameters": {
+				"authentication": "predefinedCredentialType",
+				"contentType": "json",
+				"jsonBody": "={{ JSON.stringify({ status: 'uebersprungen', fehler: 'im Portal abgewählt von ' + $('Anfrage prüfen').first().json.wer }) }}",
+				"method": "PATCH",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 15000
+				},
+				"sendBody": true,
+				"specifyBody": "json",
+				"url": "=https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/kom_benachrichtigungen?status=eq.offen&aufgabe_id=eq.{{ encodeURIComponent($('Anfrage prüfen').first().json.aufgabe_id) }}"
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"id": "b7f99888-a3d9-474b-8a61-bc38f2d008ed",
+			"name": "Abwahl melden",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1560,
+				1100
+			],
+			"parameters": {
+				"jsCode": "return [{ json: { code: 200, antwort: { ok: true } } }];",
+				"mode": "runOnceForAllItems"
+			}
+		}
+	],
+	"connections": {
+		"Inbox-API": {
+			"main": [
+				[
+					{
+						"node": "Eingang",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Eingang": {
+			"main": [
+				[
+					{
+						"node": "Mitglied prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Mitglied prüfen": {
+			"main": [
+				[
+					{
+						"node": "Anfrage prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Anfrage prüfen": {
+			"main": [
+				[
+					{
+						"node": "Was tun?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Was tun?": {
+			"main": [
+				[
+					{
+						"node": "Gespräche laden",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Gespräch laden",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Gespräch zum Senden",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Modus setzen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Status setzen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Antwort senden",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "WhatsApp abwählen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Gespräche laden": {
+			"main": [
+				[
+					{
+						"node": "Letzte Nachrichten",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Letzte Nachrichten": {
+			"main": [
+				[
+					{
+						"node": "Liste bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Liste bauen": {
+			"main": [
+				[
+					{
+						"node": "Antwort senden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Gespräch laden": {
+			"main": [
+				[
+					{
+						"node": "Nachrichten laden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Nachrichten laden": {
+			"main": [
+				[
+					{
+						"node": "Verlauf bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Verlauf bauen": {
+			"main": [
+				[
+					{
+						"node": "Antwort senden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Gespräch zum Senden": {
+			"main": [
+				[
+					{
+						"node": "Senden prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Senden prüfen": {
+			"main": [
+				[
+					{
+						"node": "Darf raus?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Darf raus?": {
+			"main": [
+				[
+					{
+						"node": "WhatsApp senden",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Antwort senden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"WhatsApp senden": {
+			"main": [
+				[
+					{
+						"node": "Versand auswerten",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Versand auswerten": {
+			"main": [
+				[
+					{
+						"node": "Gesendet?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Gesendet?": {
+			"main": [
+				[
+					{
+						"node": "Ausgang speichern",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Antwort senden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Ausgang speichern": {
+			"main": [
+				[
+					{
+						"node": "Gesendet melden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Gesendet melden": {
+			"main": [
+				[
+					{
+						"node": "Antwort senden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Modus setzen": {
+			"main": [
+				[
+					{
+						"node": "Modus melden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Modus melden": {
+			"main": [
+				[
+					{
+						"node": "Antwort senden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Status setzen": {
+			"main": [
+				[
+					{
+						"node": "Status melden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Status melden": {
+			"main": [
+				[
+					{
+						"node": "Antwort senden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"WhatsApp abwählen": {
+			"main": [
+				[
+					{
+						"node": "Abwahl melden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Abwahl melden": {
+			"main": [
+				[
+					{
+						"node": "Antwort senden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

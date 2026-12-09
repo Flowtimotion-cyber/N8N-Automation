@@ -1,0 +1,176 @@
+{
+	"id": "gFjCOIhHS8lrnLv7",
+	"name": "WÄCHTER: Portal-Freigabe (intern)",
+	"active": false,
+	"isArchived": false,
+	"versionId": "2ec84f36-c5d2-4919-bda6-ac6b188f3b42",
+	"updatedAt": "2026-10-19T08:13:31.690Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "ad795487-23a2-4141-81b5-1f763537d273",
+			"name": "Meldung empfangen",
+			"type": "n8n-nodes-base.webhook",
+			"typeVersion": 2.1,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {
+				"httpMethod": "POST",
+				"path": "waechter-portal-intern",
+				"responseMode": "onReceived",
+				"options": {}
+			},
+			"webhookId": "809bf4cb-b602-482a-b750-b6a72d65be74"
+		},
+		{
+			"id": "22386bb0-d559-4dc5-b2c0-c2922fd5a520",
+			"name": "Timo suchen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				224,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_mitglieder?select=mitglied_id,name&name=ilike.Timo*&limit=1",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "5c4b9904-5183-4090-8bc3-72d68bcada40",
+			"name": "Anfragen bauen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				448,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Wächter-Freigaben: Aufgaben für Timo im Team-Portal anlegen, kommentieren, lesen. Nur manuell über n8n (MCP), unveröffentlicht.\nlet b = $('Meldung empfangen').first().json.body || {};\nif (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { b = {}; } }\nconst t = $('Timo suchen').all().map(i => i.json).find(m => m && m.mitglied_id) || {};\nconst jetzt = new Date().toISOString();\nconst s = (v, n) => String(v == null ? '' : v).slice(0, n);\nconst id = String(b.aufgabe_id || '');\nconst idOk = /^a_[a-z0-9]+$/.test(id);\nconst PRAEFIX = 'Wächter: ';\nif (b.aktion === 'anlegen') {\n  let titel = s(b.titel, 200);\n  if (!titel.startsWith(PRAEFIX)) titel = PRAEFIX + titel;\n  const aid = 'a_' + Date.now().toString(36) + 'wf';\n  return [\n    { json: { aktion: 'anlegen', aufgabe_id: aid, methode: 'POST', pfad: 'team_aufgaben', body: { aufgabe_id: aid, titel: s(titel, 200), beschreibung: s(b.beschreibung, 8000), status: 'Offen', prio: Number(b.prio) === 1 ? 1 : 2, label: '', projekt: s(b.projekt || 'Webseite', 80), verantwortlich: t.mitglied_id || '', deadline: s(b.deadline, 10), agent_geeignet: false, erstellt: jetzt, erstellt_von: 'agent-claude', geaendert: jetzt } } },\n    { json: { aktion: 'anlegen', aufgabe_id: aid, methode: 'POST', pfad: 'team_aufgaben_verlauf', body: { aufgabe_id: aid, autor: 'agent-claude', art: 'kommentar', text: s(b.kommentar || '@Timo bitte prüfen. Freigabe = Aufgabe auf Erledigt setzen, Änderungswunsch oder Antwort = Kommentar.', 2000) } } }\n  ];\n}\nif (b.aktion === 'kommentar' && idOk) {\n  return [{ json: { aktion: 'kommentar', aufgabe_id: id, methode: 'POST', pfad: 'team_aufgaben_verlauf', body: { aufgabe_id: id, autor: 'agent-claude', art: 'kommentar', text: s(b.text, 2000) } } }];\n}\nif (b.aktion === 'liste') {\n  return [{ json: { aktion: 'liste', methode: 'GET', pfad: 'team_aufgaben?select=aufgabe_id,titel,status,geaendert,team_aufgaben_verlauf(autor,art,text,erstellt)&erstellt_von=eq.agent-claude&titel=like.' + encodeURIComponent(PRAEFIX.trim() + '*') + '&order=erstellt.desc&limit=40', body: {} } }];\n}\nthrow new Error('Unbekannte Aktion (erlaubt: anlegen, kommentar, liste)');\n"
+			}
+		},
+		{
+			"id": "0a30b678-b9ec-4129-b355-3b08f672802f",
+			"name": "Supabase",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				672,
+				0
+			],
+			"parameters": {
+				"method": "={{ $json.methode }}",
+				"url": "={{ 'https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/' + $json.pfad }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendHeaders": true,
+				"headerParameters": {
+					"parameters": [
+						{
+							"name": "Prefer",
+							"value": "return=minimal"
+						}
+					]
+				},
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify($json.body) }}",
+				"options": {
+					"batching": {
+						"batch": {
+							"batchInterval": 400,
+							"batchSize": 1
+						}
+					}
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"alwaysOutputData": true
+		},
+		{
+			"id": "5e0b97a1-ecb6-41ad-a115-06ac087288e8",
+			"name": "Ergebnis",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				896,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "const A = $('Anfragen bauen').all().map(i => i.json);\nconst R = $('Supabase').all().map(i => i.json);\nconst a = A[0].aktion;\nif (a === 'anlegen' || a === 'kommentar') return [{ json: { ok: true, aufgabe_id: A[0].aufgabe_id } }];\nconst aufgaben = R.filter(r => r && r.aufgabe_id).map(r => {\n  const v = (r.team_aufgaben_verlauf || []).slice().sort((x, y) => String(x.erstellt).localeCompare(String(y.erstellt)));\n  let letzterAgent = -1;\n  v.forEach((e, i) => { if (e.autor === 'agent-claude') letzterAgent = i; });\n  const neuVonTimo = v.slice(letzterAgent + 1).filter(e => e.autor !== 'agent-claude' && e.art !== 'status').map(e => String(e.text || '').slice(0, 1500));\n  const verarbeitet = v.some(e => e.autor === 'agent-claude' && /^Verarbeitet/.test(String(e.text || '')));\n  return { aufgabe_id: r.aufgabe_id, titel: r.titel, status: r.status, geaendert: r.geaendert, freigegeben_unverarbeitet: r.status === 'Erledigt' && !verarbeitet, neu_von_timo: neuVonTimo };\n});\nreturn [{ json: { ok: true, aufgaben } }];\n"
+			}
+		}
+	],
+	"connections": {
+		"Meldung empfangen": {
+			"main": [
+				[
+					{
+						"node": "Timo suchen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Timo suchen": {
+			"main": [
+				[
+					{
+						"node": "Anfragen bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Anfragen bauen": {
+			"main": [
+				[
+					{
+						"node": "Supabase",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Supabase": {
+			"main": [
+				[
+					{
+						"node": "Ergebnis",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

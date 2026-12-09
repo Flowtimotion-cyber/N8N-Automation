@@ -1,0 +1,776 @@
+{
+	"id": "4cUBIoGJ8PtlwRK4",
+	"name": "TEAM: WhatsApp-Nachfassen (automatisch)",
+	"active": true,
+	"isArchived": false,
+	"versionId": "af2ab35a-c382-494b-adf9-ad88de724053",
+	"updatedAt": "2026-11-24T16:39:39.737Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true,
+		"binaryMode": "separate",
+		"timezone": "Europe/Berlin",
+		"saveManualExecutions": true
+	},
+	"nodes": [
+		{
+			"parameters": {
+				"rule": {
+					"interval": [
+						{
+							"field": "cronExpression",
+							"expression": "30 10 * * 1-5"
+						}
+					]
+				}
+			},
+			"id": "97d16688-9aef-4ebe-a16a-8578226e3b93",
+			"name": "Werktags 10:30",
+			"type": "n8n-nodes-base.scheduleTrigger",
+			"typeVersion": 1.2,
+			"position": [
+				0,
+				288
+			]
+		},
+		{
+			"parameters": {
+				"url": "=https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/kom_konversationen?select=konversation_id,kanal,kontakt_extern,kontakt_name,telefon_e164,marke,status,einwilligung,zugewiesen,zusammenfassung,letzte_kunde_am&kanal=eq.whatsapp&marke=eq.momentum&status=neq.erledigt&einwilligung=neq.widerrufen&letzte_kunde_am=lt.{{ $now.minus({ days: 14 }).toUTC().toISO() }}&letzte_kunde_am=gt.{{ $now.minus({ days: 100 }).toUTC().toISO() }}&limit=500",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"id": "50607896-7ad4-4817-98d1-1865b67dd48f",
+			"name": "Gespräche holen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				224,
+				288
+			],
+			"executeOnce": true,
+			"alwaysOutputData": true,
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"parameters": {
+				"jsCode": "const konvs = $input.all().map(i => i.json).filter(k => k && k.konversation_id);\nconst ids = konvs.length ? 'in.(' + konvs.map(k => '\"' + k.konversation_id + '\"').join(',') + ')' : 'in.(\"-\")';\nreturn [{ json: { konvs, ids, anzahl: konvs.length } }];"
+			},
+			"id": "4e38cf5a-72d9-4f03-9ca4-35ca19e5166c",
+			"name": "Kandidaten",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				448,
+				288
+			]
+		},
+		{
+			"parameters": {
+				"url": "=https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/kom_nachrichten?select=konversation_id,richtung,absender,typ,text,zeit&konversation_id={{ encodeURIComponent($json.ids) }}&zeit=gt.{{ $now.minus({ days: 120 }).toUTC().toISO() }}&order=zeit.desc&limit=5000",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"id": "782aa223-7f9b-4f52-b994-fbb4eb43ac1e",
+			"name": "Nachrichten holen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				672,
+				288
+			],
+			"executeOnce": true,
+			"alwaysOutputData": true,
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"parameters": {
+				"url": "=https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/kom_audit?select=konversation_id,aktion,details,erstellt&aktion=in.(nachfassen,nachfassen_vorschlag)&erstellt=gt.{{ $now.minus({ days: 120 }).toUTC().toISO() }}&limit=5000",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"id": "cb58cb74-56d8-4f1f-bb25-cb1dcff18089",
+			"name": "Protokoll holen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				896,
+				288
+			],
+			"executeOnce": true,
+			"alwaysOutputData": true,
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"parameters": {
+				"jsCode": "// Code-Knoten „Fällige bestimmen“ im n8n-Workflow „TEAM: WhatsApp-Nachfassen (automatisch)“.\n// Entscheidet je Gespräch: nachfassen (Stufe 1/2/3), sperren (Lead hat abgelehnt) oder nichts tun.\n// Wird von bauen.mjs als Text in den Workflow eingesetzt. Kein Netzwerk, kein require.\n\n// ---- Einstellungen (Timos Entscheidung 24.11.2026) ----\nconst TESTLAUF = false;          // Scharf seit 24.11.2026 (Timos Ja). true = nichts senden, nur anzeigen, wer fällig wäre.\n// Stufe 3 (10 Wochen) wird NIE automatisch gesendet (Timo 24.11.2026): Das Vertriebsteam bekommt einen Hinweis\n// im Posteingang und entscheidet je Lead selbst, ob es per „Vorlage senden“ in der App ein drittes Mal nachfasst.\nconst STUFEN = [\n  { stufe: 1, ab_tagen: 14, vorlage: 'nachfassen_interesse' },\n  { stufe: 2, ab_tagen: 21, vorlage: 'termin_angebot' },\n  { stufe: 3, ab_tagen: 70, vorlage: 'nachfassen_interesse' },\n];\nconst MAX_ALTER_STUFE1 = 45;     // Tage: ältere Leads beim Start nicht mehr anschreiben\nconst MIN_ABSTAND_TAGE = 5;      // zwischen zwei Nachfass-Nachrichten\nconst MAX_PRO_LAUF = 25;\n\nconst STOPP = /\\b(nein|stop|stopp|abmelden|abbestellen|kein(e|en)? interesse|keine (weiteren )?nachrichten|nicht mehr (schreiben|kontaktieren)|lass(t)? mich in ruhe)\\b/i;\nconst SENSIBEL = /(gesundheit|krank|reha|therap|diagnos|arbeitsagentur|agentur für arbeit|jobcenter|bildungsgutschein|arbeitslos|bürgergeld|beschwerde|anwalt|abmahn|kündig|rechnung|mahnung|zahlung|inkasso|schwanger|minderjährig|unter 18|schüler)/i;\n\nconst jetzt = Date.now();\nconst TAG = 86400000;\nconst konvs = $('Kandidaten').first().json.konvs || [];\nconst nachrichten = $('Nachrichten holen').all().map(i => i.json).filter(n => n && n.konversation_id);\nconst protokoll = $('Protokoll holen').all().map(i => i.json).filter(a => a && a.konversation_id);\nconst fuerL = (k, aktion) => protokoll.filter(a => a.konversation_id === k.konversation_id && a.aktion === aktion && a.details && a.details.letzte_kunde_am === k.letzte_kunde_am);\n\nconst vorname = k => {\n  const v = String(k.kontakt_name || '').trim().split(/\\s+/)[0] || '';\n  return /^[\\p{L}][\\p{L}'-]{1,30}$/u.test(v) ? v : 'du';\n};\nconst datum = iso => { const d = new Date(iso); return String(d.getDate()).padStart(2, '0') + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.'; };\n// Thema ohne KI: wenige feste Begriffe, sonst das Kernangebot der Akademie\nconst thema = text => {\n  const t = String(text || '').toLowerCase();\n  if (/(mitarbeiter|team|firma|unternehmen|betrieb|belegschaft)/.test(t) && /(schul|weiterbild|training|kurs)/.test(t)) return 'Mitarbeiterschulung';\n  if (/(corporate|eigene ki|interne ki|llm|chatbot)/.test(t)) return 'KI für dein Unternehmen';\n  if (/(beratung|einführung|automatis)/.test(t)) return 'KI-Beratung';\n  return 'KI-Weiterbildung';\n};\n\nconst aus = [];\nlet gesendet = 0;\nfor (const k of konvs) {\n  if (!k.letzte_kunde_am) continue;\n  const L = Date.parse(k.letzte_kunde_am);\n  const tage = (jetzt - L) / TAG;\n  const verlauf = nachrichten.filter(n => n.konversation_id === k.konversation_id).sort((a, b) => Date.parse(b.zeit) - Date.parse(a.zeit));\n  if (!verlauf.length) continue;\n  const letzteKunde = verlauf.find(n => n.richtung === 'ein');\n  const kundenText = verlauf.filter(n => n.richtung === 'ein').map(n => n.text || '').join(' ');\n\n  // Ablehnung → dauerhaft sperren, nie nachfassen\n  if (letzteKunde && STOPP.test(String(letzteKunde.text || ''))) {\n    aus.push({ json: { art: TESTLAUF ? 'test' : 'sperren', wuerde: 'sperren', konversation_id: k.konversation_id, grund: 'Lead hat abgelehnt: ' + String(letzteKunde.text || '').slice(0, 60) } });\n    continue;\n  }\n  // Nur wenn wir zuletzt geschrieben haben (Lead ist still), nicht wenn der Lead auf uns wartet\n  if (verlauf[0].richtung !== 'aus') continue;\n  // Sensible Themen nie automatisch anschreiben\n  if (SENSIBEL.test(kundenText + ' ' + (k.zusammenfassung || ''))) continue;\n\n  const erledigt = fuerL(k, 'nachfassen');\n  const anzahl = erledigt.length;\n  const zuletzt = erledigt.reduce((m, a) => Math.max(m, Date.parse(a.erstellt) || 0), 0);\n  const s = STUFEN[anzahl];\n  if (!s || tage < s.ab_tagen) continue;\n  if (s.stufe === 3) {\n    // Nur Hinweis ans Team, einmal je Anfrage\n    if (fuerL(k, 'nachfassen_vorschlag').length) continue;\n    aus.push({ json: { art: TESTLAUF ? 'test' : 'vorschlag', wuerde: 'Hinweis ans Team', konversation_id: k.konversation_id, stufe: 3, tage: Math.floor(tage),\n      letzte_kunde_am: k.letzte_kunde_am, zugewiesen: k.zugewiesen || null, name: String(k.kontakt_name || '').trim() || 'Ohne Namen',\n      telefon: k.telefon_e164 || ('+' + k.kontakt_extern), thema: thema(kundenText + ' ' + (k.zusammenfassung || '')) } });\n    continue;\n  }\n  if (s.stufe === 1 && tage > MAX_ALTER_STUFE1) continue;\n  if (zuletzt && jetzt - zuletzt < MIN_ABSTAND_TAGE * TAG) continue;\n  if (gesendet >= MAX_PRO_LAUF) break;\n\n  const th = thema(kundenText + ' ' + (k.zusammenfassung || ''));\n  const werte = s.vorlage === 'termin_angebot' ? [vorname(k), th] : [vorname(k), datum(k.letzte_kunde_am), th];\n  const text = s.vorlage === 'termin_angebot'\n    ? 'Hallo ' + werte[0] + ', zu deiner Anfrage zum Thema ' + werte[1] + ' würden wir gern kurz mit dir telefonieren. Antworte mit einem Wunschtermin, zum Beispiel Dienstag, 10 Uhr. Dann bestätigen wir dir den Termin.'\n    : 'Hallo ' + werte[0] + ', du hast uns am ' + werte[1] + ' wegen ' + werte[2] + ' geschrieben. Wir haben dazu noch keine Antwort von dir gehört. Möchtest du, dass wir dir dazu weiterhelfen? Antworte mit Ja oder Nein.';\n  gesendet++;\n  aus.push({ json: {\n    art: TESTLAUF ? 'test' : 'senden',\n    wuerde: 'senden',\n    konversation_id: k.konversation_id,\n    stufe: s.stufe,\n    vorlage: s.vorlage,\n    tage: Math.floor(tage),\n    letzte_kunde_am: k.letzte_kunde_am,\n    text,\n    wa_body: { messaging_product: 'whatsapp', to: String(k.kontakt_extern), type: 'template',\n      template: { name: s.vorlage, language: { code: 'de' }, components: [{ type: 'body', parameters: werte.map(t => ({ type: 'text', text: t })) }] } },\n  } });\n}\nif (!aus.length) aus.push({ json: { art: 'nichts', hinweis: 'Heute ist niemand fällig.' } });\nreturn aus;\n"
+			},
+			"id": "df74d7c7-f06f-4651-95cc-2c1cb477989a",
+			"name": "Fällige bestimmen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1120,
+				288
+			]
+		},
+		{
+			"parameters": {
+				"rules": {
+					"values": [
+						{
+							"conditions": {
+								"options": {
+									"caseSensitive": true,
+									"leftValue": "",
+									"typeValidation": "strict",
+									"version": 1
+								},
+								"conditions": [
+									{
+										"leftValue": "={{ $json.art }}",
+										"operator": {
+											"type": "string",
+											"operation": "equals"
+										},
+										"rightValue": "senden"
+									}
+								],
+								"combinator": "and"
+							}
+						},
+						{
+							"conditions": {
+								"options": {
+									"caseSensitive": true,
+									"leftValue": "",
+									"typeValidation": "strict",
+									"version": 1
+								},
+								"conditions": [
+									{
+										"leftValue": "={{ $json.art }}",
+										"operator": {
+											"type": "string",
+											"operation": "equals"
+										},
+										"rightValue": "sperren"
+									}
+								],
+								"combinator": "and"
+							}
+						},
+						{
+							"conditions": {
+								"options": {
+									"caseSensitive": true,
+									"leftValue": "",
+									"typeValidation": "strict",
+									"version": 1
+								},
+								"conditions": [
+									{
+										"leftValue": "={{ $json.art }}",
+										"operator": {
+											"type": "string",
+											"operation": "equals"
+										},
+										"rightValue": "vorschlag"
+									}
+								],
+								"combinator": "and"
+							}
+						}
+					]
+				},
+				"options": {}
+			},
+			"id": "95c97f53-7778-460b-92df-53360af3bbce",
+			"name": "Was tun?",
+			"type": "n8n-nodes-base.switch",
+			"typeVersion": 3.2,
+			"position": [
+				1344,
+				272
+			]
+		},
+		{
+			"parameters": {
+				"method": "POST",
+				"url": "https://graph.facebook.com/v26.0/1412160901975864/messages",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpHeaderAuth",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify($json.wa_body) }}",
+				"options": {
+					"batching": {
+						"batch": {
+							"batchSize": 1,
+							"batchInterval": 1500
+						}
+					},
+					"response": {
+						"response": {
+							"fullResponse": true,
+							"neverError": true
+						}
+					},
+					"timeout": 20000
+				}
+			},
+			"id": "4c97efce-7419-467b-b878-d2882152fef7",
+			"name": "WhatsApp senden",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1568,
+				96
+			],
+			"credentials": {
+				"httpHeaderAuth": {
+					"id": "oDj3WB8KAgr3AgTy",
+					"name": "Whatsapp Momentum"
+				}
+			}
+		},
+		{
+			"parameters": {
+				"mode": "runOnceForEachItem",
+				"jsCode": "const r = $json || {};\nconst a = $('Was tun?').item.json;\nconst code = Number(r.statusCode || 0), b = r.body || {};\nconst id = b.messages && b.messages[0] && b.messages[0].id;\nif (code >= 200 && code < 300 && id) return { json: { ...a, ok: true, nachricht_id: String(id) } };\nconst f = b.error || {};\nreturn { json: { ...a, ok: false, fehler: { code: f.code || code, text: f.message || 'WhatsApp hat die Vorlage nicht angenommen.' } } };"
+			},
+			"id": "cb1456b2-8dce-49eb-8073-988659bf17cd",
+			"name": "Versand auswerten",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1792,
+				96
+			]
+		},
+		{
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "loose",
+						"version": 1
+					},
+					"conditions": [
+						{
+							"leftValue": "={{ $json.ok }}",
+							"operator": {
+								"type": "boolean",
+								"operation": "true",
+								"singleValue": true
+							}
+						}
+					],
+					"combinator": "and"
+				},
+				"options": {}
+			},
+			"id": "bdd8d2a4-00ce-4312-8da2-c784c80fa54f",
+			"name": "Gesendet?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				2016,
+				96
+			]
+		},
+		{
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/kom_ausgang",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ p: { konversation_id: $json.konversation_id, nachricht_id: $json.nachricht_id, absender: 'system', typ: 'text', text: $json.text, status: 'gesendet' } }) }}",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"id": "fb9f3c3f-01a3-4999-9e38-ba9b264237ab",
+			"name": "Ausgang speichern",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				2240,
+				0
+			],
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/kom_audit",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendHeaders": true,
+				"headerParameters": {
+					"parameters": [
+						{
+							"name": "Prefer",
+							"value": "return=minimal"
+						}
+					]
+				},
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ konversation_id: $('Versand auswerten').item.json.konversation_id, wer: 'system:nachfassen', aktion: 'nachfassen', details: { stufe: $('Versand auswerten').item.json.stufe, vorlage: $('Versand auswerten').item.json.vorlage, letzte_kunde_am: $('Versand auswerten').item.json.letzte_kunde_am, nachricht_id: $('Versand auswerten').item.json.nachricht_id } }) }}",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"id": "ba430803-e584-433e-8749-1ffba534e763",
+			"name": "Nachfassen protokollieren",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				2464,
+				0
+			],
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/kom_audit",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendHeaders": true,
+				"headerParameters": {
+					"parameters": [
+						{
+							"name": "Prefer",
+							"value": "return=minimal"
+						}
+					]
+				},
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ konversation_id: $json.konversation_id, wer: 'system:nachfassen', aktion: 'nachfassen_fehler', details: { stufe: $json.stufe, vorlage: $json.vorlage, letzte_kunde_am: $json.letzte_kunde_am, fehler: $json.fehler } }) }}",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"id": "2b47ac30-58da-4758-bee2-5e107bf93e79",
+			"name": "Fehler protokollieren",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				2240,
+				192
+			],
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"parameters": {
+				"method": "PATCH",
+				"url": "=https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/kom_konversationen?konversation_id=eq.{{ encodeURIComponent($json.konversation_id) }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendHeaders": true,
+				"headerParameters": {
+					"parameters": [
+						{
+							"name": "Prefer",
+							"value": "return=minimal"
+						}
+					]
+				},
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ einwilligung: 'widerrufen', einwilligung_am: $now.toUTC().toISO() }) }}",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"id": "038009fe-f9fe-48cc-bd11-73cf8a4d8242",
+			"name": "Lead sperren",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1568,
+				288
+			],
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/kom_audit",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendHeaders": true,
+				"headerParameters": {
+					"parameters": [
+						{
+							"name": "Prefer",
+							"value": "return=minimal"
+						}
+					]
+				},
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ konversation_id: $('Was tun?').item.json.konversation_id, wer: 'system:nachfassen', aktion: 'nachfassen_sperre', details: { grund: $('Was tun?').item.json.grund } }) }}",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"id": "261e2efa-1bb9-4631-b10a-b84fad3426ad",
+			"name": "Sperre protokollieren",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1792,
+				288
+			],
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"parameters": {
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_mitglieder?select=mitglied_id&rolle=in.(admin,vertrieb)&status=eq.aktiv&typ=neq.agent",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"id": "33141dd1-2be1-4f0a-be55-1c79b8e2d085",
+			"name": "Vertrieb holen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1568,
+				480
+			],
+			"executeOnce": true,
+			"alwaysOutputData": true,
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"parameters": {
+				"jsCode": "const team = $input.all().map(i => i.json).filter(m => m && m.mitglied_id).map(m => m.mitglied_id);\nconst faellig = $('Fällige bestimmen').all().map(i => i.json).filter(x => x.art === 'vorschlag');\nreturn faellig.map(x => {\n  const an = x.zugewiesen ? [x.zugewiesen] : team;\n  const text = '**WhatsApp-Lead seit ' + Math.floor(x.tage / 7) + ' Wochen still:** ' + x.name + ' (' + x.telefon + '), Thema: ' + x.thema + '.\\n\\n'\n    + 'Wir haben schon zweimal automatisch nachgefasst. Ein drittes Mal geht nur, wenn ihr es für passend haltet.\\n\\n'\n    + '**Deine Einschätzung:** Passt ein letztes Nachfassen bei diesem Lead? Dann in der App: WhatsApp → Gespräch öffnen → „📋 Vorlage senden“ → „Nachfassen: noch Interesse?“.\\n'\n    + 'Lieber lassen bei Beschwerden, unfreundlichem Ton oder heiklen Themen. Dann einfach das Gespräch auf „erledigt“ setzen.';\n  return { json: { empfaenger: an, text, konversation_id: x.konversation_id, letzte_kunde_am: x.letzte_kunde_am } };\n});"
+			},
+			"id": "1a742e10-3197-40ca-acef-ac8ccdd13ff7",
+			"name": "Hinweis bauen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1792,
+				480
+			]
+		},
+		{
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/team_msgs_senden",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ p_absender: null, p_empfaenger: $json.empfaenger, p_text: $json.text }) }}",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"id": "ee96b6fb-97ea-4ab8-aaad-d5a06150fb4e",
+			"name": "Hinweis in Posteingang",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				2016,
+				480
+			],
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/kom_audit",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendHeaders": true,
+				"headerParameters": {
+					"parameters": [
+						{
+							"name": "Prefer",
+							"value": "return=minimal"
+						}
+					]
+				},
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ konversation_id: $('Hinweis bauen').item.json.konversation_id, wer: 'system:nachfassen', aktion: 'nachfassen_vorschlag', details: { stufe: 3, letzte_kunde_am: $('Hinweis bauen').item.json.letzte_kunde_am } }) }}",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"id": "39bea0e9-42b0-4426-a5a4-3324b18938fe",
+			"name": "Vorschlag protokollieren",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				2240,
+				480
+			],
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		}
+	],
+	"connections": {
+		"Werktags 10:30": {
+			"main": [
+				[
+					{
+						"node": "Gespräche holen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Gespräche holen": {
+			"main": [
+				[
+					{
+						"node": "Kandidaten",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Kandidaten": {
+			"main": [
+				[
+					{
+						"node": "Nachrichten holen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Nachrichten holen": {
+			"main": [
+				[
+					{
+						"node": "Protokoll holen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Protokoll holen": {
+			"main": [
+				[
+					{
+						"node": "Fällige bestimmen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Fällige bestimmen": {
+			"main": [
+				[
+					{
+						"node": "Was tun?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Was tun?": {
+			"main": [
+				[
+					{
+						"node": "WhatsApp senden",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Lead sperren",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Vertrieb holen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"WhatsApp senden": {
+			"main": [
+				[
+					{
+						"node": "Versand auswerten",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Versand auswerten": {
+			"main": [
+				[
+					{
+						"node": "Gesendet?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Gesendet?": {
+			"main": [
+				[
+					{
+						"node": "Ausgang speichern",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehler protokollieren",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Ausgang speichern": {
+			"main": [
+				[
+					{
+						"node": "Nachfassen protokollieren",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Lead sperren": {
+			"main": [
+				[
+					{
+						"node": "Sperre protokollieren",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Vertrieb holen": {
+			"main": [
+				[
+					{
+						"node": "Hinweis bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Hinweis bauen": {
+			"main": [
+				[
+					{
+						"node": "Hinweis in Posteingang",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Hinweis in Posteingang": {
+			"main": [
+				[
+					{
+						"node": "Vorschlag protokollieren",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

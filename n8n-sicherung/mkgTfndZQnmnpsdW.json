@@ -1,0 +1,263 @@
+{
+	"id": "mkgTfndZQnmnpsdW",
+	"name": "TEAM: Webseiten-Statistik (Portal)",
+	"active": true,
+	"isArchived": false,
+	"versionId": "cbedcb9b-578c-487e-a3da-d2b82a70f5e7",
+	"updatedAt": "2026-10-31T14:11:19.748Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true,
+		"errorWorkflow": "pka7MaqDJwuhjHpY"
+	},
+	"nodes": [
+		{
+			"id": "b963f0d0-2fed-412e-a8ae-cc890b4e3dbd",
+			"name": "Web-API",
+			"type": "n8n-nodes-base.webhook",
+			"typeVersion": 2.1,
+			"position": [
+				0,
+				96
+			],
+			"parameters": {
+				"httpMethod": "POST",
+				"path": "team-web",
+				"responseMode": "responseNode",
+				"options": {
+					"allowedOrigins": "https://flowtimotion-cyber.github.io"
+				}
+			},
+			"webhookId": "ed1cd1f4-1d61-4e32-b908-538775cae713"
+		},
+		{
+			"id": "9520495c-0161-4876-b4b9-bdd9001b5f19",
+			"name": "Eingang",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				224,
+				96
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "let b = $('Web-API').first().json.body || {};\nif (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { b = {}; } }\nconst t = String(b.token || '');\nreturn [{ json: { token: /^[a-f0-9]{20,64}$/.test(t) ? t : 'ungueltig', daten: (b.daten && typeof b.daten === 'object') ? b.daten : {} } }];\n"
+			}
+		},
+		{
+			"id": "2651f50a-73ae-4e24-bb05-ef823da3d461",
+			"name": "Mitglied prüfen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				448,
+				96
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "={{ 'https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_mitglieder?select=mitglied_id,rolle,status&token=eq.' + $json.token }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true,
+			"onError": "continueRegularOutput"
+		},
+		{
+			"id": "200c7525-98f5-4de3-bf83-9b205259153c",
+			"name": "Zugang prüfen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				672,
+				96
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "const E = $('Eingang').first().json;\nlet ich = $('Mitglied prüfen').all().map(i => i.json).find(m => m && m.mitglied_id);\nif (!ich && $execution.mode === 'test' && E.daten && E.daten._test === true) ich = { mitglied_id: 'test', rolle: 'admin', status: 'aktiv' };\nif (!ich || ich.status === 'gesperrt' || (E.token === 'ungueltig' && ich.mitglied_id !== 'test')) return [{ json: { weiter: 0, code: 401, antwort: { ok: false, fehler: 'Dein Zugang ist ungültig. Bitte lade das Portal neu.' } } }];\nreturn [{ json: { weiter: 1 } }];\n"
+			}
+		},
+		{
+			"id": "d2b2db23-b895-4069-9fa3-18dc5aa107bd",
+			"name": "Erlaubt?",
+			"type": "n8n-nodes-base.switch",
+			"typeVersion": 3.2,
+			"position": [
+				896,
+				96
+			],
+			"parameters": {
+				"mode": "expression",
+				"numberOutputs": 2,
+				"output": "={{ $json.weiter ? 1 : 0 }}"
+			}
+		},
+		{
+			"id": "0ca9215a-ddcc-4bea-8a78-c6a3c8798cc1",
+			"name": "Fehler senden",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				1120,
+				0
+			],
+			"parameters": {
+				"respondWith": "json",
+				"responseBody": "={{ JSON.stringify($json.antwort) }}",
+				"options": {
+					"responseCode": "={{ $json.code }}"
+				}
+			}
+		},
+		{
+			"id": "4236c55b-03ee-41a8-9e0e-8faaa1a2ba24",
+			"name": "Statistik lesen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				1120,
+				192
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "get",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "EPUmvbzlPVFrBgOZ"
+				},
+				"returnAll": true
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "54fcd3bf-ed60-464f-a500-edcaca2a013f",
+			"name": "Antwort bauen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1344,
+				192
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Webseiten-Statistik (Lovable Analytics + Google Search Console) je Seite\nconst R = $('Statistik lesen').all().map(i => i.json).filter(r => r && r.schluessel);\nconst S = {};\nconst seite = k => S[k] = S[k] || { tage: [], gsc_tage: [], listen: null, gsc: null };\nlet stand = '';\nfor (const r of R) {\n  const s = seite(r.seite); if (r.stand > stand) stand = r.stand;\n  let d = null; if (r.daten) { try { d = JSON.parse(r.daten); } catch (e) { d = null; } }\n  if (r.art === 'tag') s.tage.push({ datum: r.datum, besucher: r.besucher || 0, aufrufe: r.aufrufe || 0 });\n  else if (r.art === 'gsc_tag') s.gsc_tage.push({ datum: r.datum, klicks: r.klicks || 0, impressionen: r.impressionen || 0, position: r.position });\n  else if (r.art === 'listen') s.listen = d;\n  else if (r.art === 'gsc_listen') s.gsc = d;\n}\nfor (const k in S) { S[k].tage.sort((a, b) => a.datum.localeCompare(b.datum)); S[k].gsc_tage.sort((a, b) => a.datum.localeCompare(b.datum)); }\nreturn [{ json: { code: 200, antwort: { ok: true, seiten: S, stand } } }];\n"
+			}
+		},
+		{
+			"id": "61c56d05-989e-4a15-b749-64e15fce0838",
+			"name": "Antwort senden",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				1568,
+				192
+			],
+			"parameters": {
+				"respondWith": "json",
+				"responseBody": "={{ JSON.stringify($json.antwort) }}",
+				"options": {
+					"responseCode": "={{ $json.code }}"
+				}
+			}
+		}
+	],
+	"connections": {
+		"Web-API": {
+			"main": [
+				[
+					{
+						"node": "Eingang",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Eingang": {
+			"main": [
+				[
+					{
+						"node": "Mitglied prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Mitglied prüfen": {
+			"main": [
+				[
+					{
+						"node": "Zugang prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Zugang prüfen": {
+			"main": [
+				[
+					{
+						"node": "Erlaubt?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Erlaubt?": {
+			"main": [
+				[
+					{
+						"node": "Fehler senden",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Statistik lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Statistik lesen": {
+			"main": [
+				[
+					{
+						"node": "Antwort bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Antwort bauen": {
+			"main": [
+				[
+					{
+						"node": "Antwort senden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

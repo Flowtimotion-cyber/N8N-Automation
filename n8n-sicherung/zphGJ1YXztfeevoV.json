@@ -1,0 +1,177 @@
+{
+	"id": "zphGJ1YXztfeevoV",
+	"name": "SEO: Portal-Aufgabe (intern)",
+	"active": false,
+	"isArchived": false,
+	"versionId": "4f90d5c7-d21a-4514-95e4-c44eb2962d35",
+	"updatedAt": "2026-10-19T09:58:59.971Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true,
+		"timezone": "Europe/Berlin"
+	},
+	"nodes": [
+		{
+			"id": "3c00f788-2ca5-49ee-8729-a7258b743679",
+			"name": "Auftrag empfangen",
+			"type": "n8n-nodes-base.webhook",
+			"typeVersion": 2.1,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {
+				"httpMethod": "POST",
+				"path": "seo-portal-aufgabe-intern",
+				"responseMode": "onReceived",
+				"options": {}
+			},
+			"webhookId": "356fac7a-71a7-46b4-bb66-c6d2fce42f58"
+		},
+		{
+			"id": "060df11e-ea55-4d3a-970f-dd8d17d626da",
+			"name": "Timo suchen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				224,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_mitglieder?select=mitglied_id,name&name=ilike.Timo*&limit=1",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "88681ce4-5ed0-4a64-b953-0d4fdfbe05c5",
+			"name": "Anfragen bauen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				448,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// SEO-Agent (Momentum): Prüfaufgaben für Timo im Team-Portal anlegen, auflisten, kommentieren, Status lesen, Beschreibung aktualisieren. Nur manuell über n8n (MCP), unveröffentlicht.\nlet b = $('Auftrag empfangen').first().json.body || {};\nif (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { b = {}; } }\nconst t = $('Timo suchen').all().map(i => i.json).find(m => m && m.mitglied_id) || {};\nconst jetzt = new Date().toISOString();\nconst s = (v, n) => String(v == null ? '' : v).slice(0, n);\nconst idOk = /^a_[a-z0-9]+$/.test(String(b.aufgabe_id || ''));\nconst id = String(b.aufgabe_id || '');\n// Beschreibung bis 20000 Zeichen (Grenze der Portal-API), damit der ganze Text zum Gegenlesen hineinpasst.\nif (b.aktion === 'anlegen') {\n  const aid = 'a_' + Date.now().toString(36) + 'seo';\n  return [\n    { json: { aktion: 'anlegen', aufgabe_id: aid, methode: 'POST', pfad: 'team_aufgaben', body: { aufgabe_id: aid, titel: s(b.titel, 200), beschreibung: s(b.beschreibung, 20000), status: 'Offen', prio: 2, label: '', projekt: s(b.projekt || 'Webseite', 80), verantwortlich: t.mitglied_id || '', deadline: s(b.deadline, 10), agent_geeignet: false, erstellt: jetzt, erstellt_von: 'agent-claude', geaendert: jetzt } } },\n    { json: { aktion: 'anlegen', aufgabe_id: aid, methode: 'POST', pfad: 'team_aufgaben_verlauf', body: { aufgabe_id: aid, autor: 'agent-claude', art: 'kommentar', text: s(b.kommentar || '@Timo bitte prüfen und freigeben.', 4000) } } }\n  ];\n}\nif (b.aktion === 'kommentar' && idOk) {\n  return [{ json: { aktion: 'kommentar', aufgabe_id: id, methode: 'POST', pfad: 'team_aufgaben_verlauf', body: { aufgabe_id: id, autor: 'agent-claude', art: 'kommentar', text: s(b.text, 4000) } } }];\n}\n// Neu: Beschreibung einer eigenen SEO-Aufgabe ersetzen (z. B. nach einer Überarbeitung den aktuellen Text zum Gegenlesen).\nif (b.aktion === 'aktualisieren' && idOk && String(b.beschreibung || '').trim()) {\n  return [{ json: { aktion: 'aktualisieren', aufgabe_id: id, methode: 'PATCH', pfad: 'team_aufgaben?aufgabe_id=eq.' + id + '&erstellt_von=eq.agent-claude&titel=like.SEO*', body: { beschreibung: s(b.beschreibung, 20000), geaendert: jetzt } } }];\n}\nif (b.aktion === 'liste') {\n  return [{ json: { aktion: 'liste', methode: 'GET', pfad: 'team_aufgaben?select=aufgabe_id,titel,status,geaendert&erstellt_von=eq.agent-claude&titel=like.SEO*&order=erstellt.desc&limit=30', body: {} } }];\n}\nif (b.aktion === 'status' && idOk) {\n  return [\n    { json: { aktion: 'status', aufgabe_id: id, methode: 'GET', pfad: 'team_aufgaben?select=aufgabe_id,titel,status,geaendert&aufgabe_id=eq.' + id, body: {} } },\n    { json: { aktion: 'status', aufgabe_id: id, methode: 'GET', pfad: 'team_aufgaben_verlauf?select=autor,art,text&aufgabe_id=eq.' + id, body: {} } }\n  ];\n}\nthrow new Error('Unbekannte Aktion (erlaubt: anlegen, kommentar, aktualisieren, liste, status)');\n"
+			}
+		},
+		{
+			"id": "51bd0f93-724c-4259-92e0-78d90d86a7dc",
+			"name": "Supabase",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				672,
+				0
+			],
+			"parameters": {
+				"method": "={{ $json.methode }}",
+				"url": "={{ 'https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/' + $json.pfad }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendHeaders": true,
+				"headerParameters": {
+					"parameters": [
+						{
+							"name": "Prefer",
+							"value": "return=minimal"
+						}
+					]
+				},
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify($json.body) }}",
+				"options": {
+					"batching": {
+						"batch": {
+							"batchInterval": 400,
+							"batchSize": 1
+						}
+					}
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"alwaysOutputData": true
+		},
+		{
+			"id": "931d41a2-502b-44b5-afd8-7837d3bb7db2",
+			"name": "Ergebnis",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				896,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "const A = $('Anfragen bauen').all().map(i => i.json);\nconst R = $('Supabase').all().map(i => i.json);\nconst a = A[0].aktion;\nif (a === 'anlegen' || a === 'kommentar' || a === 'aktualisieren') return [{ json: { ok: true, aufgabe_id: A[0].aufgabe_id } }];\nif (a === 'liste') return [{ json: { ok: true, aufgaben: R.filter(r => r && r.aufgabe_id) } }];\nconst aufgabe = R.find(r => r && r.status) || null;\nconst verlauf = R.filter(r => r && r.text).map(r => ({ autor: r.autor, art: r.art, text: String(r.text).slice(0, 4000) }));\nreturn [{ json: { ok: !!aufgabe, aufgabe, verlauf } }];\n"
+			}
+		}
+	],
+	"connections": {
+		"Auftrag empfangen": {
+			"main": [
+				[
+					{
+						"node": "Timo suchen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Timo suchen": {
+			"main": [
+				[
+					{
+						"node": "Anfragen bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Anfragen bauen": {
+			"main": [
+				[
+					{
+						"node": "Supabase",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Supabase": {
+			"main": [
+				[
+					{
+						"node": "Ergebnis",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

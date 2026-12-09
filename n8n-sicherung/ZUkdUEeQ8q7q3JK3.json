@@ -1,0 +1,105 @@
+{
+	"id": "ZUkdUEeQ8q7q3JK3",
+	"name": "WEB: Statistik speichern (intern)",
+	"active": false,
+	"isArchived": false,
+	"versionId": "9cd9ba99-7c46-4a4f-a040-339f15d0e65f",
+	"updatedAt": "2026-10-17T13:11:43.624Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "f0f1c719-fba0-44ef-949a-ac206a58a15c",
+			"name": "Statistik empfangen",
+			"type": "n8n-nodes-base.webhook",
+			"typeVersion": 2.1,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {
+				"httpMethod": "POST",
+				"path": "web-statistik-speichern-intern",
+				"responseMode": "onReceived",
+				"options": {}
+			},
+			"webhookId": "35d5b3d4-9692-4835-8833-3c9fef7be02f"
+		},
+		{
+			"id": "4aaab1c6-7dc4-446c-9f47-ac5480feec0c",
+			"name": "Zeilen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				224,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Nimmt die Webseiten-Statistik (Lovable + Search Console) entgegen. Nur manuell über n8n (MCP) ausführbar, Workflow bleibt unveröffentlicht.\nlet b = $('Statistik empfangen').first().json.body || {};\nif (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { b = {}; } }\nconst stand = new Date().toISOString();\nconst num = v => v == null || v === '' || isNaN(Number(v)) ? null : Number(v);\nconst out = (Array.isArray(b.zeilen) ? b.zeilen : []).filter(z => z && /^(momentum|hermetik)$/.test(z.seite) && z.schluessel).map(z => ({ json: {\n  schluessel: String(z.schluessel).slice(0, 120), seite: z.seite, art: String(z.art || ''), datum: String(z.datum || ''),\n  besucher: num(z.besucher), aufrufe: num(z.aufrufe), klicks: num(z.klicks), impressionen: num(z.impressionen), position: num(z.position),\n  daten: z.daten == null ? '' : (typeof z.daten === 'string' ? z.daten : JSON.stringify(z.daten)).slice(0, 20000), stand } }));\nreturn out;\n"
+			}
+		},
+		{
+			"id": "49a82288-1535-4245-83c3-207e661662f2",
+			"name": "In Web_Statistik speichern",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				448,
+				0
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "upsert",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "EPUmvbzlPVFrBgOZ"
+				},
+				"matchType": "allConditions",
+				"filters": {
+					"conditions": [
+						{
+							"keyName": "schluessel",
+							"condition": "eq",
+							"keyValue": "={{ $json.schluessel }}"
+						}
+					]
+				},
+				"columns": {
+					"mappingMode": "autoMapInputData",
+					"value": null
+				},
+				"options": {}
+			}
+		}
+	],
+	"connections": {
+		"Statistik empfangen": {
+			"main": [
+				[
+					{
+						"node": "Zeilen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Zeilen": {
+			"main": [
+				[
+					{
+						"node": "In Web_Statistik speichern",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

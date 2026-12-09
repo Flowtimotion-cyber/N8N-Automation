@@ -1,0 +1,176 @@
+{
+	"id": "215jtFBQNsYXI7ZW",
+	"name": "TEAM: Aufgabe für Teammitglied anlegen (intern)",
+	"active": false,
+	"isArchived": false,
+	"versionId": "0f762097-2ca5-48cb-b29b-4b88695845fa",
+	"updatedAt": "2026-10-29T22:53:40.191Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "75c4c245-ae46-4181-afc0-bac45c7491bb",
+			"name": "Auftrag empfangen",
+			"type": "n8n-nodes-base.webhook",
+			"typeVersion": 2.1,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {
+				"httpMethod": "POST",
+				"path": "team-aufgabe-intern",
+				"responseMode": "onReceived",
+				"options": {}
+			},
+			"webhookId": "9ef9d827-37f1-4ccf-93a5-c258196be4b2"
+		},
+		{
+			"id": "59585fc2-89b2-4d6e-a573-b8c0f3fbbde4",
+			"name": "Person suchen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				224,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "={{ 'https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_mitglieder?select=mitglied_id,name,typ&typ=neq.agent&name=ilike.' + encodeURIComponent(String(($json.body || {}).person || 'x').replace(/[^A-Za-zÄÖÜäöüß -]/g, '')) + '*&limit=1' }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "17f35756-a750-4346-bf24-800c3bca2fa0",
+			"name": "Anfragen bauen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				448,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Claude legt eine Aufgabe für ein Teammitglied an (nur manuell über n8n-MCP, unveröffentlicht)\nlet b = $('Auftrag empfangen').first().json.body || {};\nif (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { b = {}; } }\nconst p = $('Person suchen').all().map(i => i.json).find(m => m && m.mitglied_id);\nif (!p) throw new Error('Teammitglied nicht gefunden: ' + b.person);\nconst s = (v, n) => String(v == null ? '' : v).slice(0, n);\nif (s(b.titel, 200).length < 3) throw new Error('Titel fehlt');\nconst jetzt = new Date().toISOString();\nconst aid = 'a_' + Date.now().toString(36) + 'cl';\nconst prio = [1, 2, 3].includes(Number(b.prio)) ? Number(b.prio) : 2;\nconst deadline = /^\\d{4}-\\d{2}-\\d{2}$/.test(String(b.deadline || '')) ? b.deadline : '';\nreturn [\n  { json: { aufgabe_id: aid, person: p.name, methode: 'POST', pfad: 'team_aufgaben', body: { aufgabe_id: aid, titel: s(b.titel, 160), beschreibung: s(b.beschreibung, 20000), status: 'Offen', prio, label: '', projekt: s(b.projekt || 'Sonstiges', 80), verantwortlich: p.mitglied_id, deadline, agent_geeignet: false, erstellt: jetzt, erstellt_von: 'agent-claude', geaendert: jetzt } } },\n  { json: { aufgabe_id: aid, person: p.name, methode: 'POST', pfad: 'team_aufgaben_verlauf', body: { aufgabe_id: aid, autor: 'agent-claude', art: 'status', text: 'Angelegt, zugewiesen an ' + p.name } } }\n];\n"
+			}
+		},
+		{
+			"id": "7e7581af-1a88-4e5f-935f-71091c2ce123",
+			"name": "Supabase",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				672,
+				0
+			],
+			"parameters": {
+				"method": "={{ $json.methode }}",
+				"url": "={{ 'https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/' + $json.pfad }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendHeaders": true,
+				"headerParameters": {
+					"parameters": [
+						{
+							"name": "Prefer",
+							"value": "return=minimal"
+						}
+					]
+				},
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify($json.body) }}",
+				"options": {
+					"batching": {
+						"batch": {
+							"batchSize": 1,
+							"batchInterval": 400
+						}
+					}
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"alwaysOutputData": true
+		},
+		{
+			"id": "58557236-1dca-4964-810e-d1d759faa535",
+			"name": "Ergebnis",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				896,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "const A = $('Anfragen bauen').first().json;\nreturn [{ json: { ok: true, aufgabe_id: A.aufgabe_id, person: A.person } }];\n"
+			}
+		}
+	],
+	"connections": {
+		"Auftrag empfangen": {
+			"main": [
+				[
+					{
+						"node": "Person suchen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Person suchen": {
+			"main": [
+				[
+					{
+						"node": "Anfragen bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Anfragen bauen": {
+			"main": [
+				[
+					{
+						"node": "Supabase",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Supabase": {
+			"main": [
+				[
+					{
+						"node": "Ergebnis",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

@@ -1,0 +1,105 @@
+{
+	"id": "gV3KGEK2oQwO32x2",
+	"name": "SOCIAL: Freigabe-Erinnerung täglich (Momentum)",
+	"active": false,
+	"isArchived": false,
+	"versionId": "b5d72032-b9f4-46c4-a7ca-44626ce581c3",
+	"updatedAt": "2026-11-30T18:50:26.675Z",
+	"tags": [],
+	"settings": {
+		"timezone": "Europe/Berlin",
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "95697daf-56ee-41b3-b123-94b42957bc92",
+			"name": "Täglich 08:31",
+			"type": "n8n-nodes-base.scheduleTrigger",
+			"typeVersion": 1.3,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {
+				"rule": {
+					"interval": [
+						{
+							"field": "days",
+							"daysInterval": 1,
+							"triggerAtHour": 8,
+							"triggerAtMinute": 31
+						}
+					]
+				}
+			}
+		},
+		{
+			"id": "c6524005-f39d-4499-806f-3d96a2ee1020",
+			"name": "Freigaben prüfen und erinnern",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				260,
+				100
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/social_freigabe_erinnern",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "{ \"p_tage\": 3 }",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"retryOnFail": true,
+			"maxTries": 3,
+			"waitBetweenTries": 5000
+		},
+		{
+			"id": "4480fadc-fc51-4a38-9f8a-84640fedb12e",
+			"name": "Manuell testen",
+			"type": "n8n-nodes-base.manualTrigger",
+			"typeVersion": 1,
+			"position": [
+				0,
+				200
+			],
+			"parameters": {}
+		}
+	],
+	"connections": {
+		"Täglich 08:31": {
+			"main": [
+				[
+					{
+						"node": "Freigaben prüfen und erinnern",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Manuell testen": {
+			"main": [
+				[
+					{
+						"node": "Freigaben prüfen und erinnern",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

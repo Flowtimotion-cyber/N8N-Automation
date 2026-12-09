@@ -1,0 +1,142 @@
+{
+	"id": "LRMw6aBSt2I5ptRh",
+	"name": "TEST: Karsten-Brücke Warteschlange lesen (temporär)",
+	"active": false,
+	"isArchived": true,
+	"versionId": "f10bd307-f5d2-4c9c-af97-9e4a912773c7",
+	"updatedAt": "2026-12-01T10:27:47.000Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "2ede167b-de5b-4bb1-ad0c-e3b5ba96a9d6",
+			"name": "Start",
+			"type": "n8n-nodes-base.manualTrigger",
+			"typeVersion": 1,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {}
+		},
+		{
+			"id": "1a3a8ffc-35fc-44b0-b820-4e89a3a897a4",
+			"name": "Warteschlange lesen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				224,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/kom_benachrichtigungen?select=id,art,mitglied_id,aufgabe_id,status,versuche,fehler,erstellt,gesendet&aufgabe_id=eq.a_mx4jxj2maad320",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true,
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"id": "03a5c44e-0c9c-4b8b-99ab-e4f5f4cc75f6",
+			"name": "Karsten WhatsApp-Status",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				448,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_mitglieder?select=mitglied_id,typ,status,whatsapp_ok&mitglied_id=eq.m_karsten",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true,
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"id": "20297c29-73c0-4cab-8469-18a9320df600",
+			"name": "Karsten Telefon hinterlegt?",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				672,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_mitglieder?select=mitglied_id&mitglied_id=eq.m_karsten&telefon=not.is.null",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true,
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		}
+	],
+	"connections": {
+		"Start": {
+			"main": [
+				[
+					{
+						"node": "Warteschlange lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Warteschlange lesen": {
+			"main": [
+				[
+					{
+						"node": "Karsten WhatsApp-Status",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Karsten WhatsApp-Status": {
+			"main": [
+				[
+					{
+						"node": "Karsten Telefon hinterlegt?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

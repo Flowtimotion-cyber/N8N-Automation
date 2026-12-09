@@ -1,0 +1,243 @@
+{
+	"id": "Hlmy8QVmG3qoztMW",
+	"name": "KURS: Anfragen von der Kursseite (Zugang + Angebot)",
+	"active": true,
+	"isArchived": false,
+	"versionId": "d9f3a676-705a-44f8-949f-ee92cf240b0f",
+	"updatedAt": "2026-10-31T14:10:03.864Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true,
+		"saveDataSuccessExecution": "none",
+		"errorWorkflow": "pka7MaqDJwuhjHpY"
+	},
+	"nodes": [
+		{
+			"id": "157c7e49-0d62-4590-991c-0c0b1acade1b",
+			"name": "Anfrage von der Kursseite",
+			"type": "n8n-nodes-base.webhook",
+			"typeVersion": 2.1,
+			"position": [
+				0,
+				300
+			],
+			"parameters": {
+				"httpMethod": "POST",
+				"path": "kurs-anfrage",
+				"responseMode": "onReceived",
+				"options": {
+					"allowedOrigins": "*",
+					"responseData": "{\"ok\":true}"
+				}
+			},
+			"webhookId": "597e2b16-f93b-4687-9798-a876a93c8b05"
+		},
+		{
+			"id": "8acfeb0b-0121-4ab2-bbc8-3f3e5141f33f",
+			"name": "Kurscode prüfen und aufbereiten",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				240,
+				300
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "const KURSCODE = 'MOMENTUM26';\nconst cut = (s, n) => String(s ?? '').replace(/[<>]/g, '').trim().slice(0, n);\nconst out = [];\nlet nr = 0;\nfor (const item of $input.all()) {\n  const b = item.json.body ?? item.json ?? {};\n  if (cut(b.kurscode, 40).toUpperCase() !== KURSCODE) continue;\n  const typ = ['zugang', 'angebot'].includes(b.typ) ? b.typ : null;\n  if (!typ) continue;\n  // Ohne Einwilligung auf der Kursseite wird nichts gespeichert\n  if (b.einwilligung !== true) continue;\n  const email = cut(b.email, 200).toLowerCase();\n  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(email)) continue;\n  const r = {\n    typ, kurs: cut(b.kurs, 60), name: cut(b.name, 100), email, firma: cut(b.firma, 150), telefon: cut(b.telefon, 40),\n    mitarbeitende: cut(b.mitarbeitende, 20), server: cut(b.server, 80), lokale_ki: cut(b.lokale_ki, 20), betreuung: cut(b.betreuung, 60),\n    zeitrahmen: cut(b.zeitrahmen, 40), nachricht: cut(b.nachricht, 1500), teilnehmer_id: cut(b.teilnehmer_id, 64), status: 'neu',\n    eingegangen: new Date().toISOString()\n  };\n  // Telegram (Timos Wunsch 19.10.2026): E-Mail-Adresse ja, Namen und Telefonnummern weiterhin nicht. Alle Details stehen in Kurs_Anfragen und in der Portal-Aufgabe.\n  r.telegram_text = (typ === 'zugang' ? '🔑 Neue Zugangsanfrage' : '🖥️ Neue Angebotsanfrage (eigener Server)') +\n    '\\nKurs: ' + (r.kurs || '–') + '\\nE-Mail: ' + email +\n    (typ === 'zugang' ? '\\nIn der Kurs-Instanz einladen: Settings → Users → Invite.' : '') +\n    '\\nFreigabe im Team-Portal unter „Für dich“.';\n  // Aufgabe für Timo im Team-Portal: erscheint unter „Für dich → Wartet auf deine Freigabe“\n  const aid = 'a_' + Date.now().toString(36) + (nr++) + 'kurs';\n  const zeilen = [\n    (typ === 'zugang' ? '**Zugangsanfrage aus dem Kurs**' : '**Angebotsanfrage aus dem Kurs (eigener Server)**'),\n    '',\n    '- **Kurs:** ' + (r.kurs || '–'),\n    '- **Name:** ' + (r.name || '–'),\n    '- **E-Mail:** ' + email,\n    r.firma ? '- **Firma:** ' + r.firma : '',\n    r.telefon ? '- **Telefon:** ' + r.telefon : '',\n    r.mitarbeitende ? '- **Mitarbeitende:** ' + r.mitarbeitende : '',\n    r.server ? '- **Server:** ' + r.server : '',\n    r.zeitrahmen ? '- **Zeitrahmen:** ' + r.zeitrahmen : '',\n    r.nachricht ? '\\n**Nachricht:**\\n' + r.nachricht : '',\n    '',\n    (typ === 'zugang' ? '**So geht es weiter:** In der Kurs-Instanz einladen (Settings → Users → Invite) und danach hier **Freigeben (Erledigt)**.' : '**So geht es weiter:** Kontakt aufnehmen. Wenn erledigt, hier **Freigeben (Erledigt)**.'),\n    '',\n    'Die Person hat der Kontaktaufnahme auf der Kursseite zugestimmt. Angelegt automatisch vom Workflow „KURS: Anfragen von der Kursseite“.'\n  ].filter(z => z !== '');\n  r.aufgabe = { aufgabe_id: aid, titel: (typ === 'zugang' ? 'Kurs-Zugang freischalten: ' : 'Kurs-Angebotsanfrage: ') + email, beschreibung: zeilen.join('\\n'), status: 'Offen', prio: 1, label: 'Kurs', projekt: 'Kurs Modul 1', verantwortlich: 'm_timo', erstellt_von: 'agent-claude', deadline: '', agent_geeignet: false, erstellt: r.eingegangen, geaendert: r.eingegangen };\n  r.verlauf = { aufgabe_id: aid, autor: 'agent-claude', art: 'kommentar', text: '@Timo ' + (typ === 'zugang' ? 'neue Zugangsanfrage' : 'neue Angebotsanfrage') + ' aus dem Kurs von ' + email + '.' };\n  out.push({ json: r });\n}\nreturn out;"
+			}
+		},
+		{
+			"id": "10195251-04f8-44ee-a6be-a1fbe3c9508c",
+			"name": "In Anfragen-Tabelle speichern",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				480,
+				300
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "insert",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "KSj3gpnV3CIDUslg",
+					"cachedResultName": "Kurs_Anfragen"
+				},
+				"columns": {
+					"mappingMode": "defineBelow",
+					"value": {
+						"typ": "={{ $json.typ }}",
+						"kurs": "={{ $json.kurs }}",
+						"name": "={{ $json.name }}",
+						"email": "={{ $json.email }}",
+						"firma": "={{ $json.firma }}",
+						"telefon": "={{ $json.telefon }}",
+						"mitarbeitende": "={{ $json.mitarbeitende }}",
+						"server": "={{ $json.server }}",
+						"lokale_ki": "={{ $json.lokale_ki }}",
+						"betreuung": "={{ $json.betreuung }}",
+						"zeitrahmen": "={{ $json.zeitrahmen }}",
+						"nachricht": "={{ $json.nachricht }}",
+						"teilnehmer_id": "={{ $json.teilnehmer_id }}",
+						"status": "={{ $json.status }}",
+						"eingegangen": "={{ $json.eingegangen }}"
+					},
+					"matchingColumns": [],
+					"schema": []
+				}
+			}
+		},
+		{
+			"id": "0063aa2f-6b64-4dac-9de5-6c8c4601646b",
+			"name": "Kursleitung per Telegram informieren",
+			"type": "n8n-nodes-base.telegram",
+			"typeVersion": 1.2,
+			"position": [
+				720,
+				300
+			],
+			"parameters": {
+				"resource": "message",
+				"operation": "sendMessage",
+				"chatId": "1535402553",
+				"text": "={{ $('Kurscode prüfen und aufbereiten').item.json.telegram_text }}",
+				"additionalFields": {
+					"appendAttribution": false,
+					"parse_mode": "HTML"
+				}
+			},
+			"disabled": false,
+			"webhookId": "83969b52-4fe1-4bef-827e-1fe2d38f9762",
+			"credentials": {
+				"telegramApi": {
+					"id": "hZktbgIoaHaiDLB7",
+					"name": "Telegram Dialyse"
+				}
+			}
+		},
+		{
+			"id": "d108b3cb-9a82-4c1a-b6a9-6e40b0854e44",
+			"name": "Portal-Aufgabe anlegen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				720,
+				500
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_aufgaben",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendHeaders": true,
+				"headerParameters": {
+					"parameters": [
+						{
+							"name": "Prefer",
+							"value": "return=minimal"
+						}
+					]
+				},
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify($('Kurscode prüfen und aufbereiten').item.json.aufgabe) }}",
+				"options": {}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"id": "f2fdc851-422e-4f92-9086-7eb1c541bfca",
+			"name": "Portal-Verlauf anlegen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				960,
+				500
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_aufgaben_verlauf",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendHeaders": true,
+				"headerParameters": {
+					"parameters": [
+						{
+							"name": "Prefer",
+							"value": "return=minimal"
+						}
+					]
+				},
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify($('Kurscode prüfen und aufbereiten').item.json.verlauf) }}",
+				"options": {}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		}
+	],
+	"connections": {
+		"Anfrage von der Kursseite": {
+			"main": [
+				[
+					{
+						"node": "Kurscode prüfen und aufbereiten",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Kurscode prüfen und aufbereiten": {
+			"main": [
+				[
+					{
+						"node": "In Anfragen-Tabelle speichern",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"In Anfragen-Tabelle speichern": {
+			"main": [
+				[
+					{
+						"node": "Kursleitung per Telegram informieren",
+						"type": "main",
+						"index": 0
+					},
+					{
+						"node": "Portal-Aufgabe anlegen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Portal-Aufgabe anlegen": {
+			"main": [
+				[
+					{
+						"node": "Portal-Verlauf anlegen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

@@ -1,0 +1,545 @@
+{
+	"id": "HoLnB4S3jeak5k2X",
+	"name": "SOCIAL: Momentum Kommentar-Keyword → DM",
+	"active": false,
+	"isArchived": false,
+	"versionId": "a171b712-597e-4f0e-a7a9-7400d4fb5ad9",
+	"updatedAt": "2026-10-27T15:03:40.681Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true,
+		"errorWorkflow": "pka7MaqDJwuhjHpY",
+		"timezone": "Europe/Berlin",
+		"saveDataErrorExecution": "all"
+	},
+	"nodes": [
+		{
+			"id": "fb7306a0-5a45-4a1b-a085-38d9ba7b7407",
+			"name": "Instagram-Kommentar Webhook",
+			"type": "n8n-nodes-base.webhook",
+			"typeVersion": 2.1,
+			"position": [
+				0,
+				100
+			],
+			"parameters": {
+				"multipleMethods": true,
+				"path": "momentum-ig-kommentare",
+				"responseMode": "responseNode",
+				"options": {}
+			},
+			"webhookId": "fd4f0809-35f3-4203-90ec-a6d40eea4af6"
+		},
+		{
+			"id": "68ccc029-5a24-4fb8-b1d2-89e0e4cc815d",
+			"name": "Meta-Verifizierung korrekt?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				240,
+				0
+			],
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "loose"
+					},
+					"conditions": [
+						{
+							"leftValue": "={{ $json.query[\"hub.mode\"] }}",
+							"operator": {
+								"type": "string",
+								"operation": "equals"
+							},
+							"rightValue": "subscribe"
+						},
+						{
+							"leftValue": "={{ $json.query[\"hub.verify_token\"] }}",
+							"operator": {
+								"type": "string",
+								"operation": "equals"
+							},
+							"rightValue": "«GESCHWÄRZT»"
+						}
+					],
+					"combinator": "and"
+				},
+				"options": {}
+			}
+		},
+		{
+			"id": "3c77c5b0-2af3-46ed-b89d-6ba9d8273b72",
+			"name": "Challenge zurückgeben",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				480,
+				-60
+			],
+			"parameters": {
+				"respondWith": "text",
+				"responseBody": "={{ $json.query[\"hub.challenge\"] }}",
+				"options": {
+					"responseCode": 200
+				}
+			}
+		},
+		{
+			"id": "9f932e04-e750-4f79-8201-d60898ae2337",
+			"name": "Verifizierung abgelehnt",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				480,
+				60
+			],
+			"parameters": {
+				"respondWith": "text",
+				"responseBody": "Forbidden",
+				"options": {
+					"responseCode": 403
+				}
+			}
+		},
+		{
+			"id": "de5be94a-5862-4a96-ae6f-653060ef7aba",
+			"name": "Sofort 200 an Meta",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				240,
+				220
+			],
+			"parameters": {
+				"respondWith": "text",
+				"responseBody": "OK",
+				"options": {
+					"responseCode": 200
+				}
+			}
+		},
+		{
+			"id": "be431043-1ca3-490a-be67-b7bf528cfb8c",
+			"name": "Keyword-Kommentare herauslösen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				480,
+				220
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "const MOMENTUM_IG_ID = '17841452889133738';\nconst REGELN = [\n  { keyword: 'FÖRDERUNG', woerter: ['FÖRDERUNG', 'FOERDERUNG', 'FÖRDERCHECK', 'FOERDERCHECK', 'FÖRDER-CHECK'],\n    dm: 'Hey! 👋 Danke für deinen Kommentar. Hier ist dein kostenloser Förder-Check: In 2 Minuten siehst du, ob dein Unternehmen KI-Weiterbildung über das Qualifizierungschancengesetz gefördert bekommt (bis zu 100 % der Kurskosten): https://momentum-ki-akademie.de/unternehmer\\n\\nFragen? Schreib mir einfach hier zurück.',\n    oeffentlich: 'Danke dir! Schau in deine DMs 📩' },\n  { keyword: 'KURS', woerter: ['KURS', 'WEITERBILDUNG'],\n    dm: 'Hey! 👋 Schön, dass du dabei bist. Alle Infos zu unseren KI-Kursen für Unternehmer und Teams findest du hier: https://momentum-ki-akademie.de\\n\\nSag gern Bescheid, für wen im Team es sein soll, dann empfehle ich dir den passenden Einstieg.',\n    oeffentlich: 'Danke! Infos sind in deinen DMs 📩' }\n];\nconst body = $('Instagram-Kommentar Webhook').first().json.body || {};\nconst norm = t => String(t || '').toUpperCase().replace(/[^A-ZÄÖÜß\\- ]/g, ' ');\nconst raus = [];\nfor (const e of (body.entry || [])) {\n  if (MOMENTUM_IG_ID && String(e.id) !== MOMENTUM_IG_ID) continue;\n  for (const c of (e.changes || [])) {\n    if (c.field !== 'comments' || !c.value) continue;\n    const v = c.value;\n    if (!v.id || (v.from && String(v.from.id) === String(e.id))) continue;\n    const worte = norm(v.text).split(/\\s+/).filter(Boolean);\n    const regel = REGELN.find(r => r.woerter.some(w => worte.includes(w)));\n    if (!regel) continue;\n    raus.push({ json: { comment_id: String(v.id), media_id: String((v.media && v.media.id) || ''), ig_nutzer_id: String((v.from && v.from.id) || ''), username: String((v.from && v.from.username) || ''), text: String(v.text || '').slice(0, 1000), keyword: regel.keyword, dm: regel.dm, oeffentlich: regel.oeffentlich } });\n  }\n}\nreturn raus;"
+			}
+		},
+		{
+			"id": "1e3ba95d-12a7-48fa-8d9d-069bfd10c098",
+			"name": "Noch nicht beantwortet?",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				720,
+				220
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "rowNotExists",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "WicPRN1PIULwsJ5k",
+					"cachedResultName": "Momentum_IG_Kommentare"
+				},
+				"matchType": "allConditions",
+				"filters": {
+					"conditions": [
+						{
+							"keyName": "comment_id",
+							"condition": "eq",
+							"keyValue": "={{ $json.comment_id }}"
+						}
+					]
+				}
+			}
+		},
+		{
+			"id": "406fd707-1348-4a7b-839e-9f11f58e08fc",
+			"name": "Kommentar merken",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				960,
+				220
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "insert",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "WicPRN1PIULwsJ5k",
+					"cachedResultName": "Momentum_IG_Kommentare"
+				},
+				"columns": {
+					"mappingMode": "defineBelow",
+					"value": {
+						"comment_id": "={{ $json.comment_id }}",
+						"media_id": "={{ $json.media_id }}",
+						"ig_nutzer_id": "={{ $json.ig_nutzer_id }}",
+						"username": "={{ $json.username }}",
+						"text": "={{ $json.text }}",
+						"keyword": "={{ $json.keyword }}",
+						"dm_status": "offen",
+						"eingegangen": "={{ $now.toISO() }}"
+					},
+					"schema": [
+						{
+							"id": "comment_id",
+							"displayName": "comment_id",
+							"required": false,
+							"defaultMatch": false,
+							"display": true,
+							"type": "string",
+							"canBeUsedToMatch": true
+						},
+						{
+							"id": "media_id",
+							"displayName": "media_id",
+							"required": false,
+							"defaultMatch": false,
+							"display": true,
+							"type": "string",
+							"canBeUsedToMatch": true
+						},
+						{
+							"id": "ig_nutzer_id",
+							"displayName": "ig_nutzer_id",
+							"required": false,
+							"defaultMatch": false,
+							"display": true,
+							"type": "string",
+							"canBeUsedToMatch": true
+						},
+						{
+							"id": "username",
+							"displayName": "username",
+							"required": false,
+							"defaultMatch": false,
+							"display": true,
+							"type": "string",
+							"canBeUsedToMatch": true
+						},
+						{
+							"id": "text",
+							"displayName": "text",
+							"required": false,
+							"defaultMatch": false,
+							"display": true,
+							"type": "string",
+							"canBeUsedToMatch": true
+						},
+						{
+							"id": "keyword",
+							"displayName": "keyword",
+							"required": false,
+							"defaultMatch": false,
+							"display": true,
+							"type": "string",
+							"canBeUsedToMatch": true
+						},
+						{
+							"id": "dm_status",
+							"displayName": "dm_status",
+							"required": false,
+							"defaultMatch": false,
+							"display": true,
+							"type": "string",
+							"canBeUsedToMatch": true
+						},
+						{
+							"id": "eingegangen",
+							"displayName": "eingegangen",
+							"required": false,
+							"defaultMatch": false,
+							"display": true,
+							"type": "dateTime",
+							"canBeUsedToMatch": true
+						}
+					]
+				},
+				"options": {}
+			}
+		},
+		{
+			"id": "b5abc287-5d78-41b5-b4c4-b53b50653040",
+			"name": "Private Antwort (DM) senden",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1200,
+				220
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://graph.instagram.com/v25.0/me/messages",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpBearerAuth",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ recipient: { comment_id: $(\"Noch nicht beantwortet?\").item.json.comment_id }, message: { text: $(\"Noch nicht beantwortet?\").item.json.dm } }) }}",
+				"options": {
+					"timeout": 30000
+				}
+			},
+			"onError": "continueRegularOutput",
+			"credentials": {
+				"httpBearerAuth": {
+					"id": "pzNc7jryiXm03Tj8",
+					"name": "Instagram  Momentum"
+				}
+			}
+		},
+		{
+			"id": "f141e3a4-5650-4be2-9b6f-702c1759b85b",
+			"name": "Öffentlich kurz antworten",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1440,
+				220
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "=https://graph.instagram.com/v25.0/{{ $(\"Noch nicht beantwortet?\").item.json.comment_id }}/replies",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpBearerAuth",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ message: $(\"Noch nicht beantwortet?\").item.json.oeffentlich }) }}",
+				"options": {
+					"timeout": 30000
+				}
+			},
+			"onError": "continueRegularOutput",
+			"credentials": {
+				"httpBearerAuth": {
+					"id": "pzNc7jryiXm03Tj8",
+					"name": "Instagram  Momentum"
+				}
+			}
+		},
+		{
+			"id": "38b8abff-8698-4c72-9e73-9c92435eb836",
+			"name": "DM-Status speichern",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				1680,
+				220
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "update",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "WicPRN1PIULwsJ5k",
+					"cachedResultName": "Momentum_IG_Kommentare"
+				},
+				"matchType": "allConditions",
+				"filters": {
+					"conditions": [
+						{
+							"keyName": "comment_id",
+							"condition": "eq",
+							"keyValue": "={{ $(\"Noch nicht beantwortet?\").item.json.comment_id }}"
+						}
+					]
+				},
+				"columns": {
+					"mappingMode": "defineBelow",
+					"value": {
+						"dm_status": "={{ $(\"Private Antwort (DM) senden\").item.json.message_id ? \"gesendet\" : (\"fehler: \" + JSON.stringify($(\"Private Antwort (DM) senden\").item.json.error || $(\"Private Antwort (DM) senden\").item.json).slice(0, 300)) }}"
+					},
+					"schema": [
+						{
+							"id": "dm_status",
+							"displayName": "dm_status",
+							"required": false,
+							"defaultMatch": false,
+							"display": true,
+							"type": "string",
+							"canBeUsedToMatch": true
+						}
+					]
+				},
+				"options": {}
+			}
+		},
+		{
+			"id": "d23fbc8e-3f43-4703-a721-629be70ee4ca",
+			"name": "Telegram an Timo",
+			"type": "n8n-nodes-base.telegram",
+			"typeVersion": 1.2,
+			"position": [
+				1920,
+				220
+			],
+			"parameters": {
+				"resource": "message",
+				"operation": "sendMessage",
+				"chatId": "1535402553",
+				"text": "=💬 Momentum-Kommentar „{{ $(\"Noch nicht beantwortet?\").item.json.keyword }}“ von @{{ $(\"Noch nicht beantwortet?\").item.json.username }}: {{ $(\"Noch nicht beantwortet?\").item.json.text }}\nDM: {{ $(\"Private Antwort (DM) senden\").item.json.message_id ? \"gesendet ✅\" : \"fehlgeschlagen ⚠️\" }}",
+				"additionalFields": {
+					"appendAttribution": false,
+					"disable_web_page_preview": true
+				}
+			},
+			"credentials": {
+				"telegramApi": {
+					"id": "hZktbgIoaHaiDLB7",
+					"name": "Telegram Dialyse"
+				}
+			},
+			"onError": "continueRegularOutput",
+			"webhookId": "79501853-4612-424a-823a-a49457e03668"
+		},
+		{
+			"id": "9fefdaa0-b57a-42b1-815e-5c802db987ed",
+			"name": "Sticky Note c2f59dfe",
+			"type": "n8n-nodes-base.stickyNote",
+			"typeVersion": 1,
+			"position": [
+				430,
+				170
+			],
+			"parameters": {
+				"content": "## Momentum: Kommentar-Keyword → DM\nReagiert auf Kommentare unter eigenen Momentum-Posts. Keywords und DM-Texte stehen im Knoten „Keyword-Kommentare herauslösen“ (REGELN). MOMENTUM_IG_ID nach dem Lesetest eintragen, damit nur Momentum-Kommentare beantwortet werden. Jeder Kommentar wird nur einmal beantwortet (Data Table Momentum_IG_Kommentare). Nur private Antwort auf den Kommentar, keine Kaltnachrichten.",
+				"color": 4,
+				"width": 540,
+				"height": 200
+			}
+		}
+	],
+	"connections": {
+		"Instagram-Kommentar Webhook": {
+			"main": [
+				[
+					{
+						"node": "Meta-Verifizierung korrekt?",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Sofort 200 an Meta",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Meta-Verifizierung korrekt?": {
+			"main": [
+				[
+					{
+						"node": "Challenge zurückgeben",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Verifizierung abgelehnt",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Sofort 200 an Meta": {
+			"main": [
+				[
+					{
+						"node": "Keyword-Kommentare herauslösen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Keyword-Kommentare herauslösen": {
+			"main": [
+				[
+					{
+						"node": "Noch nicht beantwortet?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Noch nicht beantwortet?": {
+			"main": [
+				[
+					{
+						"node": "Kommentar merken",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Kommentar merken": {
+			"main": [
+				[
+					{
+						"node": "Private Antwort (DM) senden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Private Antwort (DM) senden": {
+			"main": [
+				[
+					{
+						"node": "Öffentlich kurz antworten",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Öffentlich kurz antworten": {
+			"main": [
+				[
+					{
+						"node": "DM-Status speichern",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"DM-Status speichern": {
+			"main": [
+				[
+					{
+						"node": "Telegram an Timo",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

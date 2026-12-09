@@ -1,0 +1,327 @@
+{
+	"id": "i5lSy9e29Zh14iIS",
+	"name": "KOM: Diagnose (temporär)",
+	"active": false,
+	"isArchived": false,
+	"versionId": "422f314d-8ab8-447b-a60a-a5f599d6b5cd",
+	"updatedAt": "2026-10-27T15:01:46.309Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "480b94be-498e-4759-b829-fbc83cf90d07",
+			"name": "Start",
+			"type": "n8n-nodes-base.manualTrigger",
+			"typeVersion": 1,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {}
+		},
+		{
+			"id": "78b84847-ed7f-4548-b9d9-051ea098b5af",
+			"name": "Portal live",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				224,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "=https://flowtimotion-cyber.github.io/N8N-Automation/team/?x={{ $now.toMillis() }}",
+				"options": {
+					"response": {
+						"response": {
+							"responseFormat": "text",
+							"outputPropertyName": "html"
+						}
+					}
+				}
+			},
+			"executeOnce": true
+		},
+		{
+			"id": "d7d2d01e-11b8-4efc-be24-77d7a5a19cbc",
+			"name": "Warteschlange",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				448,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/kom_benachrichtigungen?select=id,mitglied_id,aufgabe_id,titel,von,status,versuche,fehler,erstellt,gesendet&order=erstellt.desc&limit=15",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "e8f78faf-5b76-45dc-8bb2-ae63103c60a1",
+			"name": "Team",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				672,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_mitglieder?select=mitglied_id,name,typ,status,whatsapp_ok,telefon",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "fb35371d-fe9d-43c8-87d8-35b5b35c4c57",
+			"name": "Auswertung",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				896,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "const h = String($('Portal live').first().json.html || '');\nreturn [{ json: { portal: { haken: h.includes('a_wa_l'), inbox: h.includes('team-inbox') }, warteschlange: $('Warteschlange').all().map(i => i.json), team: $('Team').all().map(i => i.json).filter(m => m.mitglied_id).map(m => ({ id: m.mitglied_id, name: m.name, typ: m.typ, status: m.status, wa: m.whatsapp_ok, tel: m.telefon ? 'ja (' + String(m.telefon).replace(/\\d(?=\\d{3})/g, '•') + ')' : 'nein' })) } }];"
+			}
+		},
+		{
+			"id": "de3a9663-c9e9-4210-a7f0-d30f0fb5cd36",
+			"name": "Meta Vorlage",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1200,
+				300
+			],
+			"parameters": {
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpHeaderAuth",
+				"method": "GET",
+				"options": {
+					"response": {
+						"response": {
+							"fullResponse": true,
+							"neverError": true
+						}
+					}
+				},
+				"url": "https://graph.facebook.com/v26.0/1134340419533275?fields=name,language,status,category,components"
+			},
+			"credentials": {
+				"httpHeaderAuth": {
+					"id": "oDj3WB8KAgr3AgTy",
+					"name": "Whatsapp Momentum"
+				}
+			}
+		},
+		{
+			"id": "d60f9121-6796-4a0d-8c9f-3452a19d1f1e",
+			"name": "Meta Nummern",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1400,
+				300
+			],
+			"parameters": {
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpHeaderAuth",
+				"method": "GET",
+				"options": {
+					"response": {
+						"response": {
+							"fullResponse": true,
+							"neverError": true
+						}
+					}
+				},
+				"url": "https://graph.facebook.com/v26.0/1681755303343172?fields=name,account_review_status,business_verification_status,message_template_namespace,currency,timezone_id"
+			},
+			"credentials": {
+				"httpHeaderAuth": {
+					"id": "oDj3WB8KAgr3AgTy",
+					"name": "Whatsapp Momentum"
+				}
+			}
+		},
+		{
+			"id": "93244f1c-b6c5-4c6d-9f59-1b35945ed704",
+			"name": "Testversand",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1600,
+				300
+			],
+			"parameters": {
+				"authentication": "genericCredentialType",
+				"contentType": "json",
+				"genericAuthType": "httpHeaderAuth",
+				"jsonBody": "{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":\"491737348515\",\"type\":\"template\",\"template\":{\"name\":\"neue_aufgabe\",\"language\":{\"policy\":\"deterministic\",\"code\":\"de\"},\"components\":[{\"type\":\"body\",\"parameters\":[{\"type\":\"text\",\"text\":\"Timo\"},{\"type\":\"text\",\"text\":\"HermetikFlow\"},{\"type\":\"text\",\"text\":\"Testnachricht neue Aufgabe\"}]}]}}",
+				"method": "POST",
+				"options": {
+					"response": {
+						"response": {
+							"fullResponse": true,
+							"neverError": true
+						}
+					}
+				},
+				"sendBody": true,
+				"specifyBody": "json",
+				"url": "https://graph.facebook.com/v26.0/1412160901975864/messages"
+			},
+			"credentials": {
+				"httpHeaderAuth": {
+					"id": "oDj3WB8KAgr3AgTy",
+					"name": "Whatsapp Momentum"
+				}
+			}
+		},
+		{
+			"id": "66dd5b67-0ada-44c8-9288-fba18c8a43c9",
+			"name": "Test hello_world",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1800,
+				300
+			],
+			"parameters": {
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpHeaderAuth",
+				"method": "GET",
+				"options": {
+					"response": {
+						"response": {
+							"fullResponse": true,
+							"neverError": true
+						}
+					}
+				},
+				"url": "https://graph.facebook.com/v26.0/1412160901975864?fields=name_status,status,code_verification_status,quality_rating,messaging_limit_tier,platform_type,account_mode,throughput"
+			},
+			"credentials": {
+				"httpHeaderAuth": {
+					"id": "oDj3WB8KAgr3AgTy",
+					"name": "Whatsapp Momentum"
+				}
+			}
+		}
+	],
+	"connections": {
+		"Start": {
+			"main": [
+				[
+					{
+						"node": "Portal live",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Portal live": {
+			"main": [
+				[
+					{
+						"node": "Warteschlange",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Warteschlange": {
+			"main": [
+				[
+					{
+						"node": "Team",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Team": {
+			"main": [
+				[
+					{
+						"node": "Auswertung",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Auswertung": {
+			"main": [
+				[
+					{
+						"node": "Meta Vorlage",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Meta Vorlage": {
+			"main": [
+				[
+					{
+						"node": "Meta Nummern",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Meta Nummern": {
+			"main": [
+				[
+					{
+						"node": "Testversand",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Testversand": {
+			"main": [
+				[
+					{
+						"node": "Test hello_world",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

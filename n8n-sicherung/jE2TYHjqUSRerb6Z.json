@@ -1,0 +1,234 @@
+{
+	"id": "jE2TYHjqUSRerb6Z",
+	"name": "ChatGPT Ads – Upload Momentum Core",
+	"active": false,
+	"isArchived": false,
+	"versionId": "dd124972-6fe7-4f8e-8e83-a93744dc4316",
+	"updatedAt": "2026-11-12T15:33:25.434Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "b4d801a8-9c26-4a3b-a843-0d142c8985b9",
+			"name": "Start",
+			"type": "n8n-nodes-base.manualTrigger",
+			"typeVersion": 1,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {}
+		},
+		{
+			"id": "161ab4c5-50b2-46fe-aafa-76c0caacba83",
+			"name": "Kampagne anlegen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				224,
+				0
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://api.ads.openai.com/v1/campaigns",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpHeaderAuth",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "{\"name\": \"Momentum | ChatGPT Intent Core | DE | mittel\", \"description\": \"40 Situationen, je 2 Anzeigen, manueller CPC 0,15 EUR, UTM-Tracking\", \"status\": \"paused\", \"bidding_type\": \"clicks\", \"budget\": {\"daily_spend_limit_micros\": 15000000}, \"targeting\": {\"locations\": {\"include\": [{\"id\": \"1000056\"}]}}, \"enable_dynamic_creative\": false}",
+				"options": {}
+			},
+			"credentials": {
+				"httpHeaderAuth": {
+					"id": "lxmx79htHy5ecxNC",
+					"name": "Openai Ads"
+				}
+			}
+		},
+		{
+			"id": "0eaf8b2f-0554-4150-95b4-f8942ec65672",
+			"name": "Anzeigengruppen vorbereiten",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				448,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "const S=[[\"ki-schulung-mitarbeiter\",\"Ein Geschäftsführer oder Personalverantwortlicher eines kleinen oder mittleren Unternehmens sucht eine KI-Schulung für seine Mitarbeiter. Das Team nutzt ChatGPT & Co. bisher unkoordiniert oder gar nicht. Er fragt, welche Inhalte eine gute KI-Weiterbildung haben sollte, wie lange sie dauert und welcher Anbieter praxisnah ist, statt nur Theorie zu vermitteln.\",\"KI-Schulung fürs ganze Team\",\"Praxisnah statt Theorie: Dein Team baut im Kurs echte KI-Abläufe für euren Betrieb.\",\"KI-Weiterbildung mit Ergebnis\",\"8 Module, am Ende läuft ein KI-Agent in deinem Betrieb. Förderfähigkeit in 2 Min. prüfen.\"],[\"qcg-foerderung-ki\",\"Ein Arbeitgeber möchte wissen, ob die Agentur für Arbeit eine KI-Weiterbildung für seine Beschäftigten fördert. Er hat vom Qualifizierungschancengesetz gehört und fragt, welche Voraussetzungen gelten, wie hoch die Zuschüsse sind und wie der Antrag abläuft. Er sucht eine zertifizierte, förderfähige Maßnahme zum Thema KI und Automatisierung.\",\"KI-Weiterbildung mit Förderung\",\"AZAV-zertifiziert und förderfähig nach Qualifizierungschancengesetz. Jetzt prüfen.\",\"Förderung für KI-Kurse prüfen\",\"Agentur für Arbeit fördert Weiterbildung von Beschäftigten. Den Papierkram machen wir.\"],[\"antrag-papierkram\",\"Ein Unternehmer würde seine Mitarbeiter gern fördern lassen, scheut aber den Aufwand mit Anträgen bei der Agentur für Arbeit. Er fragt, wie kompliziert ein Antrag nach dem Qualifizierungschancengesetz ist, welche Unterlagen nötig sind und ob ein Bildungsträger dabei hilft. Bisher hat er Förderungen gemieden, weil ihm der Aufwand zu groß erschien. Er möchte wissen, wer ihm den Antrag abnimmt.\",\"Förderantrag? Machen wir für dich\",\"Wir prüfen, füllen aus, du unterschreibst. KI-Weiterbildung nach QCG.\",\"Weiterbildung fördern ohne Papierkram\",\"Zwei Unterschriften, ein Termin: Wir übernehmen den Förderantrag für deine KI-Schulung.\"],[\"ki-verordnung-kompetenzpflicht\",\"Ein Unternehmen hat erfahren, dass die EU-KI-Verordnung seit Februar 2025 verlangt, dass Mitarbeitende, die KI nutzen, ausreichende KI-Kompetenz haben (Artikel 4). Der Nutzer fragt, was das konkret für seinen Betrieb bedeutet, ob eine Schulung nötig ist und wie man die KI-Kompetenz des Teams nachweisbar aufbaut.\",\"KI-Kompetenz nach EU AI Act aufbauen\",\"Art. 4 verlangt KI-Kompetenz im Team. Mit zertifizierter, förderfähiger Weiterbildung.\",\"KI-Pflicht für Mitarbeiter erfüllen\",\"Strukturiert lernen, sicher anwenden, Zertifikat erhalten. Förderfähig nach QCG.\"],[\"ki-fuehrerschein\",\"Ein Nutzer sucht einen sogenannten KI-Führerschein oder ein KI-Zertifikat für sich oder seine Mitarbeitenden. Er möchte KI im Arbeitsalltag sicher und verantwortungsvoll einsetzen können und einen Nachweis über die erworbene Kompetenz haben. Bisher hat er nur einzelne Online-Kurse ohne Abschluss gesehen. Er möchte wissen, welche Weiterbildung praxisnah ist, ein anerkanntes Zertifikat bietet und eventuell gefördert wird.\",\"Dein KI-Führerschein für den Job\",\"Vom sicheren Einstieg bis zu Abläufen auf Autopilot. Mit Zertifikat, förderfähig.\",\"KI-Zertifikat für dein Team\",\"Praxiskurs mit Trägerzertifikat: KI sicher steuern, Arbeit beschleunigen.\"],[\"team-nutzt-ki-chaotisch\",\"Eine Führungskraft stellt fest, dass jeder im Team KI anders nutzt: einige mit privaten Konten, andere gar nicht, wieder andere übernehmen Ergebnisse ungeprüft. Sie fragt, wie man KI-Nutzung im Unternehmen ordnet, gemeinsame Regeln aufstellt und das Team auf einen Stand bringt. Bisher gab es nur lose Tipps unter Kollegen. Sie möchte wissen, welche Schulung das Team gemeinsam auf einen sicheren Stand bringt.\",\"Ordnung in die KI-Nutzung bringen\",\"Gemeinsame Regeln, gemeinsames Können: KI-Weiterbildung für das ganze Team.\",\"Jeder nutzt KI anders? Das ändern wir\",\"Strukturierte KI-Schulung, damit dein Team sicher und einheitlich arbeitet.\"],[\"angebote-schneller\",\"Ein Handwerksbetrieb oder Dienstleister verliert viel Zeit mit dem Schreiben von Angeboten und Rechnungen. Der Nutzer fragt, wie KI oder Automatisierung bei der Angebotserstellung helfen kann, damit Angebote schneller rausgehen und Nachfassen nicht vergessen wird. Er hat Vorlagen in Word probiert, spart damit aber kaum Zeit. Er möchte wissen, wie sein Team das selbst einrichten kann und ob es dafür Schulungen gibt.\",\"Angebote in Minuten statt Stunden\",\"Dein Team lernt, Angebote und Nachfassen mit KI zu automatisieren. Förderfähig.\",\"Angebotsstrecke mit KI automatisieren\",\"In der Weiterbildung gebaut, danach im Alltag: Angebote, die von selbst nachfassen.\"],[\"email-flut\",\"Ein Mitarbeiter oder Unternehmer erstickt in E-Mails und Kundenanfragen. Er fragt, wie man mit KI E-Mails vorsortieren, Antworten vorbereiten und Anfragen automatisch an die richtige Person weiterleiten kann, ohne dass etwas verloren geht. Filterregeln im Postfach reichen nicht mehr. Er möchte wissen, welche Lösung praxistauglich ist und wie man Mitarbeitende befähigt, so etwas selbst aufzubauen und zu betreuen.\",\"Anfragen sortieren lassen statt tun\",\"KI-Agent, der Anfragen vorsortiert und Antworten vorbereitet. In der Schulung gebaut.\",\"Weniger E-Mail-Chaos mit KI\",\"Dein Team lernt, Postfach und Anfragen zu automatisieren. Förderung prüfen.\"],[\"dokumentation-zeitfresser\",\"Ein Betrieb verbringt zu viel Zeit mit Dokumentation, Protokollen und Berichten. Der Nutzer fragt, ob KI Dokumentationsaufgaben übernehmen oder beschleunigen kann und wie man Mitarbeiter dafür fit macht. Bisher wird alles von Hand geschrieben und doppelt erfasst. Er möchte wissen, welche konkreten KI-Werkzeuge helfen, wie sicher das ist und ob es eine geförderte Schulung für sein Team gibt.\",\"Dokumentation mit KI beschleunigen\",\"Protokolle und Berichte schneller fertig: KI-Praxiskurs für dein Team.\",\"Weniger Schreibarbeit im Betrieb\",\"Lerne, wiederkehrende Dokumentation mit KI zu automatisieren. Förderfähig.\"],[\"n8n-lernen\",\"Ein Nutzer möchte die Automatisierungsplattform n8n lernen, um Werkzeuge wie E-Mail, CRM und Tabellen ohne Programmierung zu verbinden. Er sucht einen strukturierten Kurs mit Praxisbezug statt einzelner YouTube-Videos, idealerweise für sein Unternehmen. Einzelne Tutorials hat er angefangen, kommt aber nicht über einfache Beispiele hinaus. Er möchte wissen, wie er echte Abläufe im Betrieb automatisiert.\",\"n8n lernen mit echtem Praxisprojekt\",\"Werkzeuge verbinden ohne Programmieren. Deine erste Automatisierung läuft im Kurs.\",\"Automatisierung mit n8n für dein Team\",\"Teil einer geförderten KI-Weiterbildung: von n8n bis zum eigenen Agenten.\"],[\"ki-agenten-unternehmen\",\"Ein Unternehmer hat von KI-Agenten gehört, die Aufgaben selbstständig erledigen, und fragt, wie man solche Agenten im eigenen Betrieb einsetzt, was realistisch ist und wie Mitarbeiter lernen, sie zu bauen und zu steuern. Bisher kennt er nur Chatbots, die einzelne Fragen beantworten. Er möchte wissen, welche Aufgaben ein Agent im Mittelstand wirklich übernehmen kann und wie sein Team dorthin kommt.\",\"KI-Agenten, die im Betrieb bleiben\",\"Dein Team baut in der Weiterbildung Agenten für eure Prozesse. Förderfähig.\",\"Eigene KI-Agenten bauen lernen\",\"Vom Prozess zum Agenten: praxisnahe KI-Weiterbildung für KMU.\"],[\"prozesse-automatisieren-kmu\",\"Ein mittelständisches Unternehmen möchte wiederkehrende Abläufe automatisieren, weiß aber nicht, wo es anfangen soll. Der Nutzer fragt, welche Prozesse sich für KI und Automatisierung eignen und wie man den ersten Schritt geht, ohne eine teure Agentur zu beauftragen. Einzelne Tools wurden ausprobiert, aber nichts lief dauerhaft. Er möchte wissen, wie man das Wissen ins eigene Team holt.\",\"Welche Prozesse kann KI übernehmen?\",\"Wir finden mit deinem Team die Abläufe mit Potenzial und automatisieren sie.\",\"Automatisierung ohne teure Agentur\",\"Dein Team lernt es selbst. Geförderte KI-Weiterbildung mit echtem Ergebnis.\"],[\"fachkraeftemangel-entlasten\",\"Ein Betrieb leidet unter Fachkräftemangel; die vorhandenen Mitarbeiter sind überlastet. Der Nutzer fragt, ob KI helfen kann, das Team zu entlasten, Routineaufgaben abzunehmen und so ohne Neueinstellungen mehr zu schaffen. Stellenanzeigen bleiben seit Monaten ohne passende Bewerbung. Er möchte wissen, welche Aufgaben KI realistisch übernehmen kann und wie seine Leute lernen, das umzusetzen, möglichst mit Förderung.\",\"Team entlasten statt neu einstellen\",\"KI übernimmt Routine. Dein Team lernt, wie – mit Förderung der Agentur für Arbeit.\",\"Mehr schaffen mit dem gleichen Team\",\"Routineaufgaben automatisieren: praxisnahe KI-Weiterbildung für KMU.\"],[\"mitarbeiter-nicht-technisch\",\"Ein Unternehmer befürchtet, dass seine Mitarbeiter nicht technisch genug für KI und Automatisierung sind. Er fragt, ob man ohne Programmierkenntnisse lernen kann, KI-Tools und Automatisierungen sinnvoll einzusetzen. Frühere Software-Einführungen sind an der Akzeptanz im Team gescheitert. Er möchte wissen, welche Weiterbildung auch Nicht-Techniker mitnimmt und in kleinen Gruppen praxisnah arbeitet.\",\"KI lernen ohne Programmieren\",\"Wer ein CRM bedienen kann, kann das auch. Geförderte KI-Weiterbildung.\",\"Dein Team kann KI. Ohne IT-Studium\",\"Praxisnah, Schritt für Schritt, in kleinen Gruppen bis 12 Personen.\"],[\"freistellung-sorge\",\"Ein Arbeitgeber möchte Mitarbeiter weiterbilden, kann sie aber nicht wochenlang am Stück freistellen. Er fragt nach berufsbegleitenden oder digitalen KI-Weiterbildungen, die sich mit dem Tagesgeschäft vereinbaren lassen. Klassische Präsenzkurse über mehrere Wochen scheiden aus. Er möchte wissen, welche geförderte Weiterbildung digital und in Blöcken läuft und schon während des Kurses Nutzen im Betrieb bringt.\",\"KI-Weiterbildung neben dem Job\",\"Digital und in Blöcken. Was im Kurs entsteht, entlastet ab Woche drei.\",\"Weiterbilden ohne Ausfallzeit\",\"Berufsbegleitende KI-Qualifizierung, förderfähig über die Agentur für Arbeit.\"],[\"youtube-reicht-nicht\",\"Ein Nutzer überlegt, ob kostenlose KI-Tutorials auf YouTube reichen oder ob eine strukturierte Weiterbildung für sein Team sinnvoller ist. Er fragt nach den Unterschieden und ob sich ein Kurs lohnt. Er hat selbst einige Videos geschaut, aber im Betrieb hat sich danach nichts verändert. Er möchte wissen, welche Weiterbildung tatsächlich zu laufenden Lösungen führt und ob es dafür Förderung gibt.\",\"Mehr als ein YouTube-Tutorial\",\"Am Ende läuft ein System in deinem Betrieb. Geförderte KI-Weiterbildung.\",\"Strukturiert KI lernen statt suchen\",\"8 Module, ein roter Faden, echtes Ergebnis. Förderfähigkeit prüfen.\"],[\"ki-marketing-content\",\"Ein kleines Unternehmen möchte Marketing-Inhalte wie Produktbilder, Social-Media-Posts und kurze Videos mit KI selbst erstellen, statt teure Fotografen oder Agenturen zu beauftragen. Der Nutzer fragt, welche Tools sich eignen und wie man das lernt. Bisher entstehen Bilder und Texte mühsam oder gar nicht. Er möchte wissen, wie sein Team regelmäßig eigene Inhalte produziert, auch mit Automatisierung.\",\"Marketing-Content mit KI selbst machen\",\"Bilder, Videos, Texte ohne Studio und Agentur. Modul in geförderter Weiterbildung.\",\"Produktbilder und Videos mit KI\",\"Lerne die Tools, die Profis täglich nutzen: Bild, Video und Text mit KI.\"],[\"crm-vertrieb-ki\",\"Ein Vertriebsleiter möchte wissen, wie KI im CRM und Vertrieb helfen kann: Leads pflegen, automatisch nachfassen, Angebote vorbereiten. Er fragt, wie man das einführt und das Vertriebsteam dafür schult. Im Moment bleiben Angebote ohne Nachfassen liegen und das CRM ist lückenhaft gepflegt. Er möchte wissen, welche Weiterbildung sein Team befähigt, diese Abläufe selbst zu automatisieren.\",\"Vertrieb mit KI automatisieren\",\"Nachfassen und Pflege ohne Handarbeit. Dein Team lernt es in der Weiterbildung.\",\"CRM und KI richtig verbinden\",\"Angebots- und Nachfass-Strecke automatisiert. Förderfähige KI-Qualifizierung.\"],[\"datenschutz-ki-firma\",\"Ein Unternehmen möchte KI einsetzen, hat aber Bedenken wegen Datenschutz und DSGVO. Der Nutzer fragt, wie man KI-Tools datenschutzkonform nutzt, welche Daten man eingeben darf und wie man Mitarbeiter dafür sensibilisiert. Bisher ist die KI-Nutzung deshalb offiziell verboten, wird aber trotzdem heimlich genutzt. Er möchte wissen, wie man klare Regeln schafft und das Team gezielt schult, damit KI sicher eingesetzt wird.\",\"KI nutzen – datenschutzbewusst\",\"Dein Team lernt, welche Daten in welches Tool dürfen. KI-Weiterbildung für KMU.\",\"DSGVO und KI im Team klären\",\"Sicher statt riskant: praxisnahe KI-Schulung mit Datenschutz-Fokus.\"],[\"fuehren-mit-ki\",\"Eine Führungskraft oder Geschäftsführer möchte lernen, wie man ein Team mithilfe von KI führt: automatische Berichte, Kennzahlen ohne Handarbeit, bessere Entscheidungsgrundlagen. Er sucht eine Weiterbildung, die Führung und KI verbindet. Bisher sammelt er Zahlen mühsam aus mehreren Tabellen zusammen. Er möchte wissen, wie das automatisch läuft und ob es dafür eine praxisnahe, möglichst geförderte Qualifizierung gibt.\",\"Führen mit Zahlen, die von selbst kommen\",\"Der Wochen-Lagebericht kommt montags automatisch. Lerne, wie.\",\"KI für Führungskräfte im Mittelstand\",\"Steuere dein Team mit KI-gestützten Berichten. Förderfähige Weiterbildung.\"],[\"ki-einfuehren-wo-anfangen\",\"Ein Unternehmer will KI im Betrieb einführen, weiß aber nicht, wo er anfangen soll. Er fragt nach einem sinnvollen ersten Schritt, einer Roadmap und ob es Unterstützung oder Förderung für kleine Unternehmen gibt. Bisher hat er nur Artikel gelesen und einzelne Tools getestet, ohne Plan. Er möchte wissen, wie andere KMU vorgehen und wie er sein Team strukturiert mitnimmt.\",\"KI im Betrieb: der erste Schritt\",\"Vom sicheren Einstieg bis zum Autopilot. Mit Förderung der Agentur für Arbeit.\",\"KI einführen mit klarem Fahrplan\",\"Wir starten mit deinen Prozessen, nicht mit Tools. Förderung in 2 Min. prüfen.\"],[\"weiterbildung-beschaeftigte-foerdern\",\"Ein Arbeitgeber möchte die Weiterbildung seiner Beschäftigten finanziell fördern lassen und fragt nach Möglichkeiten wie Bildungsgutschein, Qualifizierungschancengesetz oder Zuschüssen der Agentur für Arbeit, speziell für digitale Themen. Er hat gehört, dass die Agentur für Arbeit Lehrgangskosten und teils Lohnkosten bezuschusst. Er möchte wissen, welche Maßnahme passt und wie der Ablauf bis zum Start aussieht.\",\"Weiterbildung deiner Leute fördern\",\"Digitale KI-Qualifizierung nach § 82 SGB III. Förderfähigkeit in 2 Min. prüfen.\",\"Zuschuss für Mitarbeiter-Weiterbildung\",\"AZAV-zertifiziert, 39 Wochen, digital. Wir begleiten den Antrag.\"],[\"azav-zertifiziert-ki\",\"Ein Nutzer sucht gezielt nach einer AZAV-zertifizierten Weiterbildung im Bereich künstliche Intelligenz und Automatisierung, damit sie über die Agentur für Arbeit gefördert werden kann. Er fragt nach Anbietern, Dauer und Inhalten. Bisher findet er vor allem allgemeine Digitalkurse ohne KI-Schwerpunkt. Er möchte wissen, welche Maßnahme Praxis, KI-Agenten und Automatisierung kombiniert und wie die Förderung beantragt wird.\",\"AZAV-zertifizierte KI-Weiterbildung\",\"780 UE, digital, max. 12 Personen. Maßnahme förderfähig nach QCG.\",\"Zertifizierte KI-Maßnahme gesucht?\",\"KI, Automatisierung und CRM in einer AZAV-Maßnahme. Jetzt Förderung prüfen.\"],[\"digitalisierung-kmu-rueckstand\",\"Ein kleiner Betrieb hat das Gefühl, bei der Digitalisierung und KI den Anschluss zu verlieren, während Wettbewerber schneller werden. Der Nutzer fragt, wie man als KMU schnell aufholt, ohne große Investitionen. Bisher fehlte im Alltag die Zeit, sich damit zu beschäftigen. Er möchte wissen, wie sein Team schnell und strukturiert KI-Kompetenz aufbaut und ob es dafür staatliche Unterstützung gibt.\",\"Bei KI nicht den Anschluss verlieren\",\"Hol mit deinem Team auf: praxisnahe, geförderte KI-Weiterbildung.\",\"Die digitale Überholspur für KMU\",\"Werkzeuge bekommt jeder, den Schwung nicht. KI-Qualifizierung mit Förderung.\"],[\"chatgpt-im-unternehmen\",\"Ein Mitarbeiter oder Chef möchte ChatGPT und ähnliche Tools professionell im Unternehmen einsetzen und fragt, wie man bessere Ergebnisse bekommt, Firmenwissen einbindet und über einfache Prompts hinauskommt. Bisher sind die Ergebnisse oft allgemein und müssen stark nachbearbeitet werden. Er möchte wissen, wie das Team lernt, KI mit eigenem Kontext verlässlich zu nutzen, gern in einer geförderten Weiterbildung.\",\"Mehr aus ChatGPT im Job herausholen\",\"Kontext statt Prompt-Kunst: verlässliche Ergebnisse für deinen Betrieb.\",\"ChatGPT professionell im Team nutzen\",\"Mit eurer Wissensbasis, euren Vorlagen, eurem Tonfall. Geförderte Weiterbildung.\"],[\"prompting-reicht-nicht\",\"Ein Nutzer ist mit den Ergebnissen von KI-Tools unzufrieden, weil sie zu allgemein oder fehlerhaft sind. Er fragt, wie man KI so einsetzt, dass sie zuverlässig zu den eigenen Firmendaten, Vorlagen und dem eigenen Tonfall passende Ergebnisse liefert. Prompt-Vorlagen aus dem Internet haben kaum geholfen. Er möchte wissen, wie man eine Wissensbasis aufbaut und das im Team verankert.\",\"KI-Ergebnisse, die zu euch passen\",\"Eine Wissensbasis mit euren Vorlagen und Zahlen. So wird KI verlässlich.\",\"Schluss mit generischen KI-Texten\",\"Lerne Kontext-Engineering statt Prompt-Tricks. Praxisnahe KI-Weiterbildung.\"],[\"mitarbeiter-kuendigt-wissen\",\"Ein Unternehmer sorgt sich, dass Wissen und Abläufe verloren gehen, wenn Mitarbeiter das Unternehmen verlassen. Er fragt, wie man Prozesswissen mit KI und Automatisierung im Betrieb sichert. Beim letzten Abgang eines erfahrenen Kollegen gingen wichtige Abläufe verloren. Er möchte wissen, wie man Prozesse dokumentiert und mit KI-Agenten so automatisiert, dass sie im Betrieb bleiben.\",\"Wissen bleibt im Betrieb\",\"Der KI-Agent gehört dem Betrieb, nicht der Person. In der Weiterbildung gebaut.\",\"Prozesse sichern mit KI-Agenten\",\"Abläufe dokumentiert und automatisiert, auch wenn jemand geht.\"],[\"routinekosten-berechnen\",\"Ein Geschäftsführer möchte abschätzen, wie viel Zeit und Geld Routineaufgaben in seinem Unternehmen kosten und ob sich KI-Automatisierung rechnet. Er fragt nach einer Beispielrechnung oder einem ROI für KI im Mittelstand. Bisher hat er nur ein Bauchgefühl, wie viele Stunden in Routine fließen. Er möchte wissen, wie man das beziffert und welche Weiterbildung oder Förderung den Einstieg günstiger macht.\",\"Was kostet dich Routinearbeit?\",\"Rechne es aus und sieh, was KI übernehmen kann. Mit Förderung für dein Team.\",\"Lohnt sich KI für deinen Betrieb?\",\"Zeitfresser erkennen, automatisieren, Förderung nutzen. Jetzt prüfen.\"],[\"ki-weiterbildung-geschaeftsfuehrer\",\"Ein Geschäftsführer eines kleinen Unternehmens möchte selbst verstehen, was KI im Betrieb leisten kann, bevor er investiert. Er fragt nach einem kompakten Einstieg für Unternehmer, ohne Fachchinesisch. Von Anbietern bekommt er bisher nur Verkaufsgespräche, aber keine ehrliche Einordnung. Er möchte wissen, was realistisch ist und wie er seine Mitarbeiter danach weiterbilden kann.\",\"KI verstehen in 20 Minuten\",\"Für Unternehmer: was KI im Betrieb übernimmt. Klar und ohne Fachchinesisch.\",\"KI-Überblick für Geschäftsführer\",\"Was realistisch ist, was nicht, und wie dein Team es lernt.\"],[\"bildungsgutschein-ki\",\"Ein Beschäftigter fragt, ob er eine KI-Weiterbildung über die Agentur für Arbeit gefördert bekommen kann, zum Beispiel per Bildungsgutschein oder über seinen Arbeitgeber, und welche Kurse dafür zugelassen sind. Er hat bisher nur allgemeine Kurse gefunden oder Angebote ohne Zulassung. Er möchte wissen, welche zertifizierte Maßnahme praxisnah ist und wie er seinen Arbeitgeber dafür gewinnt.\",\"Geförderte KI-Weiterbildung finden\",\"Zugelassene Maßnahme nach AZAV. Förderung läuft über deinen Arbeitgeber.\",\"KI-Kurs mit Förderung für Beschäftigte\",\"Sprich mit deinem Chef: Wir prüfen die Förderung in 2 Minuten.\"],[\"kundenanfragen-schneller\",\"Ein Dienstleister möchte Kundenanfragen schneller beantworten, weil Interessenten abspringen, wenn die Antwort zu lange dauert. Er fragt, wie KI eingehende Anfragen erfassen, qualifizieren und automatisch beantworten kann. Bisher beantwortet jemand Anfragen nebenbei, oft erst nach Tagen. Er möchte wissen, wie man so eine Lösung aufbaut und ob Mitarbeiter das in einer Weiterbildung lernen können.\",\"Anfragen sofort beantworten\",\"Der Anfragen-Wächter: ein KI-Agent, den dein Team in der Weiterbildung baut.\",\"Keine Anfrage mehr verlieren\",\"KI erfasst und beantwortet Anfragen, auch nachts. Lerne, wie es geht.\"],[\"buero-automatisieren\",\"Ein Büro- oder Verwaltungsteam verbringt viel Zeit mit Copy-and-paste zwischen Programmen, Datenübertragung und wiederkehrenden Aufgaben. Der Nutzer fragt, wie man Büroarbeit mit KI und Automatisierung reduziert. Bisher werden Daten mehrfach von Hand übertragen, was Zeit kostet und Fehler verursacht. Er möchte wissen, welche Werkzeuge helfen und wie das Team lernt, solche Abläufe selbst zu bauen.\",\"Büroarbeit automatisieren\",\"Schluss mit Copy & Paste zwischen Programmen. KI-Weiterbildung mit Förderung.\",\"Verwaltung entlasten mit KI\",\"Wiederkehrende Aufgaben laufen automatisch. Dein Team lernt, wie.\"],[\"ki-tools-auswahl\",\"Ein Unternehmen ist von der Vielzahl an KI-Tools überfordert und fragt, welche Werkzeuge für ein KMU wirklich sinnvoll sind, welche nur Marketingversprechen sind und wie man die richtigen auswählt. Bisher wurden mehrere Abos abgeschlossen, die kaum genutzt werden. Er möchte wissen, wie man belastbare Anwendungsfälle findet und das Team im richtigen Umgang mit wenigen, passenden Tools schult.\",\"Welche KI-Tools lohnen sich wirklich?\",\"Belastbare Anwendungsfälle statt Hype. Orientierung für dein Team.\",\"KI-Tool-Dschungel? Wir sortieren\",\"Praxisnahe Weiterbildung: die richtigen Werkzeuge für euren Betrieb.\"],[\"weiterbildung-digital-online\",\"Ein Arbeitgeber sucht eine digitale bzw. online durchgeführte Weiterbildung für Mitarbeiter an verschiedenen Standorten oder im Homeoffice, Schwerpunkt KI und Digitalisierung, idealerweise förderfähig. Präsenzseminare sind für verteilte Teams kaum zu organisieren. Er möchte wissen, welche Anbieter eine zertifizierte Online-Maßnahme in kleinen Gruppen mit echtem Praxisbezug anbieten.\",\"Digitale KI-Weiterbildung, ortsunabhängig\",\"Online, in kleinen Gruppen, förderfähig nach QCG. Für Teams an jedem Standort.\",\"Online-Weiterbildung KI & Automatisierung\",\"Digital durchgeführt, mit Trägerzertifikat. Förderfähigkeit prüfen.\"],[\"mittelstand-wettbewerb-ki\",\"Ein Mittelständler fragt, wie Wettbewerber KI einsetzen und wie sein Unternehmen KI nutzen kann, um produktiver zu werden, ohne gleich ein großes IT-Projekt zu starten. Bisher wurden nur einzelne Tools getestet, ohne messbaren Effekt. Er möchte wissen, wie man mit überschaubarem Aufwand startet, das Team qualifiziert und ob es Förderungen für solche Weiterbildungen gibt.\",\"Produktiver mit KI, ohne IT-Großprojekt\",\"Kleine Schritte, echte Wirkung: KI-Qualifizierung für den Mittelstand.\",\"Mittelstand + KI = mehr Tempo\",\"Dein Team baut die Lösungen selbst. Gefördert über die Agentur für Arbeit.\"],[\"ki-ausbildung-azubis-quereinsteiger\",\"Ein Unternehmen möchte Mitarbeitende, die bisher wenig mit Digitalisierung zu tun hatten, gezielt für neue Aufgaben mit KI und Automatisierung qualifizieren, damit sie im Betrieb neue Rollen übernehmen können. Bisher fehlt dafür ein passendes Weiterbildungsangebot mit Praxisbezug. Er möchte wissen, welche zertifizierte Qualifizierung infrage kommt und wie sie gefördert werden kann.\",\"Mitarbeiter für neue Rollen qualifizieren\",\"Vom Einsteiger zum KI-Anwender im Betrieb. Förderfähige Weiterbildung.\",\"Dein Team fit für die neue Arbeitswelt\",\"KI sicher steuern, Arbeit beschleunigen. Gefördert nach QCG.\"],[\"wochenbericht-automatisch\",\"Ein Teamleiter erstellt jede Woche manuell Berichte aus verschiedenen Systemen und Tabellen. Er fragt, wie man Reports und Kennzahlen mit KI oder n8n automatisch zusammenstellen lassen kann. Bisher kostet ihn das jeden Montag mehrere Stunden. Er möchte wissen, wie er Daten aus CRM, Tabellen und E-Mail verbindet und ob es eine Weiterbildung gibt, in der man so etwas praktisch aufbaut.\",\"Berichte, die sich selbst schreiben\",\"Kennzahlen automatisch zusammengeführt. Lerne es in der KI-Weiterbildung.\",\"Reporting automatisieren mit n8n\",\"Der Wochenbericht kommt montags von allein. So baust du ihn.\"],[\"ki-im-handwerk\",\"Ein Handwerksbetrieb fragt, wie KI im Handwerk konkret helfen kann, etwa bei Angeboten, Terminplanung, Kundenkommunikation und Dokumentation, und wie Mitarbeiter das lernen, ohne den Betrieb lahmzulegen. Bisher bleibt der Bürokram abends am Chef hängen. Er möchte wissen, welche Lösungen sich im Handwerk bewährt haben und ob es eine geförderte Weiterbildung für Mitarbeiter gibt.\",\"KI fürs Handwerk – praxisnah\",\"Angebote, Termine, Doku: KI übernimmt den Bürokram. Förderfähig.\",\"Weniger Büro, mehr Baustelle\",\"Dein Team lernt, Büroarbeit mit KI zu automatisieren. Förderung prüfen.\"],[\"ki-einsatz-qualitaet-pruefen\",\"Ein Unternehmen setzt KI bereits ein, merkt aber, dass Mitarbeitende Ergebnisse ungeprüft übernehmen und Fehler in Angebote oder Kundenkommunikation gelangen. Der Nutzer fragt, wie man das Team schult, KI-Ergebnisse kritisch zu prüfen. Bisher gibt es keine gemeinsamen Regeln dafür. Er möchte wissen, welche Weiterbildung den sicheren, verantwortungsvollen Umgang mit KI vermittelt.\",\"KI-Ergebnisse richtig prüfen lernen\",\"Qualität statt Blindflug: KI-Weiterbildung für sicheren Einsatz im Team.\",\"Fehler durch KI vermeiden\",\"Dein Team lernt, KI zu steuern und zu prüfen. Mit Zertifikat.\"],[\"regionale-ki-schulung-bw\",\"Ein Unternehmen aus Baden-Württemberg, etwa aus der Region Tuttlingen, Stuttgart oder Schwarzwald-Baar, sucht eine KI-Schulung oder KI-Weiterbildung für seine Mitarbeiter. Der Nutzer fragt nach Anbietern in der Nähe oder digitalen Angeboten mit persönlicher Betreuung. Bisher findet er vor allem große, anonyme Online-Akademien. Er möchte wissen, welcher Anbieter praxisnah arbeitet, Förderung über die Agentur für Arbeit ermöglicht und erreichbar ist.\",\"KI-Weiterbildung aus Baden-Württemberg\",\"Persönlich betreut, digital durchgeführt, förderfähig nach QCG. Jetzt prüfen.\",\"KI-Schulung aus der Region Tuttlingen\",\"Momentum KI Akademie: praxisnah, zertifiziert, mit Förderung für dein Team.\"]];\nif (S.length !== 40) throw new Error('Erwartet 40 Situationen, gefunden ' + S.length);\nconst U='https://momentum-ki-akademie.de/?utm_source=chatgpt&utm_medium=cpc&utm_campaign=momentum-core-de&utm_content=';\nconst cid=$('Kampagne anlegen').first().json.id;\nreturn S.map((s,i)=>({json:{ads:[{title:s[2],body:s[3],url:U+s[0]+'&utm_term=a'},{title:s[4],body:s[5],url:U+s[0]+'&utm_term=b'}],body:{campaign_id:cid,name:String(i+1).padStart(2,'0')+' '+s[0],context_hints:[s[1]],status:'active',bidding_config:{billing_event_type:'click',max_bid_micros:150000}}}}));"
+			}
+		},
+		{
+			"id": "a0d6d829-6e42-4598-aeb4-f5ac93aae813",
+			"name": "Anzeigengruppe anlegen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				672,
+				0
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://api.ads.openai.com/v1/ad_groups",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpHeaderAuth",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify($json.body) }}",
+				"options": {
+					"batching": {
+						"batch": {
+							"batchSize": 1,
+							"batchInterval": 1200
+						}
+					}
+				}
+			},
+			"credentials": {
+				"httpHeaderAuth": {
+					"id": "lxmx79htHy5ecxNC",
+					"name": "Openai Ads"
+				}
+			}
+		},
+		{
+			"id": "d3ad889f-aa69-4532-b58a-e479a9307797",
+			"name": "Anzeigen vorbereiten",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				896,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "const prep = $('Anzeigengruppen vorbereiten').all();\nconst out = [];\n$input.all().forEach((g, i) => {\n  const ads = prep[i].json.ads;\n  ads.forEach((a, j) => out.push({ json: { ad_group_id: g.json.id, name: g.json.name + (j === 0 ? ' A' : ' B'), status: 'active',\n    creative: { type: 'chat_card', title: a.title, body: a.body, target_url: a.url, file_id: 'file_000000001db081fd84bb8fc18bb30ff4' } } }));\n});\nreturn out;"
+			}
+		},
+		{
+			"id": "6b987c2c-dc25-47e2-ad9e-a003d4b08d73",
+			"name": "Anzeige anlegen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1120,
+				0
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://api.ads.openai.com/v1/ads",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpHeaderAuth",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify($json) }}",
+				"options": {
+					"batching": {
+						"batch": {
+							"batchSize": 1,
+							"batchInterval": 1200
+						}
+					}
+				}
+			},
+			"credentials": {
+				"httpHeaderAuth": {
+					"id": "lxmx79htHy5ecxNC",
+					"name": "Openai Ads"
+				}
+			}
+		},
+		{
+			"id": "1564183e-51e6-409e-92a3-8bf7923a4e2d",
+			"name": "Zusammenfassung",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1344,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "return [{ json: { kampagne: $('Kampagne anlegen').first().json.id, anzeigengruppen: $('Anzeigengruppe anlegen').all().length, anzeigen: $input.all().length } }];"
+			}
+		}
+	],
+	"connections": {
+		"Start": {
+			"main": [
+				[
+					{
+						"node": "Kampagne anlegen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Kampagne anlegen": {
+			"main": [
+				[
+					{
+						"node": "Anzeigengruppen vorbereiten",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Anzeigengruppen vorbereiten": {
+			"main": [
+				[
+					{
+						"node": "Anzeigengruppe anlegen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Anzeigengruppe anlegen": {
+			"main": [
+				[
+					{
+						"node": "Anzeigen vorbereiten",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Anzeigen vorbereiten": {
+			"main": [
+				[
+					{
+						"node": "Anzeige anlegen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Anzeige anlegen": {
+			"main": [
+				[
+					{
+						"node": "Zusammenfassung",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

@@ -1,0 +1,1684 @@
+{
+	"id": "XMdPPMmeWvlPBaMA",
+	"name": "TEAM: Portal-API (Aufgaben, Social, Systeme, Kurszahlen)",
+	"active": false,
+	"isArchived": false,
+	"versionId": "3a916ded-8ee8-4247-b0b3-57adc1dace43",
+	"updatedAt": "2026-10-14T11:23:11.828Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true,
+		"saveDataErrorExecution": "all",
+		"saveDataSuccessExecution": "none"
+	},
+	"nodes": [
+		{
+			"id": "447e41e3-4fb8-451d-a0db-46cc47155e36",
+			"name": "Team-API",
+			"type": "n8n-nodes-base.webhook",
+			"typeVersion": 2.1,
+			"position": [
+				0,
+				768
+			],
+			"parameters": {
+				"httpMethod": "POST",
+				"path": "team-api",
+				"responseMode": "responseNode",
+				"options": {
+					"allowedOrigins": "https://flowtimotion-cyber.github.io"
+				}
+			},
+			"webhookId": "502de1ef-1d17-4775-90e7-483a98abb5e3"
+		},
+		{
+			"id": "65dfb616-c792-4426-9a8e-4004cc983048",
+			"name": "Mitglieder lesen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				224,
+				768
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "get",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "mb3Tin9uLzAPwlMx",
+					"cachedResultName": "Team_Mitglieder"
+				},
+				"returnAll": true
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "bfb00e54-a444-48e9-80e1-c8ef3b678d32",
+			"name": "Aufgaben lesen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				448,
+				768
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "get",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "6DDIX1Gg5npfCiAO",
+					"cachedResultName": "Team_Aufgaben"
+				},
+				"returnAll": true
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "4f9883ce-e4a2-4b65-a6e0-bf4bcd88a400",
+			"name": "Anfrage prüfen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				672,
+				768
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Prüft Zugang und Rechte und bereitet die Zeile zum Speichern vor\nlet b = $('Team-API').first().json.body || {};\nif (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { b = {}; } }\nconst alle = $('Mitglieder lesen').all().map(i => i.json).filter(m => m && m.mitglied_id);\nconst aufgaben = $('Aufgaben lesen').all().map(i => i.json).filter(a => a && a.aufgabe_id);\nconst zeiten = $('Zeiten lesen').all().map(i => i.json).filter(z => z && z.zeit_id);\nconst projekte = $('Projekte lesen').all().map(i => i.json).filter(p => p && p.projekt_id);\nconst notizen = $('Notizen lesen').all().map(i => i.json).filter(n => n && n.notiz_id);\nconst NR = { fehler: 0, laden: 1, mitglied: 2, aufgabe: 3, social: 4, system: 5, aufgabe_weg: 6, social_weg: 7, system_weg: 8, zeit: 9, zeit_weg: 10, projekt: 11, projekt_weg: 12, notiz: 13, notiz_weg: 14 };\nconst raus = (code, fehler) => [{ json: { weiter: NR.fehler, code, antwort: { ok: false, fehler } } }];\nconst tok = String(b.token || '');\nconst ich = tok.length >= 20 ? alle.find(m => m.token === tok) : null;\nif (!ich || ich.status === 'gesperrt') return raus(401, 'Dein Zugang ist ungültig. Bitte frag Timo nach einem neuen Link.');\nconst aktion = String(b.aktion || '');\nconst jetzt = new Date().toISOString();\nconst txt = (v, n) => String(v ?? '').replace(/[\\u0000-\\u0008\\u000B-\\u001F]/g, '').trim().slice(0, n);\nconst istAdmin = ich.rolle === 'admin';\nconst istDozent = istAdmin || ich.rolle === 'dozent';\nconst rnd = n => { let s = ''; for (let i = 0; i < n; i++) s += Math.floor(Math.random() * 16).toString(16); return s; };\nconst neueId = p => p + '_' + Date.now().toString(36) + rnd(6);\nconst weiter = (w, extra) => [{ json: { weiter: NR[w], ich: { mitglied_id: ich.mitglied_id, name: ich.name, rolle: ich.rolle, status: ich.status }, ...extra } }];\nconst telefonNorm = t => { let s = String(t || '').replace(/[^\\d+]/g, ''); if (s.startsWith('00')) s = '+' + s.slice(2); else if (s.startsWith('0')) s = '+49' + s.slice(1); return s.slice(0, 20); };\nconst d = b.daten || {};\n\nif (aktion === 'laden') return weiter('laden', {});\nif (aktion === 'profil') {\n  const email = txt(d.email, 120).toLowerCase();\n  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(email)) return raus(400, 'Bitte gib eine gültige E-Mail-Adresse ein.');\n  const telefon = telefonNorm(d.telefon);\n  if (telefon && !/^\\+\\d{8,15}$/.test(telefon)) return raus(400, 'Bitte gib die Telefonnummer mit Vorwahl ein, z. B. +49 170 1234567.');\n  const row = { mitglied_id: ich.mitglied_id, email, telefon, whatsapp_ok: d.whatsapp_ok === true && !!telefon, status: 'aktiv', zuletzt_aktiv: jetzt };\n  if (ich.status !== 'aktiv') row.registriert = jetzt;\n  return weiter('mitglied', { row, id: ich.mitglied_id });\n}\nif (ich.status !== 'aktiv') return raus(403, 'Bitte trag zuerst deine E-Mail-Adresse ein.');\n\nconst PROJEKTE = projekte.length ? projekte.map(p => p.name) : ['Sonstiges'];\nconst STATUS_A = ['Offen', 'Geplant', 'In Arbeit', 'Wartet', 'Wird getestet', 'Erledigt'];\nconst LABELS = ['', '🔥 Hohe Prio', '🐸 Eat the Frog', '💬 Zu besprechen', '🛑 Blockiert', 'wartet auf..', '🗂️ Zu klären', 'Übergabe an Kunden'];\nconst isoWoche = ds => { const t = new Date(ds + 'T12:00:00Z'); const wd = (t.getUTCDay() + 6) % 7; t.setUTCDate(t.getUTCDate() - wd + 3); const j = t.getUTCFullYear(); const e = new Date(Date.UTC(j, 0, 4)); const w = 1 + Math.round(((t - e) / 864e5 - 3 + ((e.getUTCDay() + 6) % 7)) / 7); return j + '-W' + String(w).padStart(2, '0'); };\nconst mitgliedDa = id => alle.some(m => m.mitglied_id === id);\n\nswitch (aktion) {\n  case 'aufgabe_speichern': {\n    const titel = txt(d.titel, 160);\n    if (titel.length < 3) return raus(400, 'Bitte gib der Aufgabe einen Titel.');\n    const alt = d.aufgabe_id ? aufgaben.find(a => a.aufgabe_id === d.aufgabe_id) : null;\n    if (d.aufgabe_id && !alt) return raus(404, 'Diese Aufgabe gibt es nicht mehr.');\n    const verantwortlich = mitgliedDa(d.verantwortlich) ? d.verantwortlich : ich.mitglied_id;\n    const status = STATUS_A.includes(d.status) ? d.status : 'Offen';\n    const deadline = /^\\d{4}-\\d{2}-\\d{2}$/.test(String(d.deadline || '')) ? d.deadline : '';\n    const prio = [1, 2, 3].includes(Number(d.prio)) ? Number(d.prio) : 2;\n    const row = {\n      aufgabe_id: alt ? alt.aufgabe_id : neueId('a'), titel, beschreibung: txt(d.beschreibung, 20000), status, prio,\n      label: LABELS.includes(d.label) ? d.label : '', projekt: PROJEKTE.includes(d.projekt) ? d.projekt : 'Sonstiges',\n      verantwortlich, deadline, geaendert: jetzt\n    };\n    if (!alt) { row.erstellt = jetzt; row.erstellt_von = ich.mitglied_id; }\n    if (status === 'Erledigt' && (!alt || alt.status !== 'Erledigt')) row.erledigt_am = jetzt;\n    const neuZugewiesen = (!alt || alt.verantwortlich !== verantwortlich) && verantwortlich !== ich.mitglied_id;\n    const empf = alle.find(m => m.mitglied_id === verantwortlich) || {};\n    const benachrichtigen = neuZugewiesen && empf.whatsapp_ok === true && /^\\+\\d{8,15}$/.test(empf.telefon || '');\n    const dl = deadline ? deadline.split('-').reverse().join('.') : 'keine';\n    return weiter('aufgabe', { row, id: row.aufgabe_id, benachrichtigen,\n      nachricht: { an: String(empf.telefon || '').replace('+', ''), name: empf.name || '', titel, prio: String(prio), deadline: dl, von: ich.name } });\n  }\n  case 'aufgabe_loeschen': {\n    const alt = aufgaben.find(a => a.aufgabe_id === d.aufgabe_id);\n    if (!alt) return raus(404, 'Diese Aufgabe gibt es nicht mehr.');\n    if (!istAdmin && alt.erstellt_von !== ich.mitglied_id) return raus(403, 'Löschen kann nur, wer die Aufgabe angelegt hat, oder Timo. Setz sie sonst auf „Erledigt“.');\n    return weiter('aufgabe_weg', { id: alt.aufgabe_id });\n  }\n  case 'social_speichern': {\n    const thema = txt(d.thema, 160);\n    if (thema.length < 3) return raus(400, 'Bitte gib dem Beitrag ein Thema.');\n    const KAN = ['LinkedIn', 'Instagram', 'Facebook', 'YouTube', 'TikTok', 'Newsletter', 'Webseite / Blog', 'Sonstiges'];\n    const ST = ['Idee', 'In Arbeit', 'Zur Freigabe', 'Geplant', 'Veröffentlicht'];\n    const row = { post_id: /^p_[\\w]+$/.test(d.post_id || '') ? d.post_id : neueId('p'), thema, text: txt(d.text, 4000),\n      datum: /^\\d{4}-\\d{2}-\\d{2}$/.test(String(d.datum || '')) ? d.datum : '', kanal: KAN.includes(d.kanal) ? d.kanal : 'Sonstiges',\n      status: ST.includes(d.status) ? d.status : 'Idee', verantwortlich: mitgliedDa(d.verantwortlich) ? d.verantwortlich : ich.mitglied_id,\n      link: /^https?:\\/\\//.test(String(d.link || '')) ? txt(d.link, 400) : '', geaendert: jetzt };\n    return weiter('social', { row, id: row.post_id });\n  }\n  case 'social_loeschen':\n    if (!/^p_[\\w]+$/.test(d.post_id || '')) return raus(400, 'Unbekannter Beitrag.');\n    return weiter('social_weg', { id: d.post_id });\n  case 'system_speichern': {\n    if (!istDozent) return raus(403, 'Systeme pflegen Timo, Kurt und Murat.');\n    const name = txt(d.name, 120);\n    if (name.length < 3) return raus(400, 'Bitte gib dem System einen Namen.');\n    const row = { system_id: /^s_[\\w]+$/.test(d.system_id || '') ? d.system_id : neueId('s'), name, beschreibung: txt(d.beschreibung, 1500),\n      bereich: txt(d.bereich, 40) || 'Intern', status: ['läuft', 'im Bau', 'geplant', 'pausiert'].includes(d.status) ? d.status : 'geplant',\n      werkzeug: txt(d.werkzeug, 120), link: /^https?:\\/\\//.test(String(d.link || '')) ? txt(d.link, 400) : '',\n      verantwortlich: mitgliedDa(d.verantwortlich) ? d.verantwortlich : ich.mitglied_id, geaendert: jetzt };\n    return weiter('system', { row, id: row.system_id });\n  }\n  case 'system_loeschen':\n    if (!istDozent) return raus(403, 'Systeme pflegen Timo, Kurt und Murat.');\n    if (!/^s_[\\w]+$/.test(d.system_id || '')) return raus(400, 'Unbekanntes System.');\n    return weiter('system_weg', { id: d.system_id });\n  case 'zeit_speichern': {\n    const datum = String(d.datum || '');\n    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(datum)) return raus(400, 'Bitte wähle ein Datum.');\n    const zuMin = t => /^\\d{2}:\\d{2}$/.test(String(t || '')) ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) : null;\n    const v = zuMin(d.von), bi = zuMin(d.bis);\n    if (v === null || bi === null) return raus(400, 'Bitte gib Beginn und Ende als Uhrzeit ein.');\n    const pause = Math.max(0, Math.min(480, Math.round(Number(d.pause_min) || 0)));\n    const minuten = bi - v - pause;\n    if (minuten <= 0) return raus(400, 'Das Ende muss nach dem Beginn liegen (abzüglich Pause).');\n    if (minuten > 720) return raus(400, 'Mehr als 12 Stunden an einem Tag? Bitte prüf die Uhrzeiten.');\n    const alt = d.zeit_id ? zeiten.find(z => z.zeit_id === d.zeit_id) : null;\n    if (d.zeit_id && !alt) return raus(404, 'Diesen Eintrag gibt es nicht mehr.');\n    if (alt && alt.mitglied_id !== ich.mitglied_id && !istAdmin) return raus(403, 'Das ist nicht dein Eintrag.');\n    if (alt && alt.status === 'freigegeben' && !istAdmin) return raus(403, 'Dieser Eintrag ist schon freigegeben und kann nicht mehr geändert werden.');\n    const tagX = new Date(datum + 'T12:00:00Z');\n    if (tagX - Date.now() > 2 * 864e5) return raus(400, 'Zeiten für die Zukunft kannst du noch nicht eintragen.');\n    const taetigkeit = txt(d.taetigkeit, 500);\n    if (taetigkeit.length < 3) return raus(400, 'Schreib kurz dazu, was du gemacht hast.');\n    const aufgabe = aufgaben.find(a => a.aufgabe_id === d.aufgabe_id);\n    const row = { zeit_id: alt ? alt.zeit_id : neueId('z'), mitglied_id: alt ? alt.mitglied_id : ich.mitglied_id, datum, von: d.von, bis: d.bis,\n      pause_min: pause, minuten, taetigkeit, aufgabe_id: aufgabe ? aufgabe.aufgabe_id : '', projekt: PROJEKTE.includes(d.projekt) ? d.projekt : (aufgabe ? aufgabe.projekt : 'Sonstiges'),\n      kw: isoWoche(datum), status: alt && alt.status === 'eingereicht' ? 'eingereicht' : 'offen', geaendert: jetzt };\n    return weiter('zeit', { rows: [row], id: row.zeit_id });\n  }\n  case 'zeit_loeschen': {\n    const alt = zeiten.find(z => z.zeit_id === d.zeit_id);\n    if (!alt) return raus(404, 'Diesen Eintrag gibt es nicht mehr.');\n    if (alt.mitglied_id !== ich.mitglied_id && !istAdmin) return raus(403, 'Das ist nicht dein Eintrag.');\n    if (alt.status === 'freigegeben' && !istAdmin) return raus(403, 'Freigegebene Einträge können nicht gelöscht werden.');\n    return weiter('zeit_weg', { id: alt.zeit_id });\n  }\n  case 'woche_einreichen': {\n    const kw = String(d.kw || '');\n    const rows = zeiten.filter(z => z.mitglied_id === ich.mitglied_id && z.kw === kw && (z.status === 'offen' || z.status === 'abgelehnt'))\n      .map(z => ({ zeit_id: z.zeit_id, status: 'eingereicht', eingereicht_am: jetzt, geaendert: jetzt }));\n    if (!rows.length) return raus(400, 'In dieser Woche gibt es nichts mehr einzureichen.');\n    return weiter('zeit', { rows, id: kw });\n  }\n  case 'zeiten_pruefen': {\n    if (!istAdmin) return raus(403, 'Arbeitszeiten gibt Timo frei.');\n    const ent = d.entscheidung === 'freigegeben' ? 'freigegeben' : d.entscheidung === 'abgelehnt' ? 'abgelehnt' : '';\n    if (!ent) return raus(400, 'Bitte wähle Freigeben oder Zurückgeben.');\n    const rows = zeiten.filter(z => z.mitglied_id === d.mitglied_id && z.kw === d.kw && z.status !== 'freigegeben')\n      .map(z => ({ zeit_id: z.zeit_id, status: ent, freigegeben_von: ich.mitglied_id, freigegeben_am: jetzt, kommentar: txt(d.kommentar, 500), geaendert: jetzt }));\n    if (!rows.length) return raus(400, 'Für diese Woche ist nichts offen.');\n    return weiter('zeit', { rows, id: d.kw });\n  }\n  case 'projekt_speichern': {\n    const name = txt(d.name, 60);\n    if (name.length < 2) return raus(400, 'Bitte gib dem Projekt einen Namen.');\n    const alt = d.projekt_id ? projekte.find(p => p.projekt_id === d.projekt_id) : null;\n    if (d.projekt_id && !alt) return raus(404, 'Dieses Projekt gibt es nicht mehr.');\n    if (alt && !istDozent && alt.verantwortlich !== ich.mitglied_id) return raus(403, 'Bearbeiten können die zuständige Person, Timo, Kurt und Murat.');\n    const doppelt = projekte.find(p => p.name.toLowerCase() === name.toLowerCase() && (!alt || p.projekt_id !== alt.projekt_id));\n    if (doppelt) return raus(400, 'Ein Projekt mit diesem Namen gibt es schon.');\n    if (alt && alt.name !== name) {\n      const benutzt = aufgaben.some(a => a.projekt === alt.name) || zeiten.some(z => z.projekt === alt.name) || notizen.some(n => n.projekt === alt.name);\n      if (benutzt) return raus(400, 'Der Name wird schon in Aufgaben, Zeiten oder Notizen verwendet und kann deshalb nicht mehr geändert werden. Beschreibung, Status und Farbe kannst du ändern.');\n    }\n    const row = { projekt_id: alt ? alt.projekt_id : neueId('j'), name, beschreibung: txt(d.beschreibung, 2000),\n      status: ['aktiv', 'geplant', 'pausiert', 'abgeschlossen'].includes(d.status) ? d.status : 'aktiv',\n      farbe: /^#[0-9a-fA-F]{6}$/.test(String(d.farbe || '')) ? d.farbe : '#7B3FE4',\n      verantwortlich: mitgliedDa(d.verantwortlich) ? d.verantwortlich : ich.mitglied_id,\n      reihenfolge: alt ? (Number(alt.reihenfolge) || 50) : 50, geaendert: jetzt };\n    return weiter('projekt', { rows: [row], id: row.projekt_id });\n  }\n  case 'projekt_loeschen': {\n    if (!istAdmin) return raus(403, 'Projekte löscht Timo. Setz es sonst auf „abgeschlossen“.');\n    const alt = projekte.find(p => p.projekt_id === d.projekt_id);\n    if (!alt) return raus(404, 'Dieses Projekt gibt es nicht mehr.');\n    const benutzt = aufgaben.some(a => a.projekt === alt.name) || zeiten.some(z => z.projekt === alt.name) || notizen.some(n => n.projekt === alt.name);\n    if (benutzt) return raus(400, 'Das Projekt wird noch in Aufgaben, Zeiten oder Notizen verwendet. Setz es auf „abgeschlossen“.');\n    return weiter('projekt_weg', { id: alt.projekt_id });\n  }\n  case 'notiz_speichern': {\n    const titel = txt(d.titel, 160);\n    if (titel.length < 2) return raus(400, 'Bitte gib der Notiz einen Titel.');\n    const alt = d.notiz_id ? notizen.find(n => n.notiz_id === d.notiz_id) : null;\n    if (d.notiz_id && !alt) return raus(404, 'Diese Notiz gibt es nicht mehr.');\n    const doppelt = notizen.find(n => n.titel.toLowerCase() === titel.toLowerCase() && (!alt || n.notiz_id !== alt.notiz_id));\n    if (doppelt) return raus(400, 'Eine Notiz mit diesem Titel gibt es schon. Titel müssen eindeutig sein, damit Links [[Titel]] funktionieren.');\n    const row = { notiz_id: alt ? alt.notiz_id : neueId('n'), titel, inhalt: txt(d.inhalt, 50000),\n      projekt: PROJEKTE.includes(d.projekt) ? d.projekt : '', geaendert_von: ich.mitglied_id, geaendert: jetzt };\n    if (!alt) { row.autor = ich.mitglied_id; row.erstellt = jetzt; }\n    return weiter('notiz', { rows: [row], id: row.notiz_id });\n  }\n  case 'notiz_loeschen': {\n    const alt = notizen.find(n => n.notiz_id === d.notiz_id);\n    if (!alt) return raus(404, 'Diese Notiz gibt es nicht mehr.');\n    if (!istAdmin && alt.autor !== ich.mitglied_id) return raus(403, 'Löschen kann nur, wer die Notiz angelegt hat, oder Timo.');\n    return weiter('notiz_weg', { id: alt.notiz_id });\n  }\n  case 'mitglied_speichern': {\n    if (!istAdmin) return raus(403, 'Teammitglieder verwaltet Timo.');\n    const name = txt(d.name, 60);\n    if (name.length < 2) return raus(400, 'Bitte gib einen Namen ein.');\n    const alt = alle.find(m => m.mitglied_id === d.mitglied_id);\n    if (alt && alt.mitglied_id === ich.mitglied_id && d.rolle !== 'admin') return raus(400, 'Du kannst dir selbst die Admin-Rolle nicht nehmen.');\n    const row = { mitglied_id: alt ? alt.mitglied_id : neueId('m'), name, funktion: txt(d.funktion, 60),\n      rolle: ['admin', 'dozent', 'vertrieb', 'team'].includes(d.rolle) ? d.rolle : 'team' };\n    if (!alt) { row.status = 'eingeladen'; row.token = rnd(32); row.email = ''; row.telefon = ''; row.whatsapp_ok = false; }\n    else if (['aktiv', 'gesperrt', 'eingeladen'].includes(d.status) && alt.mitglied_id !== ich.mitglied_id) row.status = d.status;\n    if (alt && d.neuer_link === true) { row.token = rnd(32); if (alt.status === 'eingeladen') row.status = 'eingeladen'; }\n    return weiter('mitglied', { row, id: row.mitglied_id });\n  }\n}\nreturn raus(400, 'Unbekannte Aktion.');\n"
+			}
+		},
+		{
+			"id": "e01cee6e-e1c3-4ef9-a6f6-05ef39fb6753",
+			"name": "Was ist zu tun?",
+			"type": "n8n-nodes-base.switch",
+			"typeVersion": 3.4,
+			"position": [
+				896,
+				656
+			],
+			"parameters": {
+				"mode": "expression",
+				"numberOutputs": 15,
+				"output": "={{ $json.weiter }}"
+			}
+		},
+		{
+			"id": "881929b0-203c-4fa2-ac79-cd019cfc16bd",
+			"name": "Fehler melden",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				1120,
+				0
+			],
+			"parameters": {
+				"respondWith": "json",
+				"responseBody": "={{ JSON.stringify($json.antwort) }}",
+				"options": {
+					"responseCode": "={{ $json.code }}"
+				}
+			}
+		},
+		{
+			"id": "dd822639-b432-4b14-85d2-10fd7a990d45",
+			"name": "Social lesen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				1120,
+				192
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "get",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "ZYd3hUNmrsSHvuai",
+					"cachedResultName": "Team_Social"
+				},
+				"returnAll": true
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "81e7e449-677f-4cb8-9c2b-03b767c4b79d",
+			"name": "Systeme lesen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				1344,
+				192
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "get",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "XErTeLgu6wxbi3fp",
+					"cachedResultName": "Team_Systeme"
+				},
+				"returnAll": true
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "87ae51ca-267c-413e-9147-d859c2e9694f",
+			"name": "Lernstand lesen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				1568,
+				192
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "get",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "MeOCvarlfcZRze07",
+					"cachedResultName": "Kurs_Lernstand"
+				},
+				"returnAll": true
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "e302fdba-0471-48b6-a176-518cac8b388a",
+			"name": "Chatfragen lesen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				1792,
+				192
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "get",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "qjLbab6hzlKE3Dh7",
+					"cachedResultName": "Kurs_Chatfragen"
+				},
+				"returnAll": true
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "0fd8ec8a-dbfc-45ce-b92c-cd700cf81245",
+			"name": "Anfragen lesen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				2016,
+				192
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "get",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "KSj3gpnV3CIDUslg",
+					"cachedResultName": "Kurs_Anfragen"
+				},
+				"returnAll": true
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "fbe66712-2e61-466a-a0e1-c4e93780ff9c",
+			"name": "Antwort bauen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				2240,
+				192
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Baut die Antwort für das Portal. Was jemand sieht, hängt von der Rolle ab.\nconst p = $('Anfrage prüfen').first().json;\nconst ich = p.ich;\nconst istAdmin = ich.rolle === 'admin';\nconst istDozent = istAdmin || ich.rolle === 'dozent';\nconst rows = n => { try { return $(n).all().map(i => i.json).filter(r => r && Object.keys(r).length > 3); } catch (e) { return []; } };\nconst ohne = r => { const o = { ...r }; delete o.createdAt; delete o.updatedAt; delete o.id; return o; };\nconst alle = rows('Mitglieder lesen');\nconst voll = alle.find(m => m.mitglied_id === ich.mitglied_id) || {};\nconst meins = { mitglied_id: voll.mitglied_id, name: voll.name, rolle: voll.rolle, funktion: voll.funktion, status: voll.status, email: voll.email || '', telefon: voll.telefon || '', whatsapp_ok: voll.whatsapp_ok === true };\nif (voll.status !== 'aktiv') return [{ json: { antwort: { ok: true, setup: true, ich: meins } } }];\n\nconst mitglieder = alle.map(m => ({ mitglied_id: m.mitglied_id, name: m.name, rolle: m.rolle, funktion: m.funktion || '', status: m.status,\n  email: m.email || '', telefon: m.telefon || '', whatsapp_ok: m.whatsapp_ok === true, zuletzt_aktiv: m.zuletzt_aktiv || '',\n  ...(istAdmin ? { token: m.token } : {}) }));\n\nconst tage = d => d ? (Date.now() - new Date(d).getTime()) / 864e5 : 9999;\nconst lern = rows('Lernstand lesen').filter(r => r.teilnehmer_id);\nconst chat = rows('Chatfragen lesen');\nconst anfr = rows('Anfragen lesen');\nconst zaehl = (arr, f) => { const m = {}; for (const x of arr) { const k = f(x); if (k) m[k] = (m[k] || 0) + 1; } return Object.entries(m).sort((a, b) => b[1] - a[1]); };\nconst personen = new Set(lern.map(r => r.teilnehmer_id));\nconst kursName = k => ({ 'm11': 'Teil 1', 'm12': 'Teil 2', 'modul-1-1': 'Teil 1', 'modul-1-2': 'Teil 2' }[k] || k || '–');\nconst fehlerListe = [];\nfor (const r of lern) for (const f of String(r.check_fehler || '').split('|').map(s => s.trim()).filter(Boolean)) fehlerListe.push(f);\nconst kurs = {\n  teilnehmende: personen.size,\n  aktiv_7_tage: new Set(lern.filter(r => tage(r.zuletzt_aktiv) <= 7).map(r => r.teilnehmer_id)).size,\n  check_bestanden: lern.filter(r => r.check_bestanden === true).length,\n  fortschritt_schnitt: lern.length ? Math.round(lern.reduce((s, r) => s + (Number(r.fortschritt_prozent) || 0), 0) / lern.length) : 0,\n  je_teil: zaehl(lern, r => kursName(r.kurs)),\n  schritte: zaehl(lern, r => r.aktueller_schritt).slice(0, 12),\n  check_fehler: zaehl(fehlerListe.map(f => ({ f })), x => x.f).slice(0, 8),\n  fragen_gesamt: chat.length,\n  fragen_7_tage: chat.filter(c => tage(c.zeitpunkt) <= 7).length,\n  fragen_je_schritt: zaehl(chat, c => c.schritt).slice(0, 10),\n  namen_sichtbar: istDozent,\n  liste: istDozent ? lern.map(r => ({ name: r.name, email: r.email, kurs: kursName(r.kurs), fortschritt: r.fortschritt_prozent || 0, schritt: r.aktueller_schritt || '',\n    check: r.check_bestanden === true ? 'bestanden' : (r.check_versuche ? 'nicht bestanden' : 'offen'), zuletzt: r.zuletzt_aktiv || '' }))\n    .sort((a, b) => String(b.zuletzt).localeCompare(String(a.zuletzt))) : [],\n  fragen: istDozent ? chat.sort((a, b) => String(b.zeitpunkt).localeCompare(String(a.zeitpunkt))).slice(0, 25)\n    .map(c => ({ zeit: c.zeitpunkt, name: c.name, schritt: c.schritt, frage: String(c.frage || '').slice(0, 400) })) : []\n};\nconst anfragen = anfr.filter(a => istDozent || a.typ !== 'zugang').sort((a, b) => String(b.eingegangen).localeCompare(String(a.eingegangen)))\n  .map(a => ({ typ: a.typ, name: a.name, firma: a.firma, email: a.email, telefon: a.telefon, mitarbeitende: a.mitarbeitende, server: a.server,\n    zeitrahmen: a.zeitrahmen, nachricht: String(a.nachricht || '').slice(0, 1500), status: a.status, eingegangen: a.eingegangen, kurs: a.kurs }));\nreturn [{ json: { antwort: { ok: true, ich: meins, mitglieder,\n  aufgaben: rows('Aufgaben lesen').map(ohne), social: rows('Social lesen').map(ohne), systeme: rows('Systeme lesen').map(ohne),\n  zeiten: rows('Zeiten lesen').filter(z => istAdmin || z.mitglied_id === ich.mitglied_id).filter(z => (Date.now() - new Date(z.datum + 'T12:00:00Z')) < 200 * 864e5).map(ohne),\n  projekte: rows('Projekte lesen').map(ohne).sort((x, y) => (Number(x.reihenfolge) || 50) - (Number(y.reihenfolge) || 50) || String(x.name).localeCompare(String(y.name))),\n  notizen: rows('Notizen lesen').map(ohne),\n  kurs, anfragen, stand: new Date().toISOString() } } }];\n"
+			}
+		},
+		{
+			"id": "27d21ff0-b7d5-44da-884c-bd6602e55210",
+			"name": "Daten senden",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				2464,
+				192
+			],
+			"parameters": {
+				"respondWith": "json",
+				"responseBody": "={{ JSON.stringify($json.antwort) }}",
+				"options": {
+					"responseHeaders": {
+						"entries": [
+							{
+								"name": "Cache-Control",
+								"value": "no-store"
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"id": "a5560598-4328-44f4-9cc5-d91b1ffe90e7",
+			"name": "Zeile Mitglied",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1120,
+				384
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "return [{ json: $input.first().json.row }];"
+			}
+		},
+		{
+			"id": "13735e96-6b0d-4738-8e13-7b225fea05eb",
+			"name": "Mitglied speichern",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				1344,
+				384
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "upsert",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "mb3Tin9uLzAPwlMx",
+					"cachedResultName": "Team_Mitglieder"
+				},
+				"matchType": "allConditions",
+				"filters": {
+					"conditions": [
+						{
+							"keyName": "mitglied_id",
+							"condition": "eq",
+							"keyValue": "={{ $json.mitglied_id }}"
+						}
+					]
+				},
+				"columns": {
+					"mappingMode": "autoMapInputData",
+					"value": {},
+					"matchingColumns": [],
+					"schema": []
+				},
+				"options": {}
+			}
+		},
+		{
+			"id": "dc4bd8db-a65f-4798-a649-0a453f17271f",
+			"name": "Gespeichert (Mitglied)",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				1568,
+				384
+			],
+			"parameters": {
+				"respondWith": "json",
+				"responseBody": "={{ JSON.stringify({ ok: true, id: $('Anfrage prüfen').first().json.id }) }}",
+				"options": {}
+			}
+		},
+		{
+			"id": "4fbd606b-9fa8-43ab-8f20-106c01db4c19",
+			"name": "Zeile Aufgabe",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1120,
+				576
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "return [{ json: $input.first().json.row }];"
+			}
+		},
+		{
+			"id": "38124fa0-da9c-4645-82d9-02fbd719b60f",
+			"name": "Aufgabe speichern",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				1344,
+				576
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "upsert",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "6DDIX1Gg5npfCiAO",
+					"cachedResultName": "Team_Aufgaben"
+				},
+				"matchType": "allConditions",
+				"filters": {
+					"conditions": [
+						{
+							"keyName": "aufgabe_id",
+							"condition": "eq",
+							"keyValue": "={{ $json.aufgabe_id }}"
+						}
+					]
+				},
+				"columns": {
+					"mappingMode": "autoMapInputData",
+					"value": {},
+					"matchingColumns": [],
+					"schema": []
+				},
+				"options": {}
+			}
+		},
+		{
+			"id": "df56672b-f76e-4ecf-9240-06918b791320",
+			"name": "WhatsApp schicken?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				1568,
+				576
+			],
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "loose"
+					},
+					"conditions": [
+						{
+							"leftValue": "={{ $('Anfrage prüfen').first().json.benachrichtigen }}",
+							"operator": {
+								"type": "boolean",
+								"operation": "true",
+								"singleValue": true
+							}
+						}
+					],
+					"combinator": "and"
+				}
+			}
+		},
+		{
+			"id": "37eab514-eced-4eb5-9620-0236e2ca2c56",
+			"name": "WhatsApp an zuständige Person",
+			"type": "n8n-nodes-base.whatsApp",
+			"typeVersion": 1.1,
+			"position": [
+				1792,
+				480
+			],
+			"parameters": {
+				"resource": "message",
+				"operation": "sendTemplate",
+				"phoneNumberId": "HIER_PHONE_NUMBER_ID_EINTRAGEN",
+				"recipientPhoneNumber": "={{ $('Anfrage prüfen').first().json.nachricht.an }}",
+				"template": "neue_aufgabe|de",
+				"components": {
+					"component": [
+						{
+							"type": "body",
+							"bodyParameters": {
+								"parameter": [
+									{
+										"type": "text",
+										"text": "={{ $('Anfrage prüfen').first().json.nachricht.name }}"
+									},
+									{
+										"type": "text",
+										"text": "={{ $('Anfrage prüfen').first().json.nachricht.titel }}"
+									},
+									{
+										"type": "text",
+										"text": "={{ $('Anfrage prüfen').first().json.nachricht.prio }}"
+									},
+									{
+										"type": "text",
+										"text": "={{ $('Anfrage prüfen').first().json.nachricht.deadline }}"
+									},
+									{
+										"type": "text",
+										"text": "={{ $('Anfrage prüfen').first().json.nachricht.von }}"
+									}
+								]
+							}
+						}
+					]
+				}
+			},
+			"onError": "continueRegularOutput",
+			"webhookId": "4c4aa388-083e-4a48-bf48-88bf36b3efe3",
+			"disabled": true
+		},
+		{
+			"id": "a157e8ec-345e-4732-9165-bd9cf1150eff",
+			"name": "Gespeichert (Aufgabe)",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				2016,
+				576
+			],
+			"parameters": {
+				"respondWith": "json",
+				"responseBody": "={{ JSON.stringify({ ok: true, id: $('Anfrage prüfen').first().json.id }) }}",
+				"options": {}
+			}
+		},
+		{
+			"id": "7a2242a0-d1be-4c07-9730-1f1e45374b6c",
+			"name": "Zeile Social",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1120,
+				768
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "return [{ json: $input.first().json.row }];"
+			}
+		},
+		{
+			"id": "52754707-a554-4100-9eac-dec44de16e6f",
+			"name": "Beitrag speichern",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				1344,
+				768
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "upsert",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "ZYd3hUNmrsSHvuai",
+					"cachedResultName": "Team_Social"
+				},
+				"matchType": "allConditions",
+				"filters": {
+					"conditions": [
+						{
+							"keyName": "post_id",
+							"condition": "eq",
+							"keyValue": "={{ $json.post_id }}"
+						}
+					]
+				},
+				"columns": {
+					"mappingMode": "autoMapInputData",
+					"value": {},
+					"matchingColumns": [],
+					"schema": []
+				},
+				"options": {}
+			}
+		},
+		{
+			"id": "5fe05c91-7403-4219-a80c-1744f840f2ed",
+			"name": "Gespeichert (Social)",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				1568,
+				768
+			],
+			"parameters": {
+				"respondWith": "json",
+				"responseBody": "={{ JSON.stringify({ ok: true, id: $('Anfrage prüfen').first().json.id }) }}",
+				"options": {}
+			}
+		},
+		{
+			"id": "51bb92bc-32ef-489d-9d5b-aa4dba97f9f4",
+			"name": "Zeile System",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1120,
+				960
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "return [{ json: $input.first().json.row }];"
+			}
+		},
+		{
+			"id": "c8fa0875-876b-4f9a-9a22-b943a03b2f5c",
+			"name": "System speichern",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				1344,
+				960
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "upsert",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "XErTeLgu6wxbi3fp",
+					"cachedResultName": "Team_Systeme"
+				},
+				"matchType": "allConditions",
+				"filters": {
+					"conditions": [
+						{
+							"keyName": "system_id",
+							"condition": "eq",
+							"keyValue": "={{ $json.system_id }}"
+						}
+					]
+				},
+				"columns": {
+					"mappingMode": "autoMapInputData",
+					"value": {},
+					"matchingColumns": [],
+					"schema": []
+				},
+				"options": {}
+			}
+		},
+		{
+			"id": "214145ec-6bf3-4092-aa41-5005beaf4a42",
+			"name": "Gespeichert (System)",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				1568,
+				960
+			],
+			"parameters": {
+				"respondWith": "json",
+				"responseBody": "={{ JSON.stringify({ ok: true, id: $('Anfrage prüfen').first().json.id }) }}",
+				"options": {}
+			}
+		},
+		{
+			"id": "868b00a1-dd6d-49de-bd08-aa06746c4c13",
+			"name": "Aufgabe löschen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				1120,
+				1152
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "deleteRows",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "6DDIX1Gg5npfCiAO",
+					"cachedResultName": "Team_Aufgaben"
+				},
+				"matchType": "allConditions",
+				"filters": {
+					"conditions": [
+						{
+							"keyName": "aufgabe_id",
+							"condition": "eq",
+							"keyValue": "={{ $('Anfrage prüfen').first().json.id }}"
+						}
+					]
+				},
+				"options": {}
+			}
+		},
+		{
+			"id": "59954ecd-d2d9-4a9a-a6ea-8c830681503f",
+			"name": "Gelöscht (Aufgabe)",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				1344,
+				1152
+			],
+			"parameters": {
+				"respondWith": "json",
+				"responseBody": "={{ JSON.stringify({ ok: true, id: $('Anfrage prüfen').first().json.id }) }}",
+				"options": {}
+			}
+		},
+		{
+			"id": "ca62dda8-880a-4b9f-a3a9-ba2aa8577b65",
+			"name": "Beitrag löschen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				1120,
+				1344
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "deleteRows",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "ZYd3hUNmrsSHvuai",
+					"cachedResultName": "Team_Social"
+				},
+				"matchType": "allConditions",
+				"filters": {
+					"conditions": [
+						{
+							"keyName": "post_id",
+							"condition": "eq",
+							"keyValue": "={{ $('Anfrage prüfen').first().json.id }}"
+						}
+					]
+				},
+				"options": {}
+			}
+		},
+		{
+			"id": "dc0c6678-9843-47da-8433-78824ae776e3",
+			"name": "Gelöscht (Social)",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				1344,
+				1344
+			],
+			"parameters": {
+				"respondWith": "json",
+				"responseBody": "={{ JSON.stringify({ ok: true, id: $('Anfrage prüfen').first().json.id }) }}",
+				"options": {}
+			}
+		},
+		{
+			"id": "59a3cde8-81ff-4e27-a339-356b27a5f202",
+			"name": "System löschen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				1120,
+				1536
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "deleteRows",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "XErTeLgu6wxbi3fp",
+					"cachedResultName": "Team_Systeme"
+				},
+				"matchType": "allConditions",
+				"filters": {
+					"conditions": [
+						{
+							"keyName": "system_id",
+							"condition": "eq",
+							"keyValue": "={{ $('Anfrage prüfen').first().json.id }}"
+						}
+					]
+				},
+				"options": {}
+			}
+		},
+		{
+			"id": "131640e9-d4bd-41a2-80b4-c0abbc1e0428",
+			"name": "Gelöscht (System)",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				1344,
+				1536
+			],
+			"parameters": {
+				"respondWith": "json",
+				"responseBody": "={{ JSON.stringify({ ok: true, id: $('Anfrage prüfen').first().json.id }) }}",
+				"options": {}
+			}
+		},
+		{
+			"id": "76913bc0-92fc-420c-8713-3fc87bf033e0",
+			"name": "Zeiten lesen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				560,
+				300
+			],
+			"parameters": {
+				"dataTableId": {
+					"__rl": true,
+					"cachedResultName": "Team_Zeiten",
+					"mode": "id",
+					"value": "8hbMkRV7TCBEgJEq"
+				},
+				"operation": "get",
+				"resource": "row",
+				"returnAll": true
+			},
+			"alwaysOutputData": true,
+			"executeOnce": true
+		},
+		{
+			"id": "e092942c-2742-4cee-881f-3f9984174388",
+			"name": "Zeilen Zeit",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1300,
+				1500
+			],
+			"parameters": {
+				"jsCode": "return $input.first().json.rows.map(r => ({ json: r }));",
+				"language": "javaScript",
+				"mode": "runOnceForAllItems"
+			}
+		},
+		{
+			"id": "466f48e9-da59-45ea-97cb-1d5054ab1cfd",
+			"name": "Zeit speichern",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				1520,
+				1500
+			],
+			"parameters": {
+				"columns": {
+					"mappingMode": "autoMapInputData",
+					"matchingColumns": [],
+					"schema": [],
+					"value": {}
+				},
+				"dataTableId": {
+					"__rl": true,
+					"cachedResultName": "Team_Zeiten",
+					"mode": "id",
+					"value": "8hbMkRV7TCBEgJEq"
+				},
+				"filters": {
+					"conditions": [
+						{
+							"condition": "eq",
+							"keyName": "zeit_id",
+							"keyValue": "={{ $json.zeit_id }}"
+						}
+					]
+				},
+				"matchType": "allConditions",
+				"operation": "upsert",
+				"options": {},
+				"resource": "row"
+			}
+		},
+		{
+			"id": "d76be306-e31c-428b-99b2-aedf1540929e",
+			"name": "Gespeichert (Zeit)",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				1740,
+				1500
+			],
+			"parameters": {
+				"options": {},
+				"respondWith": "json",
+				"responseBody": "={{ JSON.stringify({ ok: true, id: $('Anfrage prüfen').first().json.id }) }}"
+			},
+			"executeOnce": true
+		},
+		{
+			"id": "4331e621-fb69-4a13-be20-f3f506d3588c",
+			"name": "Zeit löschen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				1300,
+				1700
+			],
+			"parameters": {
+				"dataTableId": {
+					"__rl": true,
+					"cachedResultName": "Team_Zeiten",
+					"mode": "id",
+					"value": "8hbMkRV7TCBEgJEq"
+				},
+				"filters": {
+					"conditions": [
+						{
+							"condition": "eq",
+							"keyName": "zeit_id",
+							"keyValue": "={{ $('Anfrage prüfen').first().json.id }}"
+						}
+					]
+				},
+				"matchType": "allConditions",
+				"operation": "deleteRows",
+				"options": {},
+				"resource": "row"
+			}
+		},
+		{
+			"id": "12a89250-9d23-4af3-b197-04b3edd5538b",
+			"name": "Gelöscht (Zeit)",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				1520,
+				1700
+			],
+			"parameters": {
+				"options": {},
+				"respondWith": "json",
+				"responseBody": "={{ JSON.stringify({ ok: true, id: $('Anfrage prüfen').first().json.id }) }}"
+			}
+		},
+		{
+			"id": "75318c13-4c46-43b4-8e08-8e6a71a2a973",
+			"name": "Projekte lesen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				680,
+				300
+			],
+			"parameters": {
+				"dataTableId": {
+					"__rl": true,
+					"cachedResultName": "Team_Projekte",
+					"mode": "id",
+					"value": "TV8RDdAJbc0OWVu2"
+				},
+				"operation": "get",
+				"resource": "row",
+				"returnAll": true
+			},
+			"alwaysOutputData": true,
+			"executeOnce": true
+		},
+		{
+			"id": "eedb6cc8-9c17-4e9c-af8f-1660b168922f",
+			"name": "Notizen lesen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				800,
+				300
+			],
+			"parameters": {
+				"dataTableId": {
+					"__rl": true,
+					"cachedResultName": "Team_Notizen",
+					"mode": "id",
+					"value": "3nV0wcDnJTIhJYU6"
+				},
+				"operation": "get",
+				"resource": "row",
+				"returnAll": true
+			},
+			"alwaysOutputData": true,
+			"executeOnce": true
+		},
+		{
+			"id": "e4f16384-a46a-47d7-b2c7-0769c3ab3bf2",
+			"name": "Zeilen Projekt",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1300,
+				1900
+			],
+			"parameters": {
+				"jsCode": "return $input.first().json.rows.map(r => ({ json: r }));",
+				"language": "javaScript",
+				"mode": "runOnceForAllItems"
+			}
+		},
+		{
+			"id": "ddfea726-5903-40bb-b1b0-fe59b75cfa89",
+			"name": "Projekt speichern",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				1520,
+				1900
+			],
+			"parameters": {
+				"columns": {
+					"mappingMode": "autoMapInputData",
+					"matchingColumns": [],
+					"schema": [],
+					"value": {}
+				},
+				"dataTableId": {
+					"__rl": true,
+					"cachedResultName": "Team_Projekte",
+					"mode": "id",
+					"value": "TV8RDdAJbc0OWVu2"
+				},
+				"filters": {
+					"conditions": [
+						{
+							"condition": "eq",
+							"keyName": "projekt_id",
+							"keyValue": "={{ $json.projekt_id }}"
+						}
+					]
+				},
+				"matchType": "allConditions",
+				"operation": "upsert",
+				"options": {},
+				"resource": "row"
+			}
+		},
+		{
+			"id": "6fda2fdc-5c30-4d72-b18a-9e93cd2b40bb",
+			"name": "Gespeichert (Projekt)",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				1740,
+				1900
+			],
+			"parameters": {
+				"options": {},
+				"respondWith": "json",
+				"responseBody": "={{ JSON.stringify({ ok: true, id: $('Anfrage prüfen').first().json.id }) }}"
+			},
+			"executeOnce": true
+		},
+		{
+			"id": "3de04a4d-f7f4-4c0b-bb1d-4a415c28f4fe",
+			"name": "Projekt löschen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				1300,
+				2100
+			],
+			"parameters": {
+				"dataTableId": {
+					"__rl": true,
+					"cachedResultName": "Team_Projekte",
+					"mode": "id",
+					"value": "TV8RDdAJbc0OWVu2"
+				},
+				"filters": {
+					"conditions": [
+						{
+							"condition": "eq",
+							"keyName": "projekt_id",
+							"keyValue": "={{ $('Anfrage prüfen').first().json.id }}"
+						}
+					]
+				},
+				"matchType": "allConditions",
+				"operation": "deleteRows",
+				"options": {},
+				"resource": "row"
+			}
+		},
+		{
+			"id": "7f88c016-95e7-4808-bf34-0f3c9866f4d1",
+			"name": "Gelöscht (Projekt)",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				1520,
+				2100
+			],
+			"parameters": {
+				"options": {},
+				"respondWith": "json",
+				"responseBody": "={{ JSON.stringify({ ok: true, id: $('Anfrage prüfen').first().json.id }) }}"
+			}
+		},
+		{
+			"id": "0cbe6dce-f226-4714-81e0-596596123db8",
+			"name": "Zeilen Notiz",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1300,
+				2300
+			],
+			"parameters": {
+				"jsCode": "return $input.first().json.rows.map(r => ({ json: r }));",
+				"language": "javaScript",
+				"mode": "runOnceForAllItems"
+			}
+		},
+		{
+			"id": "b2dc34b1-f4de-456c-8695-2d15aef56e24",
+			"name": "Notiz speichern",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				1520,
+				2300
+			],
+			"parameters": {
+				"columns": {
+					"mappingMode": "autoMapInputData",
+					"matchingColumns": [],
+					"schema": [],
+					"value": {}
+				},
+				"dataTableId": {
+					"__rl": true,
+					"cachedResultName": "Team_Notizen",
+					"mode": "id",
+					"value": "3nV0wcDnJTIhJYU6"
+				},
+				"filters": {
+					"conditions": [
+						{
+							"condition": "eq",
+							"keyName": "notiz_id",
+							"keyValue": "={{ $json.notiz_id }}"
+						}
+					]
+				},
+				"matchType": "allConditions",
+				"operation": "upsert",
+				"options": {},
+				"resource": "row"
+			}
+		},
+		{
+			"id": "583f25e4-d436-44cd-8cdd-2598133cb49f",
+			"name": "Gespeichert (Notiz)",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				1740,
+				2300
+			],
+			"parameters": {
+				"options": {},
+				"respondWith": "json",
+				"responseBody": "={{ JSON.stringify({ ok: true, id: $('Anfrage prüfen').first().json.id }) }}"
+			},
+			"executeOnce": true
+		},
+		{
+			"id": "6aec8c01-f875-47e0-abf5-6903e513a0dd",
+			"name": "Notiz löschen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				1300,
+				2500
+			],
+			"parameters": {
+				"dataTableId": {
+					"__rl": true,
+					"cachedResultName": "Team_Notizen",
+					"mode": "id",
+					"value": "3nV0wcDnJTIhJYU6"
+				},
+				"filters": {
+					"conditions": [
+						{
+							"condition": "eq",
+							"keyName": "notiz_id",
+							"keyValue": "={{ $('Anfrage prüfen').first().json.id }}"
+						}
+					]
+				},
+				"matchType": "allConditions",
+				"operation": "deleteRows",
+				"options": {},
+				"resource": "row"
+			}
+		},
+		{
+			"id": "e5733668-d990-472f-b78d-106b1ada12f5",
+			"name": "Gelöscht (Notiz)",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				1520,
+				2500
+			],
+			"parameters": {
+				"options": {},
+				"respondWith": "json",
+				"responseBody": "={{ JSON.stringify({ ok: true, id: $('Anfrage prüfen').first().json.id }) }}"
+			}
+		}
+	],
+	"connections": {
+		"Team-API": {
+			"main": [
+				[
+					{
+						"node": "Mitglieder lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Mitglieder lesen": {
+			"main": [
+				[
+					{
+						"node": "Aufgaben lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Anfrage prüfen": {
+			"main": [
+				[
+					{
+						"node": "Was ist zu tun?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Was ist zu tun?": {
+			"main": [
+				[
+					{
+						"node": "Fehler melden",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Social lesen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Zeile Mitglied",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Zeile Aufgabe",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Zeile Social",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Zeile System",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Aufgabe löschen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Beitrag löschen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "System löschen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Zeilen Zeit",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Zeit löschen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Zeilen Projekt",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Projekt löschen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Zeilen Notiz",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Notiz löschen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Social lesen": {
+			"main": [
+				[
+					{
+						"node": "Systeme lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Systeme lesen": {
+			"main": [
+				[
+					{
+						"node": "Lernstand lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Lernstand lesen": {
+			"main": [
+				[
+					{
+						"node": "Chatfragen lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Chatfragen lesen": {
+			"main": [
+				[
+					{
+						"node": "Anfragen lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Anfragen lesen": {
+			"main": [
+				[
+					{
+						"node": "Antwort bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Antwort bauen": {
+			"main": [
+				[
+					{
+						"node": "Daten senden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Zeile Mitglied": {
+			"main": [
+				[
+					{
+						"node": "Mitglied speichern",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Mitglied speichern": {
+			"main": [
+				[
+					{
+						"node": "Gespeichert (Mitglied)",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Zeile Aufgabe": {
+			"main": [
+				[
+					{
+						"node": "Aufgabe speichern",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Aufgabe speichern": {
+			"main": [
+				[
+					{
+						"node": "WhatsApp schicken?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"WhatsApp schicken?": {
+			"main": [
+				[
+					{
+						"node": "WhatsApp an zuständige Person",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Gespeichert (Aufgabe)",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"WhatsApp an zuständige Person": {
+			"main": [
+				[
+					{
+						"node": "Gespeichert (Aufgabe)",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Zeile Social": {
+			"main": [
+				[
+					{
+						"node": "Beitrag speichern",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Beitrag speichern": {
+			"main": [
+				[
+					{
+						"node": "Gespeichert (Social)",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Zeile System": {
+			"main": [
+				[
+					{
+						"node": "System speichern",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"System speichern": {
+			"main": [
+				[
+					{
+						"node": "Gespeichert (System)",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Aufgabe löschen": {
+			"main": [
+				[
+					{
+						"node": "Gelöscht (Aufgabe)",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Beitrag löschen": {
+			"main": [
+				[
+					{
+						"node": "Gelöscht (Social)",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"System löschen": {
+			"main": [
+				[
+					{
+						"node": "Gelöscht (System)",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Aufgaben lesen": {
+			"main": [
+				[
+					{
+						"node": "Zeiten lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Zeilen Zeit": {
+			"main": [
+				[
+					{
+						"node": "Zeit speichern",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Zeit speichern": {
+			"main": [
+				[
+					{
+						"node": "Gespeichert (Zeit)",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Zeit löschen": {
+			"main": [
+				[
+					{
+						"node": "Gelöscht (Zeit)",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Zeiten lesen": {
+			"main": [
+				[
+					{
+						"node": "Projekte lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Projekte lesen": {
+			"main": [
+				[
+					{
+						"node": "Notizen lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Notizen lesen": {
+			"main": [
+				[
+					{
+						"node": "Anfrage prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Zeilen Projekt": {
+			"main": [
+				[
+					{
+						"node": "Projekt speichern",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Projekt speichern": {
+			"main": [
+				[
+					{
+						"node": "Gespeichert (Projekt)",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Projekt löschen": {
+			"main": [
+				[
+					{
+						"node": "Gelöscht (Projekt)",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Zeilen Notiz": {
+			"main": [
+				[
+					{
+						"node": "Notiz speichern",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Notiz speichern": {
+			"main": [
+				[
+					{
+						"node": "Gespeichert (Notiz)",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Notiz löschen": {
+			"main": [
+				[
+					{
+						"node": "Gelöscht (Notiz)",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

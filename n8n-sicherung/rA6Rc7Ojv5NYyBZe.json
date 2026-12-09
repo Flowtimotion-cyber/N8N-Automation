@@ -1,0 +1,1155 @@
+{
+	"id": "rA6Rc7Ojv5NYyBZe",
+	"name": "TEAM: Social-Upload",
+	"active": false,
+	"isArchived": true,
+	"versionId": "4c4ce204-de6c-4dab-880d-d423fefecbd8",
+	"updatedAt": "2026-10-28T17:37:57.000Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "50ff2a9a-965e-4609-8b95-27638263d9b6",
+			"name": "Social-API",
+			"type": "n8n-nodes-base.webhook",
+			"typeVersion": 2.1,
+			"position": [
+				0,
+				672
+			],
+			"parameters": {
+				"httpMethod": "POST",
+				"path": "team-social",
+				"responseMode": "responseNode",
+				"options": {
+					"allowedOrigins": "https://flowtimotion-cyber.github.io"
+				}
+			},
+			"webhookId": "d7d63a17-a01e-4d06-903c-ba8d655985ef"
+		},
+		{
+			"id": "8898e1c3-e49a-4b1c-829e-9d9250929312",
+			"name": "Eingang",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				224,
+				672
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "let b = $('Social-API').first().json.body || {};\nif (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { b = {}; } }\nconst t = String(b.token || '');\nreturn [{ json: { token: /^[a-f0-9]{20,64}$/.test(t) ? t : 'ungueltig', aktion: String(b.aktion || ''), daten: (b.daten && typeof b.daten === 'object') ? b.daten : {} } }];"
+			}
+		},
+		{
+			"id": "800647ec-0176-475e-a3d7-13340c99fe7b",
+			"name": "Mitglied prüfen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				448,
+				672
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "=https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_mitglieder?select=mitglied_id,name,rolle,status,typ&token=eq.{{ $json.token }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 15000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true,
+			"onError": "continueRegularOutput"
+		},
+		{
+			"id": "14517576-9664-46e9-bd59-c10b03ee9125",
+			"name": "Anfrage prüfen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				672,
+				672
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "// Social: Logik für „Eigenes Video hochladen“ und „Ideen & starke Mitbewerber-Posts“ im Team-Portal\n// (n8n-Workflow „TEAM: Social-Upload“, Webhook team-social). Läuft im n8n-Code-Knoten (eingebettet von\n// social/n8n/bauen-social.mjs) und in Node (Tests). Kein Netzwerk, kein require.\n\nconst SOCIAL_AKTIONEN = ['laden', 'idee_speichern', 'idee_loeschen', 'idee_bild_url', 'upload_url', 'upload_status', 'upload_loeschen'];\nconst AGENT_AKTIONEN = ['laden', 'upload_status'];           // Agenten (Medien-Cutter) lesen und melden den Stand\nconst KANAELE = ['LinkedIn', 'Instagram', 'YouTube', 'TikTok', 'Facebook', 'Sonstiges'];\nconst IDEE_STATUS = ['neu', 'geprüft', 'umgesetzt', 'verworfen'];\nconst UPLOAD_STATUS = ['hochgeladen', 'beauftragt', 'geschnitten', 'fehler'];\nconst VIDEO_ENDUNGEN = ['mp4', 'mov', 'webm', 'mkv', 'm4v'];\nconst BILD_ENDUNGEN = ['jpg', 'jpeg', 'png', 'webp', 'gif'];\nconst MAX_BYTES = 2 * 1024 * 1024 * 1024;                     // 2 GB, wie der Bucket „medien-roh“\nconst MAX_BILD_BYTES = 20 * 1024 * 1024;                      // 20 MB je Bild im Bucket „social-ideen“\nconst BUCKET = 'medien-roh';                                   // privat: Rohvideos\nconst BILD_BUCKET = 'social-ideen';                            // öffentlich: Bilder zu Ideen (Screenshots fremder Beiträge, eigene Motive)\nconst BILD_PFAD_RE = /^ideen\\/\\d{4}\\/\\d{2}\\/bild_[a-z0-9]{6,30}_[A-Za-z0-9._-]{1,80}$/;\n\nconst txt = (v, n) => String(v == null ? '' : v).replace(/\\r\\n/g, '\\n').trim().slice(0, n);\nconst rnd = n => { let s = ''; while (s.length < n) s += Math.random().toString(36).slice(2); return s.slice(0, n); };\nconst fehler = (code, text) => ({ aktion: 'fehler', code, antwort: { ok: false, fehler: text } });\n\n/** Neue ID im Portal-Format: Präfix_Zeit36Zufall6 (wie neueId in der Portal-API). */\nfunction neueId(praefix) { return praefix + '_' + Date.now().toString(36) + rnd(6); }\n\n/** Nur https-Links zu Beiträgen, Profilen, Artikeln. Kein javascript:, keine Mailadressen. */\nfunction linkGueltig(u) {\n  const s = String(u || '').trim();\n  if (s.length < 12 || s.length > 1000) return false;\n  try { const x = new URL(s); return x.protocol === 'https:' && !!x.hostname.includes('.'); } catch (e) { return false; }\n}\n\n/** Dateiname für den Bucket: nur Buchstaben, Ziffern, Punkt, Minus, Unterstrich. Umlaute werden ersetzt. */\nfunction sicherDateiname(name) {\n  const s = String(name || '').trim().replace(/[äÄ]/g, 'ae').replace(/[öÖ]/g, 'oe').replace(/[üÜ]/g, 'ue').replace(/ß/g, 'ss')\n    .replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 80);\n  return s || 'video';\n}\n\n/** Endung einer Datei (klein, ohne Punkt). */\nfunction endung(name) { const m = /\\.([A-Za-z0-9]{2,5})$/.exec(String(name || '')); return m ? m[1].toLowerCase() : ''; }\n\n/** Pfad im Bucket: JJJJ/MM/<upload_id>_<dateiname>. */\nfunction uploadPfad(uploadId, dateiname, jetzt) {\n  const d = new Date(Number(jetzt) || Date.now());\n  return d.getUTCFullYear() + '/' + String(d.getUTCMonth() + 1).padStart(2, '0') + '/' + uploadId + '_' + sicherDateiname(dateiname);\n}\n\n/** Anfrage aus dem Portal prüfen. ich = Zeile aus team_mitglieder (oder null). Liefert die Daten für die Knoten. */\nfunction socialAnfrage(ich, aktion, daten, jetzt) {\n  const d = daten && typeof daten === 'object' ? daten : {};\n  if (!ich || !ich.mitglied_id || ich.status === 'gesperrt') return fehler(401, 'Dein Zugang ist ungültig. Bitte lade das Portal neu.');\n  if (!SOCIAL_AKTIONEN.includes(aktion)) return fehler(400, 'Unbekannte Aktion.');\n  const agent = ich.typ === 'agent' || ich.rolle === 'agent';\n  if (agent && !AGENT_AKTIONEN.includes(aktion)) return fehler(403, 'Agenten lesen hier nur und melden den Stand ihrer Aufträge.');\n  const wer = ich.mitglied_id;\n  const r = { aktion, wer, mitglied_id: wer, admin: ich.rolle === 'admin' };\n\n  if (aktion === 'laden') return r;\n\n  if (aktion === 'idee_speichern') {\n    // Drei Arten: Link zu einem starken Beitrag, Freitext-Idee ohne Link, Bild (Screenshot oder eigenes Motiv). Mindestens eins davon.\n    const link = txt(d.link, 1000);\n    if (link && !linkGueltig(link)) return fehler(400, 'Der Link muss vollständig sein und mit https beginnen (Beitrag, Reel, Artikel oder Profil).');\n    const bild_pfad = BILD_PFAD_RE.test(String(d.bild_pfad || '')) ? String(d.bild_pfad) : '';\n    const titel = txt(d.titel, 200), warum_stark = txt(d.warum_stark, 2000), thema_fuer_uns = txt(d.thema_fuer_uns, 500);\n    if (!link && !bild_pfad && !titel && !warum_stark) return fehler(400, 'Bitte einen Link einfügen, ein Bild hochladen oder die Idee kurz beschreiben.');\n    const art = bild_pfad ? 'bild' : (link ? 'link' : 'idee');\n    const status = IDEE_STATUS.includes(d.status) ? d.status : 'neu';\n    const kanal = KANAELE.includes(d.kanal) ? d.kanal : (link ? kanalAusLink(link) : 'Sonstiges');\n    const id = /^idee_[a-z0-9]{6,30}$/.test(String(d.idee_id || '')) ? String(d.idee_id) : neueId('idee');\n    r.idee = { idee_id: id, art, link, bild_pfad, titel, quelle: txt(d.quelle, 200), kanal, warum_stark, thema_fuer_uns, status,\n      post_id: /^p_[a-z0-9]{6,30}$/.test(String(d.post_id || '')) ? String(d.post_id) : '' };\n    if (!r.idee.titel) r.idee.titel = link ? titelAusLink(link) : (warum_stark.slice(0, 80) || (bild_pfad ? 'Bild' : 'Idee'));\n    return r;\n  }\n  if (aktion === 'idee_loeschen') {\n    if (!/^idee_[a-z0-9]{6,30}$/.test(String(d.idee_id || ''))) return fehler(400, 'Idee nicht gefunden.');\n    r.idee_id = String(d.idee_id);\n    return r;\n  }\n  if (aktion === 'idee_bild_url') {\n    const dateiname = txt(d.dateiname, 200);\n    const groesse = Number(d.groesse) || 0;\n    const e = endung(dateiname);\n    if (!BILD_ENDUNGEN.includes(e)) return fehler(400, 'Bitte eine Bilddatei wählen (' + BILD_ENDUNGEN.map(x => '.' + x).join(', ') + ').');\n    if (groesse <= 0) return fehler(400, 'Die Datei ist leer.');\n    if (groesse > MAX_BILD_BYTES) return fehler(400, 'Das Bild ist größer als 20 MB.');\n    const id = neueId('bild');\n    r.bild = { bucket: BILD_BUCKET, pfad: 'ideen/' + uploadPfad(id, dateiname, jetzt), dateiname, groesse, mime: bildMime(e, d.mime) };\n    return r;\n  }\n  if (aktion === 'upload_url') {\n    const dateiname = txt(d.dateiname, 200);\n    const groesse = Number(d.groesse) || 0;\n    const e = endung(dateiname);\n    if (!VIDEO_ENDUNGEN.includes(e)) return fehler(400, 'Bitte eine Videodatei wählen (' + VIDEO_ENDUNGEN.map(x => '.' + x).join(', ') + ').');\n    if (groesse <= 0) return fehler(400, 'Die Datei ist leer.');\n    if (groesse > MAX_BYTES) return fehler(400, 'Die Datei ist größer als 2 GB. Bitte vorher kürzen oder komprimieren.');\n    if (d.einwilligung !== true) return fehler(400, 'Ohne das Häkchen „Die gezeigten Personen sind einverstanden“ wird nichts hochgeladen.');\n    const thema = txt(d.thema, 160);\n    if (thema.length < 3) return fehler(400, 'Bitte ein Thema angeben (mindestens 3 Zeichen).');\n    const id = neueId('up');\n    r.upload = { upload_id: id, bucket: BUCKET, pfad: uploadPfad(id, dateiname, jetzt), dateiname, groesse, mime: mimeFuer(e, d.mime),\n      thema, kanal: KANAELE.includes(d.kanal) ? d.kanal : 'LinkedIn', kontext: txt(d.kontext, 2000), stil: 'momentum', einwilligung: true };\n    return r;\n  }\n  if (aktion === 'upload_status') {\n    if (!/^up_[a-z0-9]{6,30}$/.test(String(d.upload_id || ''))) return fehler(400, 'Upload nicht gefunden.');\n    if (!UPLOAD_STATUS.includes(d.status)) return fehler(400, 'Unbekannter Status.');\n    r.upload_id = String(d.upload_id); r.status = d.status;\n    r.run_id = /^run_[A-Za-z0-9_-]{4,60}$/.test(String(d.run_id || '')) ? String(d.run_id) : null;\n    r.fehler = d.status === 'fehler' ? txt(d.fehler, 500) || 'Unbekannter Fehler' : null;\n    return r;\n  }\n  if (aktion === 'upload_loeschen') {\n    if (!r.admin) return fehler(403, 'Rohvideos löscht nur Timo (Admin).');\n    if (!/^up_[a-z0-9]{6,30}$/.test(String(d.upload_id || ''))) return fehler(400, 'Upload nicht gefunden.');\n    r.upload_id = String(d.upload_id);\n    return r;\n  }\n  return fehler(400, 'Unbekannte Aktion.');\n}\n\n/** Kanal am Link erkennen, sonst „Sonstiges“. */\nfunction kanalAusLink(link) {\n  let h = ''; try { h = new URL(link).hostname.toLowerCase(); } catch (e) { return 'Sonstiges'; }\n  if (/(^|\\.)linkedin\\.com$/.test(h)) return 'LinkedIn';\n  if (/(^|\\.)instagram\\.com$/.test(h)) return 'Instagram';\n  if (/(^|\\.)(youtube\\.com|youtu\\.be)$/.test(h)) return 'YouTube';\n  if (/(^|\\.)tiktok\\.com$/.test(h)) return 'TikTok';\n  if (/(^|\\.)(facebook\\.com|fb\\.com)$/.test(h)) return 'Facebook';\n  return 'Sonstiges';\n}\n\n/** Lesbarer Ersatztitel aus dem Link (Host + Anfang des Pfads). */\nfunction titelAusLink(link) {\n  try { const u = new URL(link); return (u.hostname.replace(/^www\\./, '') + u.pathname.replace(/\\/+$/, '')).slice(0, 80); } catch (e) { return 'Link'; }\n}\n\n/** MIME-Typ aus der Endung; was der Browser meldet, zählt nur, wenn es ein Video-Typ ist. */\nfunction mimeFuer(e, gemeldet) {\n  const g = String(gemeldet || '');\n  if (/^video\\/[a-z0-9.+-]+$/i.test(g)) return g.toLowerCase();\n  return { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mkv: 'video/x-matroska' }[e] || 'application/octet-stream';\n}\n\n/** MIME-Typ eines Bildes aus der Endung; was der Browser meldet, zählt nur, wenn es ein Bild-Typ ist. */\nfunction bildMime(e, gemeldet) {\n  const g = String(gemeldet || '');\n  if (/^image\\/[a-z0-9.+-]+$/i.test(g)) return g.toLowerCase();\n  return { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' }[e] || 'application/octet-stream';\n}\n\n/** Öffentliche Adresse eines Bildes im Bucket social-ideen. */\nfunction bildUrl(storageBasis, pfad) {\n  return pfad ? String(storageBasis).replace(/\\/+$/, '') + '/object/public/' + BILD_BUCKET + '/' + String(pfad).split('/').map(encodeURIComponent).join('/') : null;\n}\n\n/** Antwort von storage/v1/object/upload/sign/... in eine vollständige PUT-Adresse verwandeln. */\nfunction signierteUrl(storageBasis, antwort) {\n  const b = antwort && typeof antwort === 'object' ? antwort : {};\n  const u = String(b.url || '');\n  if (!u) return null;\n  return /^https?:\\/\\//.test(u) ? u : String(storageBasis).replace(/\\/+$/, '') + '/' + u.replace(/^\\/+/, '');\n}\n\n/** Auftragstext für den Medien-Cutter aus einem Upload (kommt aus dem Portal in auftrag_starten). */\nfunction auftragsText(u) {\n  const x = u || {};\n  return ['Rohvideo im Momentum-Stil für ' + (x.kanal || 'LinkedIn') + ' schneiden: ' + (x.thema || ''),\n    'Datei: ' + (x.bucket || BUCKET) + '/' + (x.pfad || ''), x.kontext ? 'Kontext: ' + x.kontext : '',\n    'Erwartet: 3–5 Clip-Vorschläge mit Zeitmarken als Notiz, dann Rohschnitt mit Untertiteln, Bauchbinden und Logo nach Momentum-Marke in 9:16 und 16:9. Nichts veröffentlichen, alles zur Abnahme.']\n    .filter(Boolean).join('\\n').slice(0, 2000);\n}\n\n/** Antwort für „laden“: Listen aufbereiten, nichts Sensibles (Tokens gibt es hier nicht, Pfade sind intern). */\nfunction ladenAntwort(ideen, uploads, ich, storageBasis) {\n  const admin = !!(ich && ich.rolle === 'admin');\n  const I = (ideen || []).filter(x => x && x.idee_id).sort((a, b) => String(b.geaendert || '').localeCompare(String(a.geaendert || '')))\n    .map(i => ({ ...i, art: i.art || (i.bild_pfad ? 'bild' : (i.link ? 'link' : 'idee')), bild_url: i.bild_pfad ? bildUrl(storageBasis || '', i.bild_pfad) : null }));\n  const U = (uploads || []).filter(x => x && x.upload_id && x.status !== 'geloescht').sort((a, b) => String(b.erstellt || '').localeCompare(String(a.erstellt || '')))\n    .map(u => ({ upload_id: u.upload_id, dateiname: u.dateiname, groesse: Number(u.groesse) || 0, thema: u.thema, kanal: u.kanal, kontext: u.kontext, status: u.status,\n      run_id: u.run_id || null, post_id: u.post_id || null, fehler: u.fehler || null, erstellt: u.erstellt, erstellt_von: u.erstellt_von, aufbewahren_bis: u.aufbewahren_bis,\n      pfad: admin || (ich && ich.typ === 'agent') ? u.pfad : undefined, bucket: u.bucket }));\n  return { ok: true, ideen: I, uploads: U, kanaele: KANAELE, idee_status: IDEE_STATUS, max_bytes: MAX_BYTES, max_bild_bytes: MAX_BILD_BYTES, stand: new Date().toISOString() };\n}\n\nconst E = $('Eingang').first().json;\nconst ich = E.token === 'ungueltig' ? null : ($('Mitglied prüfen').all().map(i => i.json).find(m => m && m.mitglied_id) || null);\nreturn [{ json: socialAnfrage(ich, E.aktion, E.daten, Date.now()) }];"
+			}
+		},
+		{
+			"id": "9a2b7735-03ee-451b-a9a7-a1b9d1a6f1bf",
+			"name": "Was tun?",
+			"type": "n8n-nodes-base.switch",
+			"typeVersion": 3.2,
+			"position": [
+				896,
+				576
+			],
+			"parameters": {
+				"rules": {
+					"values": [
+						{
+							"outputKey": "laden",
+							"conditions": {
+								"options": {
+									"caseSensitive": true,
+									"leftValue": "",
+									"typeValidation": "strict"
+								},
+								"conditions": [
+									{
+										"leftValue": "={{ $json.aktion }}",
+										"operator": {
+											"type": "string",
+											"operation": "equals"
+										},
+										"rightValue": "laden"
+									}
+								],
+								"combinator": "and"
+							}
+						},
+						{
+							"outputKey": "idee_speichern",
+							"conditions": {
+								"options": {
+									"caseSensitive": true,
+									"leftValue": "",
+									"typeValidation": "strict"
+								},
+								"conditions": [
+									{
+										"leftValue": "={{ $json.aktion }}",
+										"operator": {
+											"type": "string",
+											"operation": "equals"
+										},
+										"rightValue": "idee_speichern"
+									}
+								],
+								"combinator": "and"
+							}
+						},
+						{
+							"outputKey": "idee_loeschen",
+							"conditions": {
+								"options": {
+									"caseSensitive": true,
+									"leftValue": "",
+									"typeValidation": "strict"
+								},
+								"conditions": [
+									{
+										"leftValue": "={{ $json.aktion }}",
+										"operator": {
+											"type": "string",
+											"operation": "equals"
+										},
+										"rightValue": "idee_loeschen"
+									}
+								],
+								"combinator": "and"
+							}
+						},
+						{
+							"outputKey": "upload_url",
+							"conditions": {
+								"options": {
+									"caseSensitive": true,
+									"leftValue": "",
+									"typeValidation": "strict"
+								},
+								"conditions": [
+									{
+										"leftValue": "={{ $json.aktion }}",
+										"operator": {
+											"type": "string",
+											"operation": "equals"
+										},
+										"rightValue": "upload_url"
+									}
+								],
+								"combinator": "and"
+							}
+						},
+						{
+							"outputKey": "upload_status",
+							"conditions": {
+								"options": {
+									"caseSensitive": true,
+									"leftValue": "",
+									"typeValidation": "strict"
+								},
+								"conditions": [
+									{
+										"leftValue": "={{ $json.aktion }}",
+										"operator": {
+											"type": "string",
+											"operation": "equals"
+										},
+										"rightValue": "upload_status"
+									}
+								],
+								"combinator": "and"
+							}
+						},
+						{
+							"outputKey": "upload_loeschen",
+							"conditions": {
+								"options": {
+									"caseSensitive": true,
+									"leftValue": "",
+									"typeValidation": "strict"
+								},
+								"conditions": [
+									{
+										"leftValue": "={{ $json.aktion }}",
+										"operator": {
+											"type": "string",
+											"operation": "equals"
+										},
+										"rightValue": "upload_loeschen"
+									}
+								],
+								"combinator": "and"
+							}
+						},
+						{
+							"outputKey": "fehler",
+							"conditions": {
+								"options": {
+									"caseSensitive": true,
+									"leftValue": "",
+									"typeValidation": "strict"
+								},
+								"conditions": [
+									{
+										"leftValue": "={{ $json.aktion }}",
+										"operator": {
+											"type": "string",
+											"operation": "equals"
+										},
+										"rightValue": "fehler"
+									}
+								],
+								"combinator": "and"
+							}
+						},
+						{
+							"outputKey": "idee_bild_url",
+							"conditions": {
+								"options": {
+									"caseSensitive": true,
+									"leftValue": "",
+									"typeValidation": "strict"
+								},
+								"conditions": [
+									{
+										"leftValue": "={{ $json.aktion }}",
+										"operator": {
+											"type": "string",
+											"operation": "equals"
+										},
+										"rightValue": "idee_bild_url"
+									}
+								],
+								"combinator": "and"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"id": "c34d6d49-8f34-49f8-a833-453a0a3aca21",
+			"name": "Ideen laden",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1792,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "=https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_social_ideen?select=*&order=geaendert.desc&limit=200",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true,
+			"retryOnFail": true,
+			"maxTries": 3,
+			"waitBetweenTries": 1000,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "b855f2af-8412-416b-b404-38ffc37fa1de",
+			"name": "Uploads laden",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				2016,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "=https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_social_uploads?select=*&status=neq.geloescht&order=erstellt.desc&limit=50",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true,
+			"retryOnFail": true,
+			"maxTries": 3,
+			"waitBetweenTries": 1000,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "1f8a06d2-1227-4aa3-b258-af2c4538de53",
+			"name": "Laden bauen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				2240,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "// Social: Logik für „Eigenes Video hochladen“ und „Ideen & starke Mitbewerber-Posts“ im Team-Portal\n// (n8n-Workflow „TEAM: Social-Upload“, Webhook team-social). Läuft im n8n-Code-Knoten (eingebettet von\n// social/n8n/bauen-social.mjs) und in Node (Tests). Kein Netzwerk, kein require.\n\nconst SOCIAL_AKTIONEN = ['laden', 'idee_speichern', 'idee_loeschen', 'idee_bild_url', 'upload_url', 'upload_status', 'upload_loeschen'];\nconst AGENT_AKTIONEN = ['laden', 'upload_status'];           // Agenten (Medien-Cutter) lesen und melden den Stand\nconst KANAELE = ['LinkedIn', 'Instagram', 'YouTube', 'TikTok', 'Facebook', 'Sonstiges'];\nconst IDEE_STATUS = ['neu', 'geprüft', 'umgesetzt', 'verworfen'];\nconst UPLOAD_STATUS = ['hochgeladen', 'beauftragt', 'geschnitten', 'fehler'];\nconst VIDEO_ENDUNGEN = ['mp4', 'mov', 'webm', 'mkv', 'm4v'];\nconst BILD_ENDUNGEN = ['jpg', 'jpeg', 'png', 'webp', 'gif'];\nconst MAX_BYTES = 2 * 1024 * 1024 * 1024;                     // 2 GB, wie der Bucket „medien-roh“\nconst MAX_BILD_BYTES = 20 * 1024 * 1024;                      // 20 MB je Bild im Bucket „social-ideen“\nconst BUCKET = 'medien-roh';                                   // privat: Rohvideos\nconst BILD_BUCKET = 'social-ideen';                            // öffentlich: Bilder zu Ideen (Screenshots fremder Beiträge, eigene Motive)\nconst BILD_PFAD_RE = /^ideen\\/\\d{4}\\/\\d{2}\\/bild_[a-z0-9]{6,30}_[A-Za-z0-9._-]{1,80}$/;\n\nconst txt = (v, n) => String(v == null ? '' : v).replace(/\\r\\n/g, '\\n').trim().slice(0, n);\nconst rnd = n => { let s = ''; while (s.length < n) s += Math.random().toString(36).slice(2); return s.slice(0, n); };\nconst fehler = (code, text) => ({ aktion: 'fehler', code, antwort: { ok: false, fehler: text } });\n\n/** Neue ID im Portal-Format: Präfix_Zeit36Zufall6 (wie neueId in der Portal-API). */\nfunction neueId(praefix) { return praefix + '_' + Date.now().toString(36) + rnd(6); }\n\n/** Nur https-Links zu Beiträgen, Profilen, Artikeln. Kein javascript:, keine Mailadressen. */\nfunction linkGueltig(u) {\n  const s = String(u || '').trim();\n  if (s.length < 12 || s.length > 1000) return false;\n  try { const x = new URL(s); return x.protocol === 'https:' && !!x.hostname.includes('.'); } catch (e) { return false; }\n}\n\n/** Dateiname für den Bucket: nur Buchstaben, Ziffern, Punkt, Minus, Unterstrich. Umlaute werden ersetzt. */\nfunction sicherDateiname(name) {\n  const s = String(name || '').trim().replace(/[äÄ]/g, 'ae').replace(/[öÖ]/g, 'oe').replace(/[üÜ]/g, 'ue').replace(/ß/g, 'ss')\n    .replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 80);\n  return s || 'video';\n}\n\n/** Endung einer Datei (klein, ohne Punkt). */\nfunction endung(name) { const m = /\\.([A-Za-z0-9]{2,5})$/.exec(String(name || '')); return m ? m[1].toLowerCase() : ''; }\n\n/** Pfad im Bucket: JJJJ/MM/<upload_id>_<dateiname>. */\nfunction uploadPfad(uploadId, dateiname, jetzt) {\n  const d = new Date(Number(jetzt) || Date.now());\n  return d.getUTCFullYear() + '/' + String(d.getUTCMonth() + 1).padStart(2, '0') + '/' + uploadId + '_' + sicherDateiname(dateiname);\n}\n\n/** Anfrage aus dem Portal prüfen. ich = Zeile aus team_mitglieder (oder null). Liefert die Daten für die Knoten. */\nfunction socialAnfrage(ich, aktion, daten, jetzt) {\n  const d = daten && typeof daten === 'object' ? daten : {};\n  if (!ich || !ich.mitglied_id || ich.status === 'gesperrt') return fehler(401, 'Dein Zugang ist ungültig. Bitte lade das Portal neu.');\n  if (!SOCIAL_AKTIONEN.includes(aktion)) return fehler(400, 'Unbekannte Aktion.');\n  const agent = ich.typ === 'agent' || ich.rolle === 'agent';\n  if (agent && !AGENT_AKTIONEN.includes(aktion)) return fehler(403, 'Agenten lesen hier nur und melden den Stand ihrer Aufträge.');\n  const wer = ich.mitglied_id;\n  const r = { aktion, wer, mitglied_id: wer, admin: ich.rolle === 'admin' };\n\n  if (aktion === 'laden') return r;\n\n  if (aktion === 'idee_speichern') {\n    // Drei Arten: Link zu einem starken Beitrag, Freitext-Idee ohne Link, Bild (Screenshot oder eigenes Motiv). Mindestens eins davon.\n    const link = txt(d.link, 1000);\n    if (link && !linkGueltig(link)) return fehler(400, 'Der Link muss vollständig sein und mit https beginnen (Beitrag, Reel, Artikel oder Profil).');\n    const bild_pfad = BILD_PFAD_RE.test(String(d.bild_pfad || '')) ? String(d.bild_pfad) : '';\n    const titel = txt(d.titel, 200), warum_stark = txt(d.warum_stark, 2000), thema_fuer_uns = txt(d.thema_fuer_uns, 500);\n    if (!link && !bild_pfad && !titel && !warum_stark) return fehler(400, 'Bitte einen Link einfügen, ein Bild hochladen oder die Idee kurz beschreiben.');\n    const art = bild_pfad ? 'bild' : (link ? 'link' : 'idee');\n    const status = IDEE_STATUS.includes(d.status) ? d.status : 'neu';\n    const kanal = KANAELE.includes(d.kanal) ? d.kanal : (link ? kanalAusLink(link) : 'Sonstiges');\n    const id = /^idee_[a-z0-9]{6,30}$/.test(String(d.idee_id || '')) ? String(d.idee_id) : neueId('idee');\n    r.idee = { idee_id: id, art, link, bild_pfad, titel, quelle: txt(d.quelle, 200), kanal, warum_stark, thema_fuer_uns, status,\n      post_id: /^p_[a-z0-9]{6,30}$/.test(String(d.post_id || '')) ? String(d.post_id) : '' };\n    if (!r.idee.titel) r.idee.titel = link ? titelAusLink(link) : (warum_stark.slice(0, 80) || (bild_pfad ? 'Bild' : 'Idee'));\n    return r;\n  }\n  if (aktion === 'idee_loeschen') {\n    if (!/^idee_[a-z0-9]{6,30}$/.test(String(d.idee_id || ''))) return fehler(400, 'Idee nicht gefunden.');\n    r.idee_id = String(d.idee_id);\n    return r;\n  }\n  if (aktion === 'idee_bild_url') {\n    const dateiname = txt(d.dateiname, 200);\n    const groesse = Number(d.groesse) || 0;\n    const e = endung(dateiname);\n    if (!BILD_ENDUNGEN.includes(e)) return fehler(400, 'Bitte eine Bilddatei wählen (' + BILD_ENDUNGEN.map(x => '.' + x).join(', ') + ').');\n    if (groesse <= 0) return fehler(400, 'Die Datei ist leer.');\n    if (groesse > MAX_BILD_BYTES) return fehler(400, 'Das Bild ist größer als 20 MB.');\n    const id = neueId('bild');\n    r.bild = { bucket: BILD_BUCKET, pfad: 'ideen/' + uploadPfad(id, dateiname, jetzt), dateiname, groesse, mime: bildMime(e, d.mime) };\n    return r;\n  }\n  if (aktion === 'upload_url') {\n    const dateiname = txt(d.dateiname, 200);\n    const groesse = Number(d.groesse) || 0;\n    const e = endung(dateiname);\n    if (!VIDEO_ENDUNGEN.includes(e)) return fehler(400, 'Bitte eine Videodatei wählen (' + VIDEO_ENDUNGEN.map(x => '.' + x).join(', ') + ').');\n    if (groesse <= 0) return fehler(400, 'Die Datei ist leer.');\n    if (groesse > MAX_BYTES) return fehler(400, 'Die Datei ist größer als 2 GB. Bitte vorher kürzen oder komprimieren.');\n    if (d.einwilligung !== true) return fehler(400, 'Ohne das Häkchen „Die gezeigten Personen sind einverstanden“ wird nichts hochgeladen.');\n    const thema = txt(d.thema, 160);\n    if (thema.length < 3) return fehler(400, 'Bitte ein Thema angeben (mindestens 3 Zeichen).');\n    const id = neueId('up');\n    r.upload = { upload_id: id, bucket: BUCKET, pfad: uploadPfad(id, dateiname, jetzt), dateiname, groesse, mime: mimeFuer(e, d.mime),\n      thema, kanal: KANAELE.includes(d.kanal) ? d.kanal : 'LinkedIn', kontext: txt(d.kontext, 2000), stil: 'momentum', einwilligung: true };\n    return r;\n  }\n  if (aktion === 'upload_status') {\n    if (!/^up_[a-z0-9]{6,30}$/.test(String(d.upload_id || ''))) return fehler(400, 'Upload nicht gefunden.');\n    if (!UPLOAD_STATUS.includes(d.status)) return fehler(400, 'Unbekannter Status.');\n    r.upload_id = String(d.upload_id); r.status = d.status;\n    r.run_id = /^run_[A-Za-z0-9_-]{4,60}$/.test(String(d.run_id || '')) ? String(d.run_id) : null;\n    r.fehler = d.status === 'fehler' ? txt(d.fehler, 500) || 'Unbekannter Fehler' : null;\n    return r;\n  }\n  if (aktion === 'upload_loeschen') {\n    if (!r.admin) return fehler(403, 'Rohvideos löscht nur Timo (Admin).');\n    if (!/^up_[a-z0-9]{6,30}$/.test(String(d.upload_id || ''))) return fehler(400, 'Upload nicht gefunden.');\n    r.upload_id = String(d.upload_id);\n    return r;\n  }\n  return fehler(400, 'Unbekannte Aktion.');\n}\n\n/** Kanal am Link erkennen, sonst „Sonstiges“. */\nfunction kanalAusLink(link) {\n  let h = ''; try { h = new URL(link).hostname.toLowerCase(); } catch (e) { return 'Sonstiges'; }\n  if (/(^|\\.)linkedin\\.com$/.test(h)) return 'LinkedIn';\n  if (/(^|\\.)instagram\\.com$/.test(h)) return 'Instagram';\n  if (/(^|\\.)(youtube\\.com|youtu\\.be)$/.test(h)) return 'YouTube';\n  if (/(^|\\.)tiktok\\.com$/.test(h)) return 'TikTok';\n  if (/(^|\\.)(facebook\\.com|fb\\.com)$/.test(h)) return 'Facebook';\n  return 'Sonstiges';\n}\n\n/** Lesbarer Ersatztitel aus dem Link (Host + Anfang des Pfads). */\nfunction titelAusLink(link) {\n  try { const u = new URL(link); return (u.hostname.replace(/^www\\./, '') + u.pathname.replace(/\\/+$/, '')).slice(0, 80); } catch (e) { return 'Link'; }\n}\n\n/** MIME-Typ aus der Endung; was der Browser meldet, zählt nur, wenn es ein Video-Typ ist. */\nfunction mimeFuer(e, gemeldet) {\n  const g = String(gemeldet || '');\n  if (/^video\\/[a-z0-9.+-]+$/i.test(g)) return g.toLowerCase();\n  return { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mkv: 'video/x-matroska' }[e] || 'application/octet-stream';\n}\n\n/** MIME-Typ eines Bildes aus der Endung; was der Browser meldet, zählt nur, wenn es ein Bild-Typ ist. */\nfunction bildMime(e, gemeldet) {\n  const g = String(gemeldet || '');\n  if (/^image\\/[a-z0-9.+-]+$/i.test(g)) return g.toLowerCase();\n  return { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' }[e] || 'application/octet-stream';\n}\n\n/** Öffentliche Adresse eines Bildes im Bucket social-ideen. */\nfunction bildUrl(storageBasis, pfad) {\n  return pfad ? String(storageBasis).replace(/\\/+$/, '') + '/object/public/' + BILD_BUCKET + '/' + String(pfad).split('/').map(encodeURIComponent).join('/') : null;\n}\n\n/** Antwort von storage/v1/object/upload/sign/... in eine vollständige PUT-Adresse verwandeln. */\nfunction signierteUrl(storageBasis, antwort) {\n  const b = antwort && typeof antwort === 'object' ? antwort : {};\n  const u = String(b.url || '');\n  if (!u) return null;\n  return /^https?:\\/\\//.test(u) ? u : String(storageBasis).replace(/\\/+$/, '') + '/' + u.replace(/^\\/+/, '');\n}\n\n/** Auftragstext für den Medien-Cutter aus einem Upload (kommt aus dem Portal in auftrag_starten). */\nfunction auftragsText(u) {\n  const x = u || {};\n  return ['Rohvideo im Momentum-Stil für ' + (x.kanal || 'LinkedIn') + ' schneiden: ' + (x.thema || ''),\n    'Datei: ' + (x.bucket || BUCKET) + '/' + (x.pfad || ''), x.kontext ? 'Kontext: ' + x.kontext : '',\n    'Erwartet: 3–5 Clip-Vorschläge mit Zeitmarken als Notiz, dann Rohschnitt mit Untertiteln, Bauchbinden und Logo nach Momentum-Marke in 9:16 und 16:9. Nichts veröffentlichen, alles zur Abnahme.']\n    .filter(Boolean).join('\\n').slice(0, 2000);\n}\n\n/** Antwort für „laden“: Listen aufbereiten, nichts Sensibles (Tokens gibt es hier nicht, Pfade sind intern). */\nfunction ladenAntwort(ideen, uploads, ich, storageBasis) {\n  const admin = !!(ich && ich.rolle === 'admin');\n  const I = (ideen || []).filter(x => x && x.idee_id).sort((a, b) => String(b.geaendert || '').localeCompare(String(a.geaendert || '')))\n    .map(i => ({ ...i, art: i.art || (i.bild_pfad ? 'bild' : (i.link ? 'link' : 'idee')), bild_url: i.bild_pfad ? bildUrl(storageBasis || '', i.bild_pfad) : null }));\n  const U = (uploads || []).filter(x => x && x.upload_id && x.status !== 'geloescht').sort((a, b) => String(b.erstellt || '').localeCompare(String(a.erstellt || '')))\n    .map(u => ({ upload_id: u.upload_id, dateiname: u.dateiname, groesse: Number(u.groesse) || 0, thema: u.thema, kanal: u.kanal, kontext: u.kontext, status: u.status,\n      run_id: u.run_id || null, post_id: u.post_id || null, fehler: u.fehler || null, erstellt: u.erstellt, erstellt_von: u.erstellt_von, aufbewahren_bis: u.aufbewahren_bis,\n      pfad: admin || (ich && ich.typ === 'agent') ? u.pfad : undefined, bucket: u.bucket }));\n  return { ok: true, ideen: I, uploads: U, kanaele: KANAELE, idee_status: IDEE_STATUS, max_bytes: MAX_BYTES, max_bild_bytes: MAX_BILD_BYTES, stand: new Date().toISOString() };\n}\n\nconst ich = $('Mitglied prüfen').all().map(i => i.json).find(m => m && m.mitglied_id) || null;\nconst ideen = $('Ideen laden').all().map(i => i.json).filter(x => x && x.idee_id);\nconst uploads = $('Uploads laden').all().map(i => i.json).filter(x => x && x.upload_id);\nreturn [{ json: { code: 200, antwort: ladenAntwort(ideen, uploads, ich, \"https://llhwmzhvhluamxwemaqx.supabase.co/storage/v1/\") } }];"
+			}
+		},
+		{
+			"id": "e8cf9eb9-c4c1-4dce-9dfa-28f05c0aadc0",
+			"name": "Antwort senden",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				2464,
+				768
+			],
+			"parameters": {
+				"respondWith": "json",
+				"responseBody": "={{ JSON.stringify($json.antwort) }}",
+				"options": {
+					"responseCode": "={{ $json.code }}"
+				}
+			}
+		},
+		{
+			"id": "80d589e6-ba8d-4d92-bf7d-00751e29233e",
+			"name": "Idee speichern",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				2016,
+				192
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/team_idee_speichern",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ p: $('Anfrage prüfen').first().json.idee, p_von: $('Anfrage prüfen').first().json.wer }) }}",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true,
+			"retryOnFail": true,
+			"maxTries": 3,
+			"waitBetweenTries": 1000,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "57c01b17-5862-42c4-962e-b88f2f827d7a",
+			"name": "Idee melden",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				2240,
+				192
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "const a = $('Anfrage prüfen').first().json;\nreturn [{ json: { code: 200, antwort: { ok: true, id: a.idee.idee_id, idee: a.idee } } }];"
+			}
+		},
+		{
+			"id": "f81dffdb-7b4e-4744-954a-7785491853f7",
+			"name": "Idee in Papierkorb",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				2016,
+				384
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/team_loeschen",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ p_art: 'idee', p_id: $('Anfrage prüfen').first().json.idee_id, p_von: $('Anfrage prüfen').first().json.wer }) }}",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true,
+			"retryOnFail": true,
+			"maxTries": 3,
+			"waitBetweenTries": 1000,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "1a821932-71f6-4e54-84f4-eda6829ae560",
+			"name": "Papierkorb melden",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				2240,
+				384
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "const a = $('Anfrage prüfen').first().json;\nreturn [{ json: { code: 200, antwort: { ok: true, id: a.idee_id, hinweis: 'In den Papierkorb verschoben, 30 Tage wiederherstellbar.' } } }];"
+			}
+		},
+		{
+			"id": "25d7f7a4-114a-4554-9cc0-6d578e8dc532",
+			"name": "Upload anlegen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1792,
+				576
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/team_upload_anlegen",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ p: $('Anfrage prüfen').first().json.upload, p_von: $('Anfrage prüfen').first().json.wer }) }}",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true,
+			"retryOnFail": true,
+			"maxTries": 3,
+			"waitBetweenTries": 1000,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "33f913bf-b422-4565-80bc-e6fdf16e41d8",
+			"name": "Upload-Adresse signieren",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				2016,
+				576
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "=https://llhwmzhvhluamxwemaqx.supabase.co/storage/v1/object/upload/sign/medien-roh/{{ String($('Anfrage prüfen').first().json.upload.pfad).split('/').map(encodeURIComponent).join('/') }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "{}",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true,
+			"retryOnFail": true,
+			"maxTries": 3,
+			"waitBetweenTries": 1000,
+			"alwaysOutputData": true,
+			"onError": "continueRegularOutput"
+		},
+		{
+			"id": "b0cd91d6-aebd-4054-962b-cf30bcccbe44",
+			"name": "Upload-Adresse melden",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				2240,
+				576
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "// Social: Logik für „Eigenes Video hochladen“ und „Ideen & starke Mitbewerber-Posts“ im Team-Portal\n// (n8n-Workflow „TEAM: Social-Upload“, Webhook team-social). Läuft im n8n-Code-Knoten (eingebettet von\n// social/n8n/bauen-social.mjs) und in Node (Tests). Kein Netzwerk, kein require.\n\nconst SOCIAL_AKTIONEN = ['laden', 'idee_speichern', 'idee_loeschen', 'idee_bild_url', 'upload_url', 'upload_status', 'upload_loeschen'];\nconst AGENT_AKTIONEN = ['laden', 'upload_status'];           // Agenten (Medien-Cutter) lesen und melden den Stand\nconst KANAELE = ['LinkedIn', 'Instagram', 'YouTube', 'TikTok', 'Facebook', 'Sonstiges'];\nconst IDEE_STATUS = ['neu', 'geprüft', 'umgesetzt', 'verworfen'];\nconst UPLOAD_STATUS = ['hochgeladen', 'beauftragt', 'geschnitten', 'fehler'];\nconst VIDEO_ENDUNGEN = ['mp4', 'mov', 'webm', 'mkv', 'm4v'];\nconst BILD_ENDUNGEN = ['jpg', 'jpeg', 'png', 'webp', 'gif'];\nconst MAX_BYTES = 2 * 1024 * 1024 * 1024;                     // 2 GB, wie der Bucket „medien-roh“\nconst MAX_BILD_BYTES = 20 * 1024 * 1024;                      // 20 MB je Bild im Bucket „social-ideen“\nconst BUCKET = 'medien-roh';                                   // privat: Rohvideos\nconst BILD_BUCKET = 'social-ideen';                            // öffentlich: Bilder zu Ideen (Screenshots fremder Beiträge, eigene Motive)\nconst BILD_PFAD_RE = /^ideen\\/\\d{4}\\/\\d{2}\\/bild_[a-z0-9]{6,30}_[A-Za-z0-9._-]{1,80}$/;\n\nconst txt = (v, n) => String(v == null ? '' : v).replace(/\\r\\n/g, '\\n').trim().slice(0, n);\nconst rnd = n => { let s = ''; while (s.length < n) s += Math.random().toString(36).slice(2); return s.slice(0, n); };\nconst fehler = (code, text) => ({ aktion: 'fehler', code, antwort: { ok: false, fehler: text } });\n\n/** Neue ID im Portal-Format: Präfix_Zeit36Zufall6 (wie neueId in der Portal-API). */\nfunction neueId(praefix) { return praefix + '_' + Date.now().toString(36) + rnd(6); }\n\n/** Nur https-Links zu Beiträgen, Profilen, Artikeln. Kein javascript:, keine Mailadressen. */\nfunction linkGueltig(u) {\n  const s = String(u || '').trim();\n  if (s.length < 12 || s.length > 1000) return false;\n  try { const x = new URL(s); return x.protocol === 'https:' && !!x.hostname.includes('.'); } catch (e) { return false; }\n}\n\n/** Dateiname für den Bucket: nur Buchstaben, Ziffern, Punkt, Minus, Unterstrich. Umlaute werden ersetzt. */\nfunction sicherDateiname(name) {\n  const s = String(name || '').trim().replace(/[äÄ]/g, 'ae').replace(/[öÖ]/g, 'oe').replace(/[üÜ]/g, 'ue').replace(/ß/g, 'ss')\n    .replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 80);\n  return s || 'video';\n}\n\n/** Endung einer Datei (klein, ohne Punkt). */\nfunction endung(name) { const m = /\\.([A-Za-z0-9]{2,5})$/.exec(String(name || '')); return m ? m[1].toLowerCase() : ''; }\n\n/** Pfad im Bucket: JJJJ/MM/<upload_id>_<dateiname>. */\nfunction uploadPfad(uploadId, dateiname, jetzt) {\n  const d = new Date(Number(jetzt) || Date.now());\n  return d.getUTCFullYear() + '/' + String(d.getUTCMonth() + 1).padStart(2, '0') + '/' + uploadId + '_' + sicherDateiname(dateiname);\n}\n\n/** Anfrage aus dem Portal prüfen. ich = Zeile aus team_mitglieder (oder null). Liefert die Daten für die Knoten. */\nfunction socialAnfrage(ich, aktion, daten, jetzt) {\n  const d = daten && typeof daten === 'object' ? daten : {};\n  if (!ich || !ich.mitglied_id || ich.status === 'gesperrt') return fehler(401, 'Dein Zugang ist ungültig. Bitte lade das Portal neu.');\n  if (!SOCIAL_AKTIONEN.includes(aktion)) return fehler(400, 'Unbekannte Aktion.');\n  const agent = ich.typ === 'agent' || ich.rolle === 'agent';\n  if (agent && !AGENT_AKTIONEN.includes(aktion)) return fehler(403, 'Agenten lesen hier nur und melden den Stand ihrer Aufträge.');\n  const wer = ich.mitglied_id;\n  const r = { aktion, wer, mitglied_id: wer, admin: ich.rolle === 'admin' };\n\n  if (aktion === 'laden') return r;\n\n  if (aktion === 'idee_speichern') {\n    // Drei Arten: Link zu einem starken Beitrag, Freitext-Idee ohne Link, Bild (Screenshot oder eigenes Motiv). Mindestens eins davon.\n    const link = txt(d.link, 1000);\n    if (link && !linkGueltig(link)) return fehler(400, 'Der Link muss vollständig sein und mit https beginnen (Beitrag, Reel, Artikel oder Profil).');\n    const bild_pfad = BILD_PFAD_RE.test(String(d.bild_pfad || '')) ? String(d.bild_pfad) : '';\n    const titel = txt(d.titel, 200), warum_stark = txt(d.warum_stark, 2000), thema_fuer_uns = txt(d.thema_fuer_uns, 500);\n    if (!link && !bild_pfad && !titel && !warum_stark) return fehler(400, 'Bitte einen Link einfügen, ein Bild hochladen oder die Idee kurz beschreiben.');\n    const art = bild_pfad ? 'bild' : (link ? 'link' : 'idee');\n    const status = IDEE_STATUS.includes(d.status) ? d.status : 'neu';\n    const kanal = KANAELE.includes(d.kanal) ? d.kanal : (link ? kanalAusLink(link) : 'Sonstiges');\n    const id = /^idee_[a-z0-9]{6,30}$/.test(String(d.idee_id || '')) ? String(d.idee_id) : neueId('idee');\n    r.idee = { idee_id: id, art, link, bild_pfad, titel, quelle: txt(d.quelle, 200), kanal, warum_stark, thema_fuer_uns, status,\n      post_id: /^p_[a-z0-9]{6,30}$/.test(String(d.post_id || '')) ? String(d.post_id) : '' };\n    if (!r.idee.titel) r.idee.titel = link ? titelAusLink(link) : (warum_stark.slice(0, 80) || (bild_pfad ? 'Bild' : 'Idee'));\n    return r;\n  }\n  if (aktion === 'idee_loeschen') {\n    if (!/^idee_[a-z0-9]{6,30}$/.test(String(d.idee_id || ''))) return fehler(400, 'Idee nicht gefunden.');\n    r.idee_id = String(d.idee_id);\n    return r;\n  }\n  if (aktion === 'idee_bild_url') {\n    const dateiname = txt(d.dateiname, 200);\n    const groesse = Number(d.groesse) || 0;\n    const e = endung(dateiname);\n    if (!BILD_ENDUNGEN.includes(e)) return fehler(400, 'Bitte eine Bilddatei wählen (' + BILD_ENDUNGEN.map(x => '.' + x).join(', ') + ').');\n    if (groesse <= 0) return fehler(400, 'Die Datei ist leer.');\n    if (groesse > MAX_BILD_BYTES) return fehler(400, 'Das Bild ist größer als 20 MB.');\n    const id = neueId('bild');\n    r.bild = { bucket: BILD_BUCKET, pfad: 'ideen/' + uploadPfad(id, dateiname, jetzt), dateiname, groesse, mime: bildMime(e, d.mime) };\n    return r;\n  }\n  if (aktion === 'upload_url') {\n    const dateiname = txt(d.dateiname, 200);\n    const groesse = Number(d.groesse) || 0;\n    const e = endung(dateiname);\n    if (!VIDEO_ENDUNGEN.includes(e)) return fehler(400, 'Bitte eine Videodatei wählen (' + VIDEO_ENDUNGEN.map(x => '.' + x).join(', ') + ').');\n    if (groesse <= 0) return fehler(400, 'Die Datei ist leer.');\n    if (groesse > MAX_BYTES) return fehler(400, 'Die Datei ist größer als 2 GB. Bitte vorher kürzen oder komprimieren.');\n    if (d.einwilligung !== true) return fehler(400, 'Ohne das Häkchen „Die gezeigten Personen sind einverstanden“ wird nichts hochgeladen.');\n    const thema = txt(d.thema, 160);\n    if (thema.length < 3) return fehler(400, 'Bitte ein Thema angeben (mindestens 3 Zeichen).');\n    const id = neueId('up');\n    r.upload = { upload_id: id, bucket: BUCKET, pfad: uploadPfad(id, dateiname, jetzt), dateiname, groesse, mime: mimeFuer(e, d.mime),\n      thema, kanal: KANAELE.includes(d.kanal) ? d.kanal : 'LinkedIn', kontext: txt(d.kontext, 2000), stil: 'momentum', einwilligung: true };\n    return r;\n  }\n  if (aktion === 'upload_status') {\n    if (!/^up_[a-z0-9]{6,30}$/.test(String(d.upload_id || ''))) return fehler(400, 'Upload nicht gefunden.');\n    if (!UPLOAD_STATUS.includes(d.status)) return fehler(400, 'Unbekannter Status.');\n    r.upload_id = String(d.upload_id); r.status = d.status;\n    r.run_id = /^run_[A-Za-z0-9_-]{4,60}$/.test(String(d.run_id || '')) ? String(d.run_id) : null;\n    r.fehler = d.status === 'fehler' ? txt(d.fehler, 500) || 'Unbekannter Fehler' : null;\n    return r;\n  }\n  if (aktion === 'upload_loeschen') {\n    if (!r.admin) return fehler(403, 'Rohvideos löscht nur Timo (Admin).');\n    if (!/^up_[a-z0-9]{6,30}$/.test(String(d.upload_id || ''))) return fehler(400, 'Upload nicht gefunden.');\n    r.upload_id = String(d.upload_id);\n    return r;\n  }\n  return fehler(400, 'Unbekannte Aktion.');\n}\n\n/** Kanal am Link erkennen, sonst „Sonstiges“. */\nfunction kanalAusLink(link) {\n  let h = ''; try { h = new URL(link).hostname.toLowerCase(); } catch (e) { return 'Sonstiges'; }\n  if (/(^|\\.)linkedin\\.com$/.test(h)) return 'LinkedIn';\n  if (/(^|\\.)instagram\\.com$/.test(h)) return 'Instagram';\n  if (/(^|\\.)(youtube\\.com|youtu\\.be)$/.test(h)) return 'YouTube';\n  if (/(^|\\.)tiktok\\.com$/.test(h)) return 'TikTok';\n  if (/(^|\\.)(facebook\\.com|fb\\.com)$/.test(h)) return 'Facebook';\n  return 'Sonstiges';\n}\n\n/** Lesbarer Ersatztitel aus dem Link (Host + Anfang des Pfads). */\nfunction titelAusLink(link) {\n  try { const u = new URL(link); return (u.hostname.replace(/^www\\./, '') + u.pathname.replace(/\\/+$/, '')).slice(0, 80); } catch (e) { return 'Link'; }\n}\n\n/** MIME-Typ aus der Endung; was der Browser meldet, zählt nur, wenn es ein Video-Typ ist. */\nfunction mimeFuer(e, gemeldet) {\n  const g = String(gemeldet || '');\n  if (/^video\\/[a-z0-9.+-]+$/i.test(g)) return g.toLowerCase();\n  return { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mkv: 'video/x-matroska' }[e] || 'application/octet-stream';\n}\n\n/** MIME-Typ eines Bildes aus der Endung; was der Browser meldet, zählt nur, wenn es ein Bild-Typ ist. */\nfunction bildMime(e, gemeldet) {\n  const g = String(gemeldet || '');\n  if (/^image\\/[a-z0-9.+-]+$/i.test(g)) return g.toLowerCase();\n  return { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' }[e] || 'application/octet-stream';\n}\n\n/** Öffentliche Adresse eines Bildes im Bucket social-ideen. */\nfunction bildUrl(storageBasis, pfad) {\n  return pfad ? String(storageBasis).replace(/\\/+$/, '') + '/object/public/' + BILD_BUCKET + '/' + String(pfad).split('/').map(encodeURIComponent).join('/') : null;\n}\n\n/** Antwort von storage/v1/object/upload/sign/... in eine vollständige PUT-Adresse verwandeln. */\nfunction signierteUrl(storageBasis, antwort) {\n  const b = antwort && typeof antwort === 'object' ? antwort : {};\n  const u = String(b.url || '');\n  if (!u) return null;\n  return /^https?:\\/\\//.test(u) ? u : String(storageBasis).replace(/\\/+$/, '') + '/' + u.replace(/^\\/+/, '');\n}\n\n/** Auftragstext für den Medien-Cutter aus einem Upload (kommt aus dem Portal in auftrag_starten). */\nfunction auftragsText(u) {\n  const x = u || {};\n  return ['Rohvideo im Momentum-Stil für ' + (x.kanal || 'LinkedIn') + ' schneiden: ' + (x.thema || ''),\n    'Datei: ' + (x.bucket || BUCKET) + '/' + (x.pfad || ''), x.kontext ? 'Kontext: ' + x.kontext : '',\n    'Erwartet: 3–5 Clip-Vorschläge mit Zeitmarken als Notiz, dann Rohschnitt mit Untertiteln, Bauchbinden und Logo nach Momentum-Marke in 9:16 und 16:9. Nichts veröffentlichen, alles zur Abnahme.']\n    .filter(Boolean).join('\\n').slice(0, 2000);\n}\n\n/** Antwort für „laden“: Listen aufbereiten, nichts Sensibles (Tokens gibt es hier nicht, Pfade sind intern). */\nfunction ladenAntwort(ideen, uploads, ich, storageBasis) {\n  const admin = !!(ich && ich.rolle === 'admin');\n  const I = (ideen || []).filter(x => x && x.idee_id).sort((a, b) => String(b.geaendert || '').localeCompare(String(a.geaendert || '')))\n    .map(i => ({ ...i, art: i.art || (i.bild_pfad ? 'bild' : (i.link ? 'link' : 'idee')), bild_url: i.bild_pfad ? bildUrl(storageBasis || '', i.bild_pfad) : null }));\n  const U = (uploads || []).filter(x => x && x.upload_id && x.status !== 'geloescht').sort((a, b) => String(b.erstellt || '').localeCompare(String(a.erstellt || '')))\n    .map(u => ({ upload_id: u.upload_id, dateiname: u.dateiname, groesse: Number(u.groesse) || 0, thema: u.thema, kanal: u.kanal, kontext: u.kontext, status: u.status,\n      run_id: u.run_id || null, post_id: u.post_id || null, fehler: u.fehler || null, erstellt: u.erstellt, erstellt_von: u.erstellt_von, aufbewahren_bis: u.aufbewahren_bis,\n      pfad: admin || (ich && ich.typ === 'agent') ? u.pfad : undefined, bucket: u.bucket }));\n  return { ok: true, ideen: I, uploads: U, kanaele: KANAELE, idee_status: IDEE_STATUS, max_bytes: MAX_BYTES, max_bild_bytes: MAX_BILD_BYTES, stand: new Date().toISOString() };\n}\n\nconst a = $('Anfrage prüfen').first().json;\nconst r = $input.first().json || {};\nconst url = signierteUrl(\"https://llhwmzhvhluamxwemaqx.supabase.co/storage/v1/\", r);\nif (!url) return [{ json: { code: 502, antwort: { ok: false, fehler: 'Supabase hat keine Upload-Adresse ausgestellt' + (r.message || r.error ? ': ' + (r.message || r.error) : '.') } } }];\nreturn [{ json: { code: 200, antwort: { ok: true, upload_id: a.upload.upload_id, bucket: a.upload.bucket, pfad: a.upload.pfad, mime: a.upload.mime, url, gueltig_sek: 7200 } } }];"
+			}
+		},
+		{
+			"id": "7b3af514-e189-43da-9e10-7d08bdef5789",
+			"name": "Upload-Status setzen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				2016,
+				768
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/team_upload_status",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ p_id: $('Anfrage prüfen').first().json.upload_id, p_status: $('Anfrage prüfen').first().json.status, p_von: $('Anfrage prüfen').first().json.wer, p_run: $('Anfrage prüfen').first().json.run_id || null, p_fehler: $('Anfrage prüfen').first().json.fehler || null }) }}",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true,
+			"retryOnFail": true,
+			"maxTries": 3,
+			"waitBetweenTries": 1000,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "d2883056-88fe-4e0e-8c68-309f66f8ba08",
+			"name": "Status melden",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				2240,
+				768
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "const a = $('Anfrage prüfen').first().json;\nreturn [{ json: { code: 200, antwort: { ok: true, id: a.upload_id, status: a.status, run_id: a.run_id || null } } }];"
+			}
+		},
+		{
+			"id": "3c10f8f2-b97a-43b6-aabe-72b0fedd2c0b",
+			"name": "Upload suchen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1120,
+				1040
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "=https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_social_uploads?select=upload_id,bucket,pfad&upload_id=eq.{{ encodeURIComponent($('Anfrage prüfen').first().json.upload_id) }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true,
+			"retryOnFail": true,
+			"maxTries": 3,
+			"waitBetweenTries": 1000,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "51a29721-86d0-44e2-9204-9ae9e78357b1",
+			"name": "Löschen prüfen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1344,
+				1040
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "const a = $('Anfrage prüfen').first().json;\nconst z = $('Upload suchen').all().map(i => i.json).find(x => x && x.upload_id);\nif (!z) return [{ json: { aktion: 'fehler', code: 404, antwort: { ok: false, fehler: 'Upload nicht gefunden.' } } }];\nreturn [{ json: { aktion: 'loeschen', upload_id: z.upload_id, bucket: z.bucket || \"medien-roh\", pfad: z.pfad, wer: a.wer } }];"
+			}
+		},
+		{
+			"id": "2ed3c458-c0a3-484a-9459-2f39bf477762",
+			"name": "Gefunden?",
+			"type": "n8n-nodes-base.switch",
+			"typeVersion": 3.2,
+			"position": [
+				1568,
+				1040
+			],
+			"parameters": {
+				"rules": {
+					"values": [
+						{
+							"outputKey": "loeschen",
+							"conditions": {
+								"options": {
+									"caseSensitive": true,
+									"leftValue": "",
+									"typeValidation": "strict"
+								},
+								"conditions": [
+									{
+										"leftValue": "={{ $json.aktion }}",
+										"operator": {
+											"type": "string",
+											"operation": "equals"
+										},
+										"rightValue": "loeschen"
+									}
+								],
+								"combinator": "and"
+							}
+						},
+						{
+							"outputKey": "fehler",
+							"conditions": {
+								"options": {
+									"caseSensitive": true,
+									"leftValue": "",
+									"typeValidation": "strict"
+								},
+								"conditions": [
+									{
+										"leftValue": "={{ $json.aktion }}",
+										"operator": {
+											"type": "string",
+											"operation": "equals"
+										},
+										"rightValue": "fehler"
+									}
+								],
+								"combinator": "and"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"id": "07ce68d1-24fe-4714-b19d-cd9a6e006428",
+			"name": "Datei löschen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1792,
+				960
+			],
+			"parameters": {
+				"method": "DELETE",
+				"url": "=https://llhwmzhvhluamxwemaqx.supabase.co/storage/v1/object/medien-roh/{{ String($('Löschen prüfen').first().json.pfad).split('/').map(encodeURIComponent).join('/') }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true,
+			"retryOnFail": true,
+			"maxTries": 3,
+			"waitBetweenTries": 1000,
+			"alwaysOutputData": true,
+			"onError": "continueRegularOutput"
+		},
+		{
+			"id": "0a25b5ef-26ec-454e-adf7-0c83b4c3e6c0",
+			"name": "Als gelöscht markieren",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				2016,
+				960
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/team_upload_status",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ p_id: $('Anfrage prüfen').first().json.upload_id, p_status: 'geloescht', p_von: $('Anfrage prüfen').first().json.wer }) }}",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true,
+			"retryOnFail": true,
+			"maxTries": 3,
+			"waitBetweenTries": 1000,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "54e05a27-d8bd-4e31-836a-7151626089bd",
+			"name": "Gelöscht melden",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				2240,
+				960
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "const a = $('Anfrage prüfen').first().json;\nreturn [{ json: { code: 200, antwort: { ok: true, id: a.upload_id, hinweis: 'Rohvideo gelöscht. Der Eintrag bleibt als „gelöscht“ sichtbar.' } } }];"
+			}
+		},
+		{
+			"id": "f8ac86c7-cb2d-4698-a8aa-847d1a658a60",
+			"name": "Bild-Adresse signieren",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				2016,
+				1376
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "=https://llhwmzhvhluamxwemaqx.supabase.co/storage/v1/object/upload/sign/social-ideen/{{ String($('Anfrage prüfen').first().json.bild.pfad).split('/').map(encodeURIComponent).join('/') }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "{}",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true,
+			"retryOnFail": true,
+			"maxTries": 3,
+			"waitBetweenTries": 1000,
+			"alwaysOutputData": true,
+			"onError": "continueRegularOutput"
+		},
+		{
+			"id": "d2a2b114-e9ff-4272-8394-ae63ddb107ea",
+			"name": "Bild-Adresse melden",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				2240,
+				1376
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "// Social: Logik für „Eigenes Video hochladen“ und „Ideen & starke Mitbewerber-Posts“ im Team-Portal\n// (n8n-Workflow „TEAM: Social-Upload“, Webhook team-social). Läuft im n8n-Code-Knoten (eingebettet von\n// social/n8n/bauen-social.mjs) und in Node (Tests). Kein Netzwerk, kein require.\n\nconst SOCIAL_AKTIONEN = ['laden', 'idee_speichern', 'idee_loeschen', 'idee_bild_url', 'upload_url', 'upload_status', 'upload_loeschen'];\nconst AGENT_AKTIONEN = ['laden', 'upload_status'];           // Agenten (Medien-Cutter) lesen und melden den Stand\nconst KANAELE = ['LinkedIn', 'Instagram', 'YouTube', 'TikTok', 'Facebook', 'Sonstiges'];\nconst IDEE_STATUS = ['neu', 'geprüft', 'umgesetzt', 'verworfen'];\nconst UPLOAD_STATUS = ['hochgeladen', 'beauftragt', 'geschnitten', 'fehler'];\nconst VIDEO_ENDUNGEN = ['mp4', 'mov', 'webm', 'mkv', 'm4v'];\nconst BILD_ENDUNGEN = ['jpg', 'jpeg', 'png', 'webp', 'gif'];\nconst MAX_BYTES = 2 * 1024 * 1024 * 1024;                     // 2 GB, wie der Bucket „medien-roh“\nconst MAX_BILD_BYTES = 20 * 1024 * 1024;                      // 20 MB je Bild im Bucket „social-ideen“\nconst BUCKET = 'medien-roh';                                   // privat: Rohvideos\nconst BILD_BUCKET = 'social-ideen';                            // öffentlich: Bilder zu Ideen (Screenshots fremder Beiträge, eigene Motive)\nconst BILD_PFAD_RE = /^ideen\\/\\d{4}\\/\\d{2}\\/bild_[a-z0-9]{6,30}_[A-Za-z0-9._-]{1,80}$/;\n\nconst txt = (v, n) => String(v == null ? '' : v).replace(/\\r\\n/g, '\\n').trim().slice(0, n);\nconst rnd = n => { let s = ''; while (s.length < n) s += Math.random().toString(36).slice(2); return s.slice(0, n); };\nconst fehler = (code, text) => ({ aktion: 'fehler', code, antwort: { ok: false, fehler: text } });\n\n/** Neue ID im Portal-Format: Präfix_Zeit36Zufall6 (wie neueId in der Portal-API). */\nfunction neueId(praefix) { return praefix + '_' + Date.now().toString(36) + rnd(6); }\n\n/** Nur https-Links zu Beiträgen, Profilen, Artikeln. Kein javascript:, keine Mailadressen. */\nfunction linkGueltig(u) {\n  const s = String(u || '').trim();\n  if (s.length < 12 || s.length > 1000) return false;\n  try { const x = new URL(s); return x.protocol === 'https:' && !!x.hostname.includes('.'); } catch (e) { return false; }\n}\n\n/** Dateiname für den Bucket: nur Buchstaben, Ziffern, Punkt, Minus, Unterstrich. Umlaute werden ersetzt. */\nfunction sicherDateiname(name) {\n  const s = String(name || '').trim().replace(/[äÄ]/g, 'ae').replace(/[öÖ]/g, 'oe').replace(/[üÜ]/g, 'ue').replace(/ß/g, 'ss')\n    .replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 80);\n  return s || 'video';\n}\n\n/** Endung einer Datei (klein, ohne Punkt). */\nfunction endung(name) { const m = /\\.([A-Za-z0-9]{2,5})$/.exec(String(name || '')); return m ? m[1].toLowerCase() : ''; }\n\n/** Pfad im Bucket: JJJJ/MM/<upload_id>_<dateiname>. */\nfunction uploadPfad(uploadId, dateiname, jetzt) {\n  const d = new Date(Number(jetzt) || Date.now());\n  return d.getUTCFullYear() + '/' + String(d.getUTCMonth() + 1).padStart(2, '0') + '/' + uploadId + '_' + sicherDateiname(dateiname);\n}\n\n/** Anfrage aus dem Portal prüfen. ich = Zeile aus team_mitglieder (oder null). Liefert die Daten für die Knoten. */\nfunction socialAnfrage(ich, aktion, daten, jetzt) {\n  const d = daten && typeof daten === 'object' ? daten : {};\n  if (!ich || !ich.mitglied_id || ich.status === 'gesperrt') return fehler(401, 'Dein Zugang ist ungültig. Bitte lade das Portal neu.');\n  if (!SOCIAL_AKTIONEN.includes(aktion)) return fehler(400, 'Unbekannte Aktion.');\n  const agent = ich.typ === 'agent' || ich.rolle === 'agent';\n  if (agent && !AGENT_AKTIONEN.includes(aktion)) return fehler(403, 'Agenten lesen hier nur und melden den Stand ihrer Aufträge.');\n  const wer = ich.mitglied_id;\n  const r = { aktion, wer, mitglied_id: wer, admin: ich.rolle === 'admin' };\n\n  if (aktion === 'laden') return r;\n\n  if (aktion === 'idee_speichern') {\n    // Drei Arten: Link zu einem starken Beitrag, Freitext-Idee ohne Link, Bild (Screenshot oder eigenes Motiv). Mindestens eins davon.\n    const link = txt(d.link, 1000);\n    if (link && !linkGueltig(link)) return fehler(400, 'Der Link muss vollständig sein und mit https beginnen (Beitrag, Reel, Artikel oder Profil).');\n    const bild_pfad = BILD_PFAD_RE.test(String(d.bild_pfad || '')) ? String(d.bild_pfad) : '';\n    const titel = txt(d.titel, 200), warum_stark = txt(d.warum_stark, 2000), thema_fuer_uns = txt(d.thema_fuer_uns, 500);\n    if (!link && !bild_pfad && !titel && !warum_stark) return fehler(400, 'Bitte einen Link einfügen, ein Bild hochladen oder die Idee kurz beschreiben.');\n    const art = bild_pfad ? 'bild' : (link ? 'link' : 'idee');\n    const status = IDEE_STATUS.includes(d.status) ? d.status : 'neu';\n    const kanal = KANAELE.includes(d.kanal) ? d.kanal : (link ? kanalAusLink(link) : 'Sonstiges');\n    const id = /^idee_[a-z0-9]{6,30}$/.test(String(d.idee_id || '')) ? String(d.idee_id) : neueId('idee');\n    r.idee = { idee_id: id, art, link, bild_pfad, titel, quelle: txt(d.quelle, 200), kanal, warum_stark, thema_fuer_uns, status,\n      post_id: /^p_[a-z0-9]{6,30}$/.test(String(d.post_id || '')) ? String(d.post_id) : '' };\n    if (!r.idee.titel) r.idee.titel = link ? titelAusLink(link) : (warum_stark.slice(0, 80) || (bild_pfad ? 'Bild' : 'Idee'));\n    return r;\n  }\n  if (aktion === 'idee_loeschen') {\n    if (!/^idee_[a-z0-9]{6,30}$/.test(String(d.idee_id || ''))) return fehler(400, 'Idee nicht gefunden.');\n    r.idee_id = String(d.idee_id);\n    return r;\n  }\n  if (aktion === 'idee_bild_url') {\n    const dateiname = txt(d.dateiname, 200);\n    const groesse = Number(d.groesse) || 0;\n    const e = endung(dateiname);\n    if (!BILD_ENDUNGEN.includes(e)) return fehler(400, 'Bitte eine Bilddatei wählen (' + BILD_ENDUNGEN.map(x => '.' + x).join(', ') + ').');\n    if (groesse <= 0) return fehler(400, 'Die Datei ist leer.');\n    if (groesse > MAX_BILD_BYTES) return fehler(400, 'Das Bild ist größer als 20 MB.');\n    const id = neueId('bild');\n    r.bild = { bucket: BILD_BUCKET, pfad: 'ideen/' + uploadPfad(id, dateiname, jetzt), dateiname, groesse, mime: bildMime(e, d.mime) };\n    return r;\n  }\n  if (aktion === 'upload_url') {\n    const dateiname = txt(d.dateiname, 200);\n    const groesse = Number(d.groesse) || 0;\n    const e = endung(dateiname);\n    if (!VIDEO_ENDUNGEN.includes(e)) return fehler(400, 'Bitte eine Videodatei wählen (' + VIDEO_ENDUNGEN.map(x => '.' + x).join(', ') + ').');\n    if (groesse <= 0) return fehler(400, 'Die Datei ist leer.');\n    if (groesse > MAX_BYTES) return fehler(400, 'Die Datei ist größer als 2 GB. Bitte vorher kürzen oder komprimieren.');\n    if (d.einwilligung !== true) return fehler(400, 'Ohne das Häkchen „Die gezeigten Personen sind einverstanden“ wird nichts hochgeladen.');\n    const thema = txt(d.thema, 160);\n    if (thema.length < 3) return fehler(400, 'Bitte ein Thema angeben (mindestens 3 Zeichen).');\n    const id = neueId('up');\n    r.upload = { upload_id: id, bucket: BUCKET, pfad: uploadPfad(id, dateiname, jetzt), dateiname, groesse, mime: mimeFuer(e, d.mime),\n      thema, kanal: KANAELE.includes(d.kanal) ? d.kanal : 'LinkedIn', kontext: txt(d.kontext, 2000), stil: 'momentum', einwilligung: true };\n    return r;\n  }\n  if (aktion === 'upload_status') {\n    if (!/^up_[a-z0-9]{6,30}$/.test(String(d.upload_id || ''))) return fehler(400, 'Upload nicht gefunden.');\n    if (!UPLOAD_STATUS.includes(d.status)) return fehler(400, 'Unbekannter Status.');\n    r.upload_id = String(d.upload_id); r.status = d.status;\n    r.run_id = /^run_[A-Za-z0-9_-]{4,60}$/.test(String(d.run_id || '')) ? String(d.run_id) : null;\n    r.fehler = d.status === 'fehler' ? txt(d.fehler, 500) || 'Unbekannter Fehler' : null;\n    return r;\n  }\n  if (aktion === 'upload_loeschen') {\n    if (!r.admin) return fehler(403, 'Rohvideos löscht nur Timo (Admin).');\n    if (!/^up_[a-z0-9]{6,30}$/.test(String(d.upload_id || ''))) return fehler(400, 'Upload nicht gefunden.');\n    r.upload_id = String(d.upload_id);\n    return r;\n  }\n  return fehler(400, 'Unbekannte Aktion.');\n}\n\n/** Kanal am Link erkennen, sonst „Sonstiges“. */\nfunction kanalAusLink(link) {\n  let h = ''; try { h = new URL(link).hostname.toLowerCase(); } catch (e) { return 'Sonstiges'; }\n  if (/(^|\\.)linkedin\\.com$/.test(h)) return 'LinkedIn';\n  if (/(^|\\.)instagram\\.com$/.test(h)) return 'Instagram';\n  if (/(^|\\.)(youtube\\.com|youtu\\.be)$/.test(h)) return 'YouTube';\n  if (/(^|\\.)tiktok\\.com$/.test(h)) return 'TikTok';\n  if (/(^|\\.)(facebook\\.com|fb\\.com)$/.test(h)) return 'Facebook';\n  return 'Sonstiges';\n}\n\n/** Lesbarer Ersatztitel aus dem Link (Host + Anfang des Pfads). */\nfunction titelAusLink(link) {\n  try { const u = new URL(link); return (u.hostname.replace(/^www\\./, '') + u.pathname.replace(/\\/+$/, '')).slice(0, 80); } catch (e) { return 'Link'; }\n}\n\n/** MIME-Typ aus der Endung; was der Browser meldet, zählt nur, wenn es ein Video-Typ ist. */\nfunction mimeFuer(e, gemeldet) {\n  const g = String(gemeldet || '');\n  if (/^video\\/[a-z0-9.+-]+$/i.test(g)) return g.toLowerCase();\n  return { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mkv: 'video/x-matroska' }[e] || 'application/octet-stream';\n}\n\n/** MIME-Typ eines Bildes aus der Endung; was der Browser meldet, zählt nur, wenn es ein Bild-Typ ist. */\nfunction bildMime(e, gemeldet) {\n  const g = String(gemeldet || '');\n  if (/^image\\/[a-z0-9.+-]+$/i.test(g)) return g.toLowerCase();\n  return { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' }[e] || 'application/octet-stream';\n}\n\n/** Öffentliche Adresse eines Bildes im Bucket social-ideen. */\nfunction bildUrl(storageBasis, pfad) {\n  return pfad ? String(storageBasis).replace(/\\/+$/, '') + '/object/public/' + BILD_BUCKET + '/' + String(pfad).split('/').map(encodeURIComponent).join('/') : null;\n}\n\n/** Antwort von storage/v1/object/upload/sign/... in eine vollständige PUT-Adresse verwandeln. */\nfunction signierteUrl(storageBasis, antwort) {\n  const b = antwort && typeof antwort === 'object' ? antwort : {};\n  const u = String(b.url || '');\n  if (!u) return null;\n  return /^https?:\\/\\//.test(u) ? u : String(storageBasis).replace(/\\/+$/, '') + '/' + u.replace(/^\\/+/, '');\n}\n\n/** Auftragstext für den Medien-Cutter aus einem Upload (kommt aus dem Portal in auftrag_starten). */\nfunction auftragsText(u) {\n  const x = u || {};\n  return ['Rohvideo im Momentum-Stil für ' + (x.kanal || 'LinkedIn') + ' schneiden: ' + (x.thema || ''),\n    'Datei: ' + (x.bucket || BUCKET) + '/' + (x.pfad || ''), x.kontext ? 'Kontext: ' + x.kontext : '',\n    'Erwartet: 3–5 Clip-Vorschläge mit Zeitmarken als Notiz, dann Rohschnitt mit Untertiteln, Bauchbinden und Logo nach Momentum-Marke in 9:16 und 16:9. Nichts veröffentlichen, alles zur Abnahme.']\n    .filter(Boolean).join('\\n').slice(0, 2000);\n}\n\n/** Antwort für „laden“: Listen aufbereiten, nichts Sensibles (Tokens gibt es hier nicht, Pfade sind intern). */\nfunction ladenAntwort(ideen, uploads, ich, storageBasis) {\n  const admin = !!(ich && ich.rolle === 'admin');\n  const I = (ideen || []).filter(x => x && x.idee_id).sort((a, b) => String(b.geaendert || '').localeCompare(String(a.geaendert || '')))\n    .map(i => ({ ...i, art: i.art || (i.bild_pfad ? 'bild' : (i.link ? 'link' : 'idee')), bild_url: i.bild_pfad ? bildUrl(storageBasis || '', i.bild_pfad) : null }));\n  const U = (uploads || []).filter(x => x && x.upload_id && x.status !== 'geloescht').sort((a, b) => String(b.erstellt || '').localeCompare(String(a.erstellt || '')))\n    .map(u => ({ upload_id: u.upload_id, dateiname: u.dateiname, groesse: Number(u.groesse) || 0, thema: u.thema, kanal: u.kanal, kontext: u.kontext, status: u.status,\n      run_id: u.run_id || null, post_id: u.post_id || null, fehler: u.fehler || null, erstellt: u.erstellt, erstellt_von: u.erstellt_von, aufbewahren_bis: u.aufbewahren_bis,\n      pfad: admin || (ich && ich.typ === 'agent') ? u.pfad : undefined, bucket: u.bucket }));\n  return { ok: true, ideen: I, uploads: U, kanaele: KANAELE, idee_status: IDEE_STATUS, max_bytes: MAX_BYTES, max_bild_bytes: MAX_BILD_BYTES, stand: new Date().toISOString() };\n}\n\nconst a = $('Anfrage prüfen').first().json;\nconst r = $input.first().json || {};\nconst url = signierteUrl(\"https://llhwmzhvhluamxwemaqx.supabase.co/storage/v1/\", r);\nif (!url) return [{ json: { code: 502, antwort: { ok: false, fehler: 'Supabase hat keine Upload-Adresse für das Bild ausgestellt' + (r.message || r.error ? ': ' + (r.message || r.error) : '.') } } }];\nreturn [{ json: { code: 200, antwort: { ok: true, bucket: a.bild.bucket, pfad: a.bild.pfad, mime: a.bild.mime, url, bild_url: bildUrl(\"https://llhwmzhvhluamxwemaqx.supabase.co/storage/v1/\", a.bild.pfad), gueltig_sek: 7200 } } }];"
+			}
+		}
+	],
+	"connections": {
+		"Social-API": {
+			"main": [
+				[
+					{
+						"node": "Eingang",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Eingang": {
+			"main": [
+				[
+					{
+						"node": "Mitglied prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Mitglied prüfen": {
+			"main": [
+				[
+					{
+						"node": "Anfrage prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Anfrage prüfen": {
+			"main": [
+				[
+					{
+						"node": "Was tun?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Was tun?": {
+			"main": [
+				[
+					{
+						"node": "Ideen laden",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Idee speichern",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Idee in Papierkorb",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Upload anlegen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Upload-Status setzen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Upload suchen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Antwort senden",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Bild-Adresse signieren",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Ideen laden": {
+			"main": [
+				[
+					{
+						"node": "Uploads laden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Uploads laden": {
+			"main": [
+				[
+					{
+						"node": "Laden bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Laden bauen": {
+			"main": [
+				[
+					{
+						"node": "Antwort senden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Idee speichern": {
+			"main": [
+				[
+					{
+						"node": "Idee melden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Idee melden": {
+			"main": [
+				[
+					{
+						"node": "Antwort senden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Idee in Papierkorb": {
+			"main": [
+				[
+					{
+						"node": "Papierkorb melden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Papierkorb melden": {
+			"main": [
+				[
+					{
+						"node": "Antwort senden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Upload anlegen": {
+			"main": [
+				[
+					{
+						"node": "Upload-Adresse signieren",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Upload-Adresse signieren": {
+			"main": [
+				[
+					{
+						"node": "Upload-Adresse melden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Upload-Adresse melden": {
+			"main": [
+				[
+					{
+						"node": "Antwort senden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Upload-Status setzen": {
+			"main": [
+				[
+					{
+						"node": "Status melden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Status melden": {
+			"main": [
+				[
+					{
+						"node": "Antwort senden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Upload suchen": {
+			"main": [
+				[
+					{
+						"node": "Löschen prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Löschen prüfen": {
+			"main": [
+				[
+					{
+						"node": "Gefunden?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Gefunden?": {
+			"main": [
+				[
+					{
+						"node": "Datei löschen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Antwort senden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Datei löschen": {
+			"main": [
+				[
+					{
+						"node": "Als gelöscht markieren",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Als gelöscht markieren": {
+			"main": [
+				[
+					{
+						"node": "Gelöscht melden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Gelöscht melden": {
+			"main": [
+				[
+					{
+						"node": "Antwort senden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Bild-Adresse signieren": {
+			"main": [
+				[
+					{
+						"node": "Bild-Adresse melden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Bild-Adresse melden": {
+			"main": [
+				[
+					{
+						"node": "Antwort senden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

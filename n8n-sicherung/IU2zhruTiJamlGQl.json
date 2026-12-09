@@ -1,0 +1,108 @@
+{
+	"id": "IU2zhruTiJamlGQl",
+	"name": "TEAM: Office-Hilfsabfrage 2 (Claude, temporär)",
+	"active": false,
+	"isArchived": true,
+	"versionId": "c77946f1-53eb-4c88-9882-4ec56e05e2bb",
+	"updatedAt": "2026-10-17T15:55:27.000Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true,
+		"saveManualExecutions": true
+	},
+	"nodes": [
+		{
+			"id": "251ae26d-4862-4368-8702-24c0b35f5dbf",
+			"name": "Start (manuell)",
+			"type": "n8n-nodes-base.manualTrigger",
+			"typeVersion": 1,
+			"position": [
+				0,
+				300
+			],
+			"parameters": {}
+		},
+		{
+			"id": "de38aef6-bf79-43ba-a7c0-230bec8ee816",
+			"name": "Anfragen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				220,
+				300
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "const jetzt = new Date().toISOString();\nconst alle = ['Kurs Modul 1','TEMP.Akademie','AZAV & GmbH','Webseite','Social Media','Hermetik Marketing','Vertrieb','KI-Agentur-Pipeline','Healthhack','TeamRebelMedia / Max Görtler','Technische Datenbasis: Produkte, Manuals, Preise, Quellen...','AGOMED – Medtech','AWS GmbH','IFA GmbH','Spirit WoMen Zentrum','Wioletta Tuschnio','Yoga mit Seher','Systeme','Momentum Office','Firmenwissen','Sonstiges'];\nconst neu = [\n  { agent_id: 'rekruiter', name: 'Rekruiter', raum: 'Verwaltung', rolle: 'Stellt neue Agenten ein: klärt mit Timo den Bedarf, schlägt Rolle, Fähigkeiten, Werkzeuge, Modell und Raum vor und legt den Steckbrief zur Freigabe vor. Legt selbst nichts an.', faehigkeiten: ['Bedarfsklärung','Rollenprofil','Modellwahl nach Kosten/Nutzen','Werkzeug-Allowlist'], erlaubte_tools: ['registry_lesen','agent_vorschlagen','notiz_speichern'], modell: 'claude-sonnet-5-5', modell_grund: 'Strukturierte Rückfragen und ein sauberer Steckbrief; Sonnet reicht, die Entscheidung trifft Timo.', ausfuehrer: 'claude-code', mitglied_id: 'agent-claude', projekte: ['Momentum Office'], timeout_sek: 1800, max_versuche: 1, auto_wiederholen: false },\n  { agent_id: 'orchestrierer', name: 'Orchestrierer', raum: 'Verwaltung', rolle: 'Erkennt Aufgaben, zerlegt sie in Teilaufträge, wählt passende Agenten aus der Registry und bildet bei Bedarf ein Team. Delegiert nur innerhalb der Projektgrenzen, führt selbst nichts aus.', faehigkeiten: ['Aufgabenzerlegung','Agentenauswahl','Teambildung','Abhängigkeiten erkennen','Statusverdichtung'], erlaubte_tools: ['aufgaben_lesen','registry_lesen','auftrag_delegieren','notiz_speichern'], modell: 'claude-sonnet-5-5', modell_grund: 'Zerlegen und Zuordnen ist Standardarbeit; Opus nur, wenn Teams mit vielen Abhängigkeiten gebildet werden.', ausfuehrer: 'claude-code', mitglied_id: 'agent-claude', projekte: alle, timeout_sek: 1800, max_versuche: 2, auto_wiederholen: false },\n  { agent_id: 'pa-assistent', name: 'PA-Assistent', raum: 'Verwaltung', rolle: 'Persönlicher Assistent für Timo: hält Termine im Blick, liest die Postfächer und legt alles, was Timos Entscheidung braucht, als Rückfrage oder Aufgabe auf den Tisch. Antwortet nie selbst nach außen.', faehigkeiten: ['Terminübersicht','Postfach-Triage','Entscheidungsvorlagen','Fristen erkennen'], erlaubte_tools: ['kalender_lesen','email_lesen','aufgaben_lesen','rueckfrage','notiz_speichern'], modell: 'claude-sonnet-5-5', modell_grund: 'Triage mit Kontext und Urteil, ob eine Entscheidung nötig ist; Haiku wäre günstiger, verfehlt aber Zwischentöne in Mails.', ausfuehrer: 'hermes', mitglied_id: 'agent-hermes', projekte: alle, timeout_sek: 900, max_versuche: 3, auto_wiederholen: true }\n];\nreturn neu.map(a => ({ json: { methode: 'POST', pfad: 'office_agenten?on_conflict=agent_id&select=agent_id,raum,modell,ausfuehrer,konfig_version', body: Object.assign({ beschreibung: a.rolle, aktiv: true, konfig_version: '1', geaendert: jetzt, geaendert_von: 'agent-claude' }, a) } }));"
+			}
+		},
+		{
+			"id": "9553c479-712c-4484-8aa1-bb6db85987fd",
+			"name": "Supabase",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				440,
+				300
+			],
+			"parameters": {
+				"method": "={{ $json.methode }}",
+				"url": "={{ 'https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/' + $json.pfad }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendHeaders": true,
+				"headerParameters": {
+					"parameters": [
+						{
+							"name": "Prefer",
+							"value": "return=representation,resolution=merge-duplicates"
+						}
+					]
+				},
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify($json.body || {}) }}",
+				"options": {
+					"response": {
+						"response": {
+							"fullResponse": true,
+							"neverError": true
+						}
+					}
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		}
+	],
+	"connections": {
+		"Start (manuell)": {
+			"main": [
+				[
+					{
+						"node": "Anfragen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Anfragen": {
+			"main": [
+				[
+					{
+						"node": "Supabase",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

@@ -1,0 +1,1084 @@
+{
+	"id": "VyOUeQ4GTwfatPyM",
+	"name": "KOM: Nachtrag Pipeline (manuell)",
+	"active": false,
+	"isArchived": false,
+	"versionId": "8e081e49-b50a-49f5-9469-0652ef4e5859",
+	"updatedAt": "2026-12-07T14:59:42.649Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true,
+		"binaryMode": "separate"
+	},
+	"nodes": [
+		{
+			"parameters": {},
+			"id": "3b27699d-9772-4910-ac5c-6df177e5d7db",
+			"name": "Manuell starten",
+			"type": "n8n-nodes-base.manualTrigger",
+			"typeVersion": 1,
+			"position": [
+				0,
+				816
+			]
+		},
+		{
+			"parameters": {
+				"assignments": {
+					"assignments": [
+						{
+							"id": "ne",
+							"name": "name_enthaelt",
+							"value": "",
+							"type": "string"
+						},
+						{
+							"id": "ma",
+							"name": "max_anzahl",
+							"value": 1,
+							"type": "number"
+						},
+						{
+							"id": "nz",
+							"name": "nur_zaehlen",
+							"value": true,
+							"type": "boolean"
+						}
+					]
+				},
+				"options": {}
+			},
+			"id": "42a6fe59-e60f-4d39-a322-e7d912484cc0",
+			"name": "Einstellung",
+			"type": "n8n-nodes-base.set",
+			"typeVersion": 3.4,
+			"position": [
+				224,
+				816
+			]
+		},
+		{
+			"parameters": {
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/kom_konversationen?select=konversation_id,kontakt_extern,kontakt_name,marke,zusammenfassung,letzte_kunde_am,twenty_person_id,twenty_chance_id&kanal=eq.whatsapp&twenty_chance_id=is.null&order=letzte_kunde_am.desc.nullslast&limit=500",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 15000
+				}
+			},
+			"id": "537b550b-8a9f-4ba6-ba42-eb3fd112de56",
+			"name": "Gespräche laden",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				448,
+				816
+			],
+			"executeOnce": true,
+			"retryOnFail": true,
+			"maxTries": 3,
+			"waitBetweenTries": 1000,
+			"alwaysOutputData": true,
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/kom_team_kontakt",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ p_wa: String($json.kontakt_extern || '') }) }}",
+				"options": {
+					"timeout": 15000
+				}
+			},
+			"id": "88f8bd5a-5ae2-4c17-a648-5ff4b60ca0fb",
+			"name": "Team prüfen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				672,
+				816
+			],
+			"retryOnFail": true,
+			"maxTries": 3,
+			"waitBetweenTries": 1000,
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"parameters": {
+				"jsCode": "\nconst CRM_PRAEFIX = 'WhatsApp: ';\nconst CRM_TEST_PRAEFIX = 'TEST ';\nconst CRM_STUFE_NEU = 'NEW';\nconst CRM_NOTIZ_TITEL = 'WhatsApp-Bot: Zusammenfassung';\nconst CRM_LAENDER = { '49': 'DE', '43': 'AT', '41': 'CH' };\nconst CRM_MARKEN = { momentum: 'Momentum KI Akademie', hermetik: 'Hermetik Marketing', offen: 'noch offen' };\nconst crmZiffern = v => String(v || '').replace(/\\D/g, '');\nconst crmEsc = s => String(s || '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));\nfunction crmTelefon(waId) {\n  const z = crmZiffern(waId);\n  if (z.length < 8 || z.length > 15) return null;\n  for (const cc of Object.keys(CRM_LAENDER)) {\n    if (z.startsWith(cc)) return { primaryPhoneNumber: z.slice(cc.length), primaryPhoneCallingCode: '+' + cc, primaryPhoneCountryCode: CRM_LAENDER[cc] };\n  }\n  return { primaryPhoneNumber: z }; // andere Länder: wie das Portal, ganze Nummer ohne „+“\n}\nfunction crmTelefonVarianten(waId) {\n  const z = crmZiffern(waId);\n  const t = crmTelefon(z);\n  if (!t) return [];\n  const v = [t.primaryPhoneNumber, z, '+' + z];\n  if (t.primaryPhoneCallingCode) v.push('0' + t.primaryPhoneNumber);\n  return [...new Set(v)];\n}\nfunction crmPersonSuchPfad(waId) {\n  const f = 'or(' + crmTelefonVarianten(waId).map(v => 'phones.primaryPhoneNumber[eq]:\"' + v + '\"').join(',') + ')';\n  return 'people?limit=10&filter=' + encodeURIComponent(f);\n}\nfunction crmPersonPasst(person, waId) {\n  const z = crmZiffern(waId);\n  const ph = (person && person.phones) || {};\n  const nr = crmZiffern(ph.primaryPhoneNumber);\n  if (!z || !nr) return false;\n  const cc = crmZiffern(ph.primaryPhoneCallingCode);\n  const kandidaten = [nr];\n  if (cc) kandidaten.push(cc + nr.replace(/^0+/, ''));\n  else if (/^0[1-9]/.test(nr)) kandidaten.push('49' + nr.slice(1));\n  return kandidaten.includes(z);\n}\nfunction crmNeueId(antwort) {\n  const d = antwort && antwort.data;\n  if (!d || typeof d !== 'object') return '';\n  const v = Object.values(d)[0];\n  return (v && !Array.isArray(v) && v.id) || '';\n}\nfunction crmPersonBody(kontaktName, waId) {\n  const n = String(kontaktName || '').replace(/[\\u0000-\\u001F]/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 120) || 'WhatsApp-Kontakt';\n  const teile = n.split(' ');\n  const b = { name: { firstName: teile[0].slice(0, 60), lastName: teile.slice(1).join(' ').slice(0, 80) } };\n  const tel = crmTelefon(waId);\n  if (tel) b.phones = tel;\n  return b;\n}\nfunction crmPersonSchritt(antwort, waId, kontaktName, bekannteId) {\n  const L = ((antwort && antwort.data && antwort.data.people) || []).filter(p => p && p.id && !p.deletedAt && crmPersonPasst(p, waId));\n  const treffer = L.find(p => p.id === bekannteId) || L[0];\n  if (treffer) return { person_neu: false, person_id: treffer.id };\n  return { person_neu: true, person_id: '', methode: 'POST', pfad: 'people', body: crmPersonBody(kontaktName, waId) };\n}\nfunction crmPersonUebernehmen(antwort, vorhandeneId) {\n  const id = vorhandeneId || crmNeueId(antwort);\n  if (!id) throw new Error('Twenty hat keine Personen-ID geliefert.');\n  return { person_id: id, pfad: 'opportunities?limit=20&filter=' + encodeURIComponent('pointOfContactId[eq]:' + id) };\n}\nfunction crmChanceName(kontaktName, test) {\n  const n = String(kontaktName || '').replace(/\\s+/g, ' ').trim().slice(0, 100) || 'WhatsApp-Kontakt';\n  return (test ? CRM_TEST_PRAEFIX : '') + CRM_PRAEFIX + n;\n}\nfunction crmChanceBody(e) {\n  return { name: crmChanceName(e.name, e.test), stage: CRM_STUFE_NEU, pointOfContactId: e.person_id, letzterKontakt: e.jetzt, eingangAm: e.jetzt };\n}\nfunction crmChanceSchritt(antwort, e) {\n  const L = ((antwort && antwort.data && antwort.data.opportunities) || []).filter(o => o && o.id && !o.deletedAt);\n  const da = L.find(o => String(o.name || '').startsWith(CRM_PRAEFIX) || String(o.name || '').startsWith(CRM_TEST_PRAEFIX + CRM_PRAEFIX));\n  if (da) return { chance_neu: false, chance_id: da.id, methode: 'PATCH', pfad: 'opportunities/' + da.id, body: { letzterKontakt: e.jetzt } };\n  return { chance_neu: true, chance_id: '', methode: 'POST', pfad: 'opportunities', body: crmChanceBody(e) };\n}\nfunction crmNotizenPfad(chanceId) {\n  return 'noteTargets?limit=60&depth=1&filter=targetOpportunityId[eq]:' + chanceId;\n}\nfunction crmNotizFinden(antwort) {\n  const L = ((antwort && antwort.data && antwort.data.noteTargets) || []).map(t => t && t.note).filter(n => n && n.id && !n.deletedAt && n.title === CRM_NOTIZ_TITEL);\n  return L.length ? L[0].id : null;\n}\nfunction crmNotizBody(e) {\n  const zeit = new Date(e.jetzt || Date.now()).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'short', timeStyle: 'short' });\n  const z = String(e.zusammenfassung || '').trim().slice(0, 1000);\n  const zeilen = [\n    '**Quelle:** WhatsApp-Bot',\n    '**Marke:** ' + (CRM_MARKEN[e.marke] || CRM_MARKEN.offen),\n    '**Stand:** ' + zeit\n  ];\n  if (e.uebergabe) zeilen.push('**Mensch gewünscht:** ' + (String(e.uebergabe_grund || '').slice(0, 200) || 'ja'));\n  const md = zeilen.join('  \\n') + '\\n\\n' + (z || '_Noch keine Zusammenfassung. Der Bot hat bisher nur begrüßt._') +\n    '\\n\\n_Nur die Zusammenfassung des Bots, kein Chatverlauf. Den Verlauf siehst du im Portal unter „WhatsApp-Inbox“._';\n  return { title: CRM_NOTIZ_TITEL, bodyV2: { markdown: md } };\n}\nfunction crmEntscheidung(e) {\n  const konv = e.konv || {};\n  if (e.weg !== 'kunde' || e.art !== 'kunde') return { aktion: 'nichts', grund: 'kein Kundengespräch', test: false };\n  const istTeam = !!(e.team && e.team.mitglied_id);\n  if ((istTeam || e.testmodus) && !e.crmTest) return { aktion: 'nichts', grund: istTeam ? 'Teammitglied' : 'Testmodus', test: false };\n  const test = istTeam || !!e.testmodus;\n  if (!e.versandOk && !e.uebergabe) return { aktion: 'nichts', grund: 'Bot hat noch nicht geantwortet', test };\n  if (konv.twenty_chance_id) return { aktion: 'fortschreiben', grund: 'Chance vorhanden', test };\n  return { aktion: 'anlegen', grund: konv.crm_fehler ? 'neuer Versuch nach Fehler' : 'erste Antwort', test };\n}\nfunction crmPlan(e) {\n  const W = e.W || {}, E = e.E || {}, V = e.V || {}, p = e.p || {};\n  const m = p.meta || {};\n  const konv = W.konv || {};\n  const jetzt = e.jetzt || new Date().toISOString();\n  const d = crmEntscheidung({ weg: W.weg, team: W.team, testmodus: E.testmodus === true, crmTest: E.crm_test === true, art: p.art, versandOk: V.ok === true, uebergabe: m.uebergabe === true, konv });\n  const plan = { aktion: d.aktion, grund: d.grund, test: d.test };\n  if (d.aktion === 'nichts') return plan;\n  const marke = m.marke && m.marke !== 'offen' ? m.marke : (konv.marke || 'offen');\n  const zusammenfassung = String(m.zusammenfassung || konv.zusammenfassung || '');\n  const name = String((W.nachricht && W.nachricht.kontakt_name) || konv.kontakt_name || '');\n  const notiz = crmNotizBody({ zusammenfassung, marke, uebergabe: m.uebergabe === true, uebergabe_grund: m.uebergabe_grund, jetzt });\n  Object.assign(plan, { wa: W.wa, name, marke, zusammenfassung, jetzt, notiz_body: notiz });\n  if (d.aktion === 'anlegen') {\n    plan.person_pfad = crmPersonSuchPfad(W.wa);\n    plan.person_id = konv.twenty_person_id || '';\n  } else {\n    plan.chance_id = konv.twenty_chance_id;\n    plan.chance_pfad = 'opportunities/' + konv.twenty_chance_id;\n    plan.chance_body = { letzterKontakt: jetzt };\n    const neu = !!m.zusammenfassung && m.zusammenfassung !== konv.zusammenfassung;\n    plan.notiz_neu = !!konv.crm_notiz_id && (neu || m.uebergabe === true);\n    plan.notiz_pfad = konv.crm_notiz_id ? 'notes/' + konv.crm_notiz_id : '';\n  }\n  return plan;\n}\nfunction crmErgebnis(e) {\n  const patch = { twenty_person_id: e.person_id, twenty_chance_id: e.chance_id, crm_notiz_id: e.notiz_id || null, crm_uebergeben_am: e.jetzt, crm_fehler: null };\n  const telegram = e.chance_neu ? crmTelegramNeu(e.plan || {}) : '';\n  return { patch, neu: !!e.chance_neu, telegram };\n}\nfunction crmTelegramNeu(plan) {\n  return '📇 <b>Neuer WhatsApp-Kontakt in der Pipeline</b>' + (plan.test ? ' (TEST)' : '') + '\\n' +\n    crmEsc(plan.name || 'WhatsApp-Kontakt') + ' · +' + crmEsc(plan.wa) + '\\n' +\n    'Marke: ' + crmEsc(CRM_MARKEN[plan.marke] || CRM_MARKEN.offen) + '\\n' +\n    'Kurz: ' + crmEsc(String(plan.zusammenfassung || 'noch keine Zusammenfassung').slice(0, 300)) + '\\n' +\n    'Stufe „(Noch) kein Termin gebucht“, im Portal unter Vertrieb.';\n}\nfunction crmFehlerPatch(e) {\n  const f = e.fehler;\n  const text = typeof f === 'string' ? f : (f && (f.message || f.description)) ? String(f.message || f.description) : JSON.stringify(f || 'unbekannt');\n  const patch = { crm_fehler: (new Date(e.jetzt || Date.now()).toISOString() + ' ' + (e.aktion || '') + ': ' + text).slice(0, 500) };\n  if (e.person_id) patch.twenty_person_id = e.person_id;\n  return { patch };\n}\nconst nachtragZiffern = v => String(v || '').replace(/\\D/g, '');\nfunction nachtragEinstellung(E) {\n  const e = E || {};\n  const teile = String(e.name_enthaelt || '').toLowerCase().split(',').map(t => t.trim()).filter(Boolean);\n  const n = Math.floor(Number(e.max_anzahl));\n  return { teile, max: Number.isFinite(n) && n >= 1 ? n : 1, nur_zaehlen: e.nur_zaehlen !== false };\n}\nfunction nachtragNamePasst(name, teile) {\n  if (!teile || !teile.length) return true;\n  const n = String(name || '').toLowerCase();\n  return teile.some(t => n.includes(t));\n}\nfunction nachtragAuswahl(konv, team, E) {\n  const ein = nachtragEinstellung(E);\n  const kandidaten = (konv || []).map((k, i) => ({ k, t: (team || [])[i] || {} }))\n    .filter(({ k }) => k && k.konversation_id && nachtragZiffern(k.kontakt_extern).length >= 8 && !k.twenty_chance_id)\n    .filter(({ t }) => !(t && t.mitglied_id))\n    .filter(({ k }) => nachtragNamePasst(k.kontakt_name, ein.teile))\n    .map(({ k }) => k);\n  const gesamt = kandidaten.length;\n  const treffer = kandidaten.slice(0, ein.max);\n  return { gesamt, nur_zaehlen: ein.nur_zaehlen, treffer, zaehlung: treffer.map(k => nachtragZaehlZeile(k, gesamt)) };\n}\nfunction nachtragZaehlZeile(k, gesamt) {\n  const z = String(k.zusammenfassung || '').trim();\n  return {\n    profilname: String(k.kontakt_name || '(ohne Namen)'),\n    nummer_endet_auf: nachtragZiffern(k.kontakt_extern).slice(-4),\n    marke: k.marke || 'offen',\n    zusammenfassung: z ? 'ja' : 'nein',\n    zusammenfassung_laenge: z.length,\n    letzte_kundennachricht: k.letzte_kunde_am ? String(k.letzte_kunde_am).slice(0, 10) : null,\n    treffer_gesamt: gesamt\n  };\n}\nfunction nachtragGespraech(k, jetzt) {\n  const wa = nachtragZiffern(k.kontakt_extern);\n  const zeitpunkt = k.letzte_kunde_am ? new Date(k.letzte_kunde_am).toISOString() : (jetzt || new Date().toISOString());\n  return {\n    konversation_id: k.konversation_id, wa, name: String(k.kontakt_name || ''), marke: k.marke || 'offen',\n    zusammenfassung: String(k.zusammenfassung || ''), zeitpunkt, jetzt: jetzt || new Date().toISOString(),\n    twenty_person_id: k.twenty_person_id || '', person_pfad: crmPersonSuchPfad(wa)\n  };\n}\nfunction nachtragNotizBody(g) {\n  const datum = new Date(g.jetzt || Date.now()).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin' });\n  const z = String(g.zusammenfassung || '').trim() ||\n    'Nachtrag vom ' + datum + ': Kontakt hat sich per WhatsApp gemeldet, bevor die automatische Übergabe aktiv war.';\n  return crmNotizBody({ zusammenfassung: z, marke: g.marke, jetzt: g.jetzt });\n}\nfunction nachtragChanceSchritt(antwort, g, personId) {\n  return crmChanceSchritt(antwort, { name: g.name, test: false, person_id: personId, jetzt: g.zeitpunkt });\n}\nfunction nachtragErgebnis(g, s) {\n  const notiz_id = s.chance_neu ? crmNeueId(s.notiz_antwort) : crmNotizFinden(s.notizen_antwort);\n  const patch = { twenty_person_id: s.person_id, twenty_chance_id: s.chance_id, crm_notiz_id: notiz_id || null, crm_uebergeben_am: g.jetzt, crm_fehler: null };\n  return { patch, ergebnis: nachtragZeile(g, { person: !!s.person_neu, chance: !!s.chance_neu, notiz: !!s.chance_neu }, { person_id: s.person_id, chance_id: s.chance_id, notiz_id: notiz_id || null }, null) };\n}\nfunction nachtragFehler(g, fehler, stand) {\n  const st = stand || {};\n  const f = crmFehlerPatch({ aktion: 'nachtrag', fehler, person_id: st.person_id || '', jetzt: g.jetzt });\n  return { patch: f.patch, ergebnis: nachtragZeile(g, { person: !!st.person_neu, chance: !!st.chance_neu, notiz: false }, { person_id: st.person_id || null, chance_id: st.chance_id || null, notiz_id: null }, f.patch.crm_fehler) };\n}\nfunction nachtragZeile(g, neu, ids, fehler) {\n  return { profilname: g.name || '(ohne Namen)', nummer_endet_auf: String(g.wa || '').slice(-4), neu_angelegt: neu, twenty: ids, fehler: fehler || null };\n}\n\n// ===== Auswahl: Name filtern, Teammitglieder raus, begrenzen. Zählmodus ohne volle Nummer und ohne Chattext. =====\nconst E = $('Einstellung').first().json;\nconst konv = $('Gespräche laden').all().map(i => i.json);\n// „Team prüfen“ läuft je Gespräch; Zuordnung über pairedItem (Fallback: gleiche Reihenfolge)\nconst team = [];\n$input.all().forEach((it, i) => { const p = Array.isArray(it.pairedItem) ? it.pairedItem[0] : it.pairedItem; team[p && typeof p.item === 'number' ? p.item : i] = it.json || {}; });\nconst A = nachtragAuswahl(konv, team, E);\nif (A.nur_zaehlen) return A.zaehlung.length ? A.zaehlung.map(z => ({ json: z })) : [{ json: { treffer_gesamt: A.gesamt, hinweis: 'Keine offenen WhatsApp-Gespräche ohne Chance gefunden.' } }];\nconst jetzt = new Date().toISOString();\nreturn A.treffer.map(k => ({ json: nachtragGespraech(k, jetzt) }));"
+			},
+			"id": "bd4da54c-448c-4d18-87f3-f16fdefae3a9",
+			"name": "Auswahl",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				896,
+				816
+			]
+		},
+		{
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "loose",
+						"version": 2
+					},
+					"conditions": [
+						{
+							"leftValue": "={{ $('Einstellung').first().json.nur_zaehlen }}",
+							"operator": {
+								"type": "boolean",
+								"operation": "true",
+								"singleValue": true
+							}
+						}
+					],
+					"combinator": "and"
+				},
+				"options": {}
+			},
+			"id": "704e86e2-951c-4811-b0ab-57c9a1aa36f9",
+			"name": "Nur zählen?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				1120,
+				816
+			]
+		},
+		{
+			"parameters": {},
+			"id": "caa22e78-12d1-49e7-8e2c-fdca7b21672f",
+			"name": "Nur gezählt",
+			"type": "n8n-nodes-base.noOp",
+			"typeVersion": 1,
+			"position": [
+				1344,
+				720
+			]
+		},
+		{
+			"parameters": {
+				"options": {}
+			},
+			"id": "b91a44af-55a5-4c49-97b5-fec51c4c7d81",
+			"name": "Je Gespräch",
+			"type": "n8n-nodes-base.splitInBatches",
+			"typeVersion": 3,
+			"position": [
+				1344,
+				912
+			]
+		},
+		{
+			"parameters": {
+				"jsCode": "// Ergebnis je Treffer: Profilname, letzte vier Ziffern, neu_angelegt, Twenty-IDs, Fehlertext\nreturn $input.all().map(i => ({ json: i.json }));"
+			},
+			"id": "b23c1124-8dce-400b-ba0d-ebc85df42cdd",
+			"name": "Ergebnis",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1568,
+				752
+			]
+		},
+		{
+			"parameters": {
+				"url": "=https://twenty.hm-storage.de/rest/{{ $json.person_pfad }}",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpBearerAuth",
+				"options": {
+					"timeout": 15000
+				}
+			},
+			"id": "3766d8ff-8db7-4deb-a2a1-9f5f32018d67",
+			"name": "Twenty: Person suchen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1568,
+				944
+			],
+			"retryOnFail": true,
+			"maxTries": 2,
+			"waitBetweenTries": 2000,
+			"credentials": {
+				"httpBearerAuth": {
+					"id": "rlJP4wWKYVbUon0O",
+					"name": "Twentyapi"
+				}
+			},
+			"onError": "continueErrorOutput"
+		},
+		{
+			"parameters": {
+				"mode": "runOnceForEachItem",
+				"jsCode": "\nconst CRM_PRAEFIX = 'WhatsApp: ';\nconst CRM_TEST_PRAEFIX = 'TEST ';\nconst CRM_STUFE_NEU = 'NEW';\nconst CRM_NOTIZ_TITEL = 'WhatsApp-Bot: Zusammenfassung';\nconst CRM_LAENDER = { '49': 'DE', '43': 'AT', '41': 'CH' };\nconst CRM_MARKEN = { momentum: 'Momentum KI Akademie', hermetik: 'Hermetik Marketing', offen: 'noch offen' };\nconst crmZiffern = v => String(v || '').replace(/\\D/g, '');\nconst crmEsc = s => String(s || '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));\nfunction crmTelefon(waId) {\n  const z = crmZiffern(waId);\n  if (z.length < 8 || z.length > 15) return null;\n  for (const cc of Object.keys(CRM_LAENDER)) {\n    if (z.startsWith(cc)) return { primaryPhoneNumber: z.slice(cc.length), primaryPhoneCallingCode: '+' + cc, primaryPhoneCountryCode: CRM_LAENDER[cc] };\n  }\n  return { primaryPhoneNumber: z }; // andere Länder: wie das Portal, ganze Nummer ohne „+“\n}\nfunction crmTelefonVarianten(waId) {\n  const z = crmZiffern(waId);\n  const t = crmTelefon(z);\n  if (!t) return [];\n  const v = [t.primaryPhoneNumber, z, '+' + z];\n  if (t.primaryPhoneCallingCode) v.push('0' + t.primaryPhoneNumber);\n  return [...new Set(v)];\n}\nfunction crmPersonSuchPfad(waId) {\n  const f = 'or(' + crmTelefonVarianten(waId).map(v => 'phones.primaryPhoneNumber[eq]:\"' + v + '\"').join(',') + ')';\n  return 'people?limit=10&filter=' + encodeURIComponent(f);\n}\nfunction crmPersonPasst(person, waId) {\n  const z = crmZiffern(waId);\n  const ph = (person && person.phones) || {};\n  const nr = crmZiffern(ph.primaryPhoneNumber);\n  if (!z || !nr) return false;\n  const cc = crmZiffern(ph.primaryPhoneCallingCode);\n  const kandidaten = [nr];\n  if (cc) kandidaten.push(cc + nr.replace(/^0+/, ''));\n  else if (/^0[1-9]/.test(nr)) kandidaten.push('49' + nr.slice(1));\n  return kandidaten.includes(z);\n}\nfunction crmNeueId(antwort) {\n  const d = antwort && antwort.data;\n  if (!d || typeof d !== 'object') return '';\n  const v = Object.values(d)[0];\n  return (v && !Array.isArray(v) && v.id) || '';\n}\nfunction crmPersonBody(kontaktName, waId) {\n  const n = String(kontaktName || '').replace(/[\\u0000-\\u001F]/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 120) || 'WhatsApp-Kontakt';\n  const teile = n.split(' ');\n  const b = { name: { firstName: teile[0].slice(0, 60), lastName: teile.slice(1).join(' ').slice(0, 80) } };\n  const tel = crmTelefon(waId);\n  if (tel) b.phones = tel;\n  return b;\n}\nfunction crmPersonSchritt(antwort, waId, kontaktName, bekannteId) {\n  const L = ((antwort && antwort.data && antwort.data.people) || []).filter(p => p && p.id && !p.deletedAt && crmPersonPasst(p, waId));\n  const treffer = L.find(p => p.id === bekannteId) || L[0];\n  if (treffer) return { person_neu: false, person_id: treffer.id };\n  return { person_neu: true, person_id: '', methode: 'POST', pfad: 'people', body: crmPersonBody(kontaktName, waId) };\n}\nfunction crmPersonUebernehmen(antwort, vorhandeneId) {\n  const id = vorhandeneId || crmNeueId(antwort);\n  if (!id) throw new Error('Twenty hat keine Personen-ID geliefert.');\n  return { person_id: id, pfad: 'opportunities?limit=20&filter=' + encodeURIComponent('pointOfContactId[eq]:' + id) };\n}\nfunction crmChanceName(kontaktName, test) {\n  const n = String(kontaktName || '').replace(/\\s+/g, ' ').trim().slice(0, 100) || 'WhatsApp-Kontakt';\n  return (test ? CRM_TEST_PRAEFIX : '') + CRM_PRAEFIX + n;\n}\nfunction crmChanceBody(e) {\n  return { name: crmChanceName(e.name, e.test), stage: CRM_STUFE_NEU, pointOfContactId: e.person_id, letzterKontakt: e.jetzt, eingangAm: e.jetzt };\n}\nfunction crmChanceSchritt(antwort, e) {\n  const L = ((antwort && antwort.data && antwort.data.opportunities) || []).filter(o => o && o.id && !o.deletedAt);\n  const da = L.find(o => String(o.name || '').startsWith(CRM_PRAEFIX) || String(o.name || '').startsWith(CRM_TEST_PRAEFIX + CRM_PRAEFIX));\n  if (da) return { chance_neu: false, chance_id: da.id, methode: 'PATCH', pfad: 'opportunities/' + da.id, body: { letzterKontakt: e.jetzt } };\n  return { chance_neu: true, chance_id: '', methode: 'POST', pfad: 'opportunities', body: crmChanceBody(e) };\n}\nfunction crmNotizenPfad(chanceId) {\n  return 'noteTargets?limit=60&depth=1&filter=targetOpportunityId[eq]:' + chanceId;\n}\nfunction crmNotizFinden(antwort) {\n  const L = ((antwort && antwort.data && antwort.data.noteTargets) || []).map(t => t && t.note).filter(n => n && n.id && !n.deletedAt && n.title === CRM_NOTIZ_TITEL);\n  return L.length ? L[0].id : null;\n}\nfunction crmNotizBody(e) {\n  const zeit = new Date(e.jetzt || Date.now()).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'short', timeStyle: 'short' });\n  const z = String(e.zusammenfassung || '').trim().slice(0, 1000);\n  const zeilen = [\n    '**Quelle:** WhatsApp-Bot',\n    '**Marke:** ' + (CRM_MARKEN[e.marke] || CRM_MARKEN.offen),\n    '**Stand:** ' + zeit\n  ];\n  if (e.uebergabe) zeilen.push('**Mensch gewünscht:** ' + (String(e.uebergabe_grund || '').slice(0, 200) || 'ja'));\n  const md = zeilen.join('  \\n') + '\\n\\n' + (z || '_Noch keine Zusammenfassung. Der Bot hat bisher nur begrüßt._') +\n    '\\n\\n_Nur die Zusammenfassung des Bots, kein Chatverlauf. Den Verlauf siehst du im Portal unter „WhatsApp-Inbox“._';\n  return { title: CRM_NOTIZ_TITEL, bodyV2: { markdown: md } };\n}\nfunction crmEntscheidung(e) {\n  const konv = e.konv || {};\n  if (e.weg !== 'kunde' || e.art !== 'kunde') return { aktion: 'nichts', grund: 'kein Kundengespräch', test: false };\n  const istTeam = !!(e.team && e.team.mitglied_id);\n  if ((istTeam || e.testmodus) && !e.crmTest) return { aktion: 'nichts', grund: istTeam ? 'Teammitglied' : 'Testmodus', test: false };\n  const test = istTeam || !!e.testmodus;\n  if (!e.versandOk && !e.uebergabe) return { aktion: 'nichts', grund: 'Bot hat noch nicht geantwortet', test };\n  if (konv.twenty_chance_id) return { aktion: 'fortschreiben', grund: 'Chance vorhanden', test };\n  return { aktion: 'anlegen', grund: konv.crm_fehler ? 'neuer Versuch nach Fehler' : 'erste Antwort', test };\n}\nfunction crmPlan(e) {\n  const W = e.W || {}, E = e.E || {}, V = e.V || {}, p = e.p || {};\n  const m = p.meta || {};\n  const konv = W.konv || {};\n  const jetzt = e.jetzt || new Date().toISOString();\n  const d = crmEntscheidung({ weg: W.weg, team: W.team, testmodus: E.testmodus === true, crmTest: E.crm_test === true, art: p.art, versandOk: V.ok === true, uebergabe: m.uebergabe === true, konv });\n  const plan = { aktion: d.aktion, grund: d.grund, test: d.test };\n  if (d.aktion === 'nichts') return plan;\n  const marke = m.marke && m.marke !== 'offen' ? m.marke : (konv.marke || 'offen');\n  const zusammenfassung = String(m.zusammenfassung || konv.zusammenfassung || '');\n  const name = String((W.nachricht && W.nachricht.kontakt_name) || konv.kontakt_name || '');\n  const notiz = crmNotizBody({ zusammenfassung, marke, uebergabe: m.uebergabe === true, uebergabe_grund: m.uebergabe_grund, jetzt });\n  Object.assign(plan, { wa: W.wa, name, marke, zusammenfassung, jetzt, notiz_body: notiz });\n  if (d.aktion === 'anlegen') {\n    plan.person_pfad = crmPersonSuchPfad(W.wa);\n    plan.person_id = konv.twenty_person_id || '';\n  } else {\n    plan.chance_id = konv.twenty_chance_id;\n    plan.chance_pfad = 'opportunities/' + konv.twenty_chance_id;\n    plan.chance_body = { letzterKontakt: jetzt };\n    const neu = !!m.zusammenfassung && m.zusammenfassung !== konv.zusammenfassung;\n    plan.notiz_neu = !!konv.crm_notiz_id && (neu || m.uebergabe === true);\n    plan.notiz_pfad = konv.crm_notiz_id ? 'notes/' + konv.crm_notiz_id : '';\n  }\n  return plan;\n}\nfunction crmErgebnis(e) {\n  const patch = { twenty_person_id: e.person_id, twenty_chance_id: e.chance_id, crm_notiz_id: e.notiz_id || null, crm_uebergeben_am: e.jetzt, crm_fehler: null };\n  const telegram = e.chance_neu ? crmTelegramNeu(e.plan || {}) : '';\n  return { patch, neu: !!e.chance_neu, telegram };\n}\nfunction crmTelegramNeu(plan) {\n  return '📇 <b>Neuer WhatsApp-Kontakt in der Pipeline</b>' + (plan.test ? ' (TEST)' : '') + '\\n' +\n    crmEsc(plan.name || 'WhatsApp-Kontakt') + ' · +' + crmEsc(plan.wa) + '\\n' +\n    'Marke: ' + crmEsc(CRM_MARKEN[plan.marke] || CRM_MARKEN.offen) + '\\n' +\n    'Kurz: ' + crmEsc(String(plan.zusammenfassung || 'noch keine Zusammenfassung').slice(0, 300)) + '\\n' +\n    'Stufe „(Noch) kein Termin gebucht“, im Portal unter Vertrieb.';\n}\nfunction crmFehlerPatch(e) {\n  const f = e.fehler;\n  const text = typeof f === 'string' ? f : (f && (f.message || f.description)) ? String(f.message || f.description) : JSON.stringify(f || 'unbekannt');\n  const patch = { crm_fehler: (new Date(e.jetzt || Date.now()).toISOString() + ' ' + (e.aktion || '') + ': ' + text).slice(0, 500) };\n  if (e.person_id) patch.twenty_person_id = e.person_id;\n  return { patch };\n}\nconst nachtragZiffern = v => String(v || '').replace(/\\D/g, '');\nfunction nachtragEinstellung(E) {\n  const e = E || {};\n  const teile = String(e.name_enthaelt || '').toLowerCase().split(',').map(t => t.trim()).filter(Boolean);\n  const n = Math.floor(Number(e.max_anzahl));\n  return { teile, max: Number.isFinite(n) && n >= 1 ? n : 1, nur_zaehlen: e.nur_zaehlen !== false };\n}\nfunction nachtragNamePasst(name, teile) {\n  if (!teile || !teile.length) return true;\n  const n = String(name || '').toLowerCase();\n  return teile.some(t => n.includes(t));\n}\nfunction nachtragAuswahl(konv, team, E) {\n  const ein = nachtragEinstellung(E);\n  const kandidaten = (konv || []).map((k, i) => ({ k, t: (team || [])[i] || {} }))\n    .filter(({ k }) => k && k.konversation_id && nachtragZiffern(k.kontakt_extern).length >= 8 && !k.twenty_chance_id)\n    .filter(({ t }) => !(t && t.mitglied_id))\n    .filter(({ k }) => nachtragNamePasst(k.kontakt_name, ein.teile))\n    .map(({ k }) => k);\n  const gesamt = kandidaten.length;\n  const treffer = kandidaten.slice(0, ein.max);\n  return { gesamt, nur_zaehlen: ein.nur_zaehlen, treffer, zaehlung: treffer.map(k => nachtragZaehlZeile(k, gesamt)) };\n}\nfunction nachtragZaehlZeile(k, gesamt) {\n  const z = String(k.zusammenfassung || '').trim();\n  return {\n    profilname: String(k.kontakt_name || '(ohne Namen)'),\n    nummer_endet_auf: nachtragZiffern(k.kontakt_extern).slice(-4),\n    marke: k.marke || 'offen',\n    zusammenfassung: z ? 'ja' : 'nein',\n    zusammenfassung_laenge: z.length,\n    letzte_kundennachricht: k.letzte_kunde_am ? String(k.letzte_kunde_am).slice(0, 10) : null,\n    treffer_gesamt: gesamt\n  };\n}\nfunction nachtragGespraech(k, jetzt) {\n  const wa = nachtragZiffern(k.kontakt_extern);\n  const zeitpunkt = k.letzte_kunde_am ? new Date(k.letzte_kunde_am).toISOString() : (jetzt || new Date().toISOString());\n  return {\n    konversation_id: k.konversation_id, wa, name: String(k.kontakt_name || ''), marke: k.marke || 'offen',\n    zusammenfassung: String(k.zusammenfassung || ''), zeitpunkt, jetzt: jetzt || new Date().toISOString(),\n    twenty_person_id: k.twenty_person_id || '', person_pfad: crmPersonSuchPfad(wa)\n  };\n}\nfunction nachtragNotizBody(g) {\n  const datum = new Date(g.jetzt || Date.now()).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin' });\n  const z = String(g.zusammenfassung || '').trim() ||\n    'Nachtrag vom ' + datum + ': Kontakt hat sich per WhatsApp gemeldet, bevor die automatische Übergabe aktiv war.';\n  return crmNotizBody({ zusammenfassung: z, marke: g.marke, jetzt: g.jetzt });\n}\nfunction nachtragChanceSchritt(antwort, g, personId) {\n  return crmChanceSchritt(antwort, { name: g.name, test: false, person_id: personId, jetzt: g.zeitpunkt });\n}\nfunction nachtragErgebnis(g, s) {\n  const notiz_id = s.chance_neu ? crmNeueId(s.notiz_antwort) : crmNotizFinden(s.notizen_antwort);\n  const patch = { twenty_person_id: s.person_id, twenty_chance_id: s.chance_id, crm_notiz_id: notiz_id || null, crm_uebergeben_am: g.jetzt, crm_fehler: null };\n  return { patch, ergebnis: nachtragZeile(g, { person: !!s.person_neu, chance: !!s.chance_neu, notiz: !!s.chance_neu }, { person_id: s.person_id, chance_id: s.chance_id, notiz_id: notiz_id || null }, null) };\n}\nfunction nachtragFehler(g, fehler, stand) {\n  const st = stand || {};\n  const f = crmFehlerPatch({ aktion: 'nachtrag', fehler, person_id: st.person_id || '', jetzt: g.jetzt });\n  return { patch: f.patch, ergebnis: nachtragZeile(g, { person: !!st.person_neu, chance: !!st.chance_neu, notiz: false }, { person_id: st.person_id || null, chance_id: st.chance_id || null, notiz_id: null }, f.patch.crm_fehler) };\n}\nfunction nachtragZeile(g, neu, ids, fehler) {\n  return { profilname: g.name || '(ohne Namen)', nummer_endet_auf: String(g.wa || '').slice(-4), neu_angelegt: neu, twenty: ids, fehler: fehler || null };\n}\n\nconst imLauf = n => { try { return $(n).item.json; } catch (e) { return $(n).first().json; } };\nconst G = imLauf('Je Gespräch');\nreturn { json: { konversation_id: G.konversation_id, ...crmPersonSchritt($json, G.wa, G.name, G.twenty_person_id) } };"
+			},
+			"id": "5c7740df-5213-4416-ac4d-b4e3ac6589ce",
+			"name": "Person wählen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1792,
+				864
+			],
+			"onError": "continueErrorOutput"
+		},
+		{
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "loose",
+						"version": 2
+					},
+					"conditions": [
+						{
+							"leftValue": "={{ $json.person_neu }}",
+							"operator": {
+								"type": "boolean",
+								"operation": "true",
+								"singleValue": true
+							}
+						}
+					],
+					"combinator": "and"
+				},
+				"options": {}
+			},
+			"id": "f903c2b9-00ae-41c4-a8f4-90a896237e93",
+			"name": "Person neu?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				2016,
+				800
+			]
+		},
+		{
+			"parameters": {
+				"method": "POST",
+				"url": "https://twenty.hm-storage.de/rest/people",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpBearerAuth",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify($json.body) }}",
+				"options": {
+					"timeout": 15000
+				}
+			},
+			"id": "7734d977-d1d4-4015-84de-6bfae9d153aa",
+			"name": "Twenty: Person anlegen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				2240,
+				720
+			],
+			"retryOnFail": true,
+			"maxTries": 2,
+			"waitBetweenTries": 2000,
+			"credentials": {
+				"httpBearerAuth": {
+					"id": "rlJP4wWKYVbUon0O",
+					"name": "Twentyapi"
+				}
+			},
+			"onError": "continueErrorOutput"
+		},
+		{
+			"parameters": {
+				"mode": "runOnceForEachItem",
+				"jsCode": "\nconst CRM_PRAEFIX = 'WhatsApp: ';\nconst CRM_TEST_PRAEFIX = 'TEST ';\nconst CRM_STUFE_NEU = 'NEW';\nconst CRM_NOTIZ_TITEL = 'WhatsApp-Bot: Zusammenfassung';\nconst CRM_LAENDER = { '49': 'DE', '43': 'AT', '41': 'CH' };\nconst CRM_MARKEN = { momentum: 'Momentum KI Akademie', hermetik: 'Hermetik Marketing', offen: 'noch offen' };\nconst crmZiffern = v => String(v || '').replace(/\\D/g, '');\nconst crmEsc = s => String(s || '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));\nfunction crmTelefon(waId) {\n  const z = crmZiffern(waId);\n  if (z.length < 8 || z.length > 15) return null;\n  for (const cc of Object.keys(CRM_LAENDER)) {\n    if (z.startsWith(cc)) return { primaryPhoneNumber: z.slice(cc.length), primaryPhoneCallingCode: '+' + cc, primaryPhoneCountryCode: CRM_LAENDER[cc] };\n  }\n  return { primaryPhoneNumber: z }; // andere Länder: wie das Portal, ganze Nummer ohne „+“\n}\nfunction crmTelefonVarianten(waId) {\n  const z = crmZiffern(waId);\n  const t = crmTelefon(z);\n  if (!t) return [];\n  const v = [t.primaryPhoneNumber, z, '+' + z];\n  if (t.primaryPhoneCallingCode) v.push('0' + t.primaryPhoneNumber);\n  return [...new Set(v)];\n}\nfunction crmPersonSuchPfad(waId) {\n  const f = 'or(' + crmTelefonVarianten(waId).map(v => 'phones.primaryPhoneNumber[eq]:\"' + v + '\"').join(',') + ')';\n  return 'people?limit=10&filter=' + encodeURIComponent(f);\n}\nfunction crmPersonPasst(person, waId) {\n  const z = crmZiffern(waId);\n  const ph = (person && person.phones) || {};\n  const nr = crmZiffern(ph.primaryPhoneNumber);\n  if (!z || !nr) return false;\n  const cc = crmZiffern(ph.primaryPhoneCallingCode);\n  const kandidaten = [nr];\n  if (cc) kandidaten.push(cc + nr.replace(/^0+/, ''));\n  else if (/^0[1-9]/.test(nr)) kandidaten.push('49' + nr.slice(1));\n  return kandidaten.includes(z);\n}\nfunction crmNeueId(antwort) {\n  const d = antwort && antwort.data;\n  if (!d || typeof d !== 'object') return '';\n  const v = Object.values(d)[0];\n  return (v && !Array.isArray(v) && v.id) || '';\n}\nfunction crmPersonBody(kontaktName, waId) {\n  const n = String(kontaktName || '').replace(/[\\u0000-\\u001F]/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 120) || 'WhatsApp-Kontakt';\n  const teile = n.split(' ');\n  const b = { name: { firstName: teile[0].slice(0, 60), lastName: teile.slice(1).join(' ').slice(0, 80) } };\n  const tel = crmTelefon(waId);\n  if (tel) b.phones = tel;\n  return b;\n}\nfunction crmPersonSchritt(antwort, waId, kontaktName, bekannteId) {\n  const L = ((antwort && antwort.data && antwort.data.people) || []).filter(p => p && p.id && !p.deletedAt && crmPersonPasst(p, waId));\n  const treffer = L.find(p => p.id === bekannteId) || L[0];\n  if (treffer) return { person_neu: false, person_id: treffer.id };\n  return { person_neu: true, person_id: '', methode: 'POST', pfad: 'people', body: crmPersonBody(kontaktName, waId) };\n}\nfunction crmPersonUebernehmen(antwort, vorhandeneId) {\n  const id = vorhandeneId || crmNeueId(antwort);\n  if (!id) throw new Error('Twenty hat keine Personen-ID geliefert.');\n  return { person_id: id, pfad: 'opportunities?limit=20&filter=' + encodeURIComponent('pointOfContactId[eq]:' + id) };\n}\nfunction crmChanceName(kontaktName, test) {\n  const n = String(kontaktName || '').replace(/\\s+/g, ' ').trim().slice(0, 100) || 'WhatsApp-Kontakt';\n  return (test ? CRM_TEST_PRAEFIX : '') + CRM_PRAEFIX + n;\n}\nfunction crmChanceBody(e) {\n  return { name: crmChanceName(e.name, e.test), stage: CRM_STUFE_NEU, pointOfContactId: e.person_id, letzterKontakt: e.jetzt, eingangAm: e.jetzt };\n}\nfunction crmChanceSchritt(antwort, e) {\n  const L = ((antwort && antwort.data && antwort.data.opportunities) || []).filter(o => o && o.id && !o.deletedAt);\n  const da = L.find(o => String(o.name || '').startsWith(CRM_PRAEFIX) || String(o.name || '').startsWith(CRM_TEST_PRAEFIX + CRM_PRAEFIX));\n  if (da) return { chance_neu: false, chance_id: da.id, methode: 'PATCH', pfad: 'opportunities/' + da.id, body: { letzterKontakt: e.jetzt } };\n  return { chance_neu: true, chance_id: '', methode: 'POST', pfad: 'opportunities', body: crmChanceBody(e) };\n}\nfunction crmNotizenPfad(chanceId) {\n  return 'noteTargets?limit=60&depth=1&filter=targetOpportunityId[eq]:' + chanceId;\n}\nfunction crmNotizFinden(antwort) {\n  const L = ((antwort && antwort.data && antwort.data.noteTargets) || []).map(t => t && t.note).filter(n => n && n.id && !n.deletedAt && n.title === CRM_NOTIZ_TITEL);\n  return L.length ? L[0].id : null;\n}\nfunction crmNotizBody(e) {\n  const zeit = new Date(e.jetzt || Date.now()).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'short', timeStyle: 'short' });\n  const z = String(e.zusammenfassung || '').trim().slice(0, 1000);\n  const zeilen = [\n    '**Quelle:** WhatsApp-Bot',\n    '**Marke:** ' + (CRM_MARKEN[e.marke] || CRM_MARKEN.offen),\n    '**Stand:** ' + zeit\n  ];\n  if (e.uebergabe) zeilen.push('**Mensch gewünscht:** ' + (String(e.uebergabe_grund || '').slice(0, 200) || 'ja'));\n  const md = zeilen.join('  \\n') + '\\n\\n' + (z || '_Noch keine Zusammenfassung. Der Bot hat bisher nur begrüßt._') +\n    '\\n\\n_Nur die Zusammenfassung des Bots, kein Chatverlauf. Den Verlauf siehst du im Portal unter „WhatsApp-Inbox“._';\n  return { title: CRM_NOTIZ_TITEL, bodyV2: { markdown: md } };\n}\nfunction crmEntscheidung(e) {\n  const konv = e.konv || {};\n  if (e.weg !== 'kunde' || e.art !== 'kunde') return { aktion: 'nichts', grund: 'kein Kundengespräch', test: false };\n  const istTeam = !!(e.team && e.team.mitglied_id);\n  if ((istTeam || e.testmodus) && !e.crmTest) return { aktion: 'nichts', grund: istTeam ? 'Teammitglied' : 'Testmodus', test: false };\n  const test = istTeam || !!e.testmodus;\n  if (!e.versandOk && !e.uebergabe) return { aktion: 'nichts', grund: 'Bot hat noch nicht geantwortet', test };\n  if (konv.twenty_chance_id) return { aktion: 'fortschreiben', grund: 'Chance vorhanden', test };\n  return { aktion: 'anlegen', grund: konv.crm_fehler ? 'neuer Versuch nach Fehler' : 'erste Antwort', test };\n}\nfunction crmPlan(e) {\n  const W = e.W || {}, E = e.E || {}, V = e.V || {}, p = e.p || {};\n  const m = p.meta || {};\n  const konv = W.konv || {};\n  const jetzt = e.jetzt || new Date().toISOString();\n  const d = crmEntscheidung({ weg: W.weg, team: W.team, testmodus: E.testmodus === true, crmTest: E.crm_test === true, art: p.art, versandOk: V.ok === true, uebergabe: m.uebergabe === true, konv });\n  const plan = { aktion: d.aktion, grund: d.grund, test: d.test };\n  if (d.aktion === 'nichts') return plan;\n  const marke = m.marke && m.marke !== 'offen' ? m.marke : (konv.marke || 'offen');\n  const zusammenfassung = String(m.zusammenfassung || konv.zusammenfassung || '');\n  const name = String((W.nachricht && W.nachricht.kontakt_name) || konv.kontakt_name || '');\n  const notiz = crmNotizBody({ zusammenfassung, marke, uebergabe: m.uebergabe === true, uebergabe_grund: m.uebergabe_grund, jetzt });\n  Object.assign(plan, { wa: W.wa, name, marke, zusammenfassung, jetzt, notiz_body: notiz });\n  if (d.aktion === 'anlegen') {\n    plan.person_pfad = crmPersonSuchPfad(W.wa);\n    plan.person_id = konv.twenty_person_id || '';\n  } else {\n    plan.chance_id = konv.twenty_chance_id;\n    plan.chance_pfad = 'opportunities/' + konv.twenty_chance_id;\n    plan.chance_body = { letzterKontakt: jetzt };\n    const neu = !!m.zusammenfassung && m.zusammenfassung !== konv.zusammenfassung;\n    plan.notiz_neu = !!konv.crm_notiz_id && (neu || m.uebergabe === true);\n    plan.notiz_pfad = konv.crm_notiz_id ? 'notes/' + konv.crm_notiz_id : '';\n  }\n  return plan;\n}\nfunction crmErgebnis(e) {\n  const patch = { twenty_person_id: e.person_id, twenty_chance_id: e.chance_id, crm_notiz_id: e.notiz_id || null, crm_uebergeben_am: e.jetzt, crm_fehler: null };\n  const telegram = e.chance_neu ? crmTelegramNeu(e.plan || {}) : '';\n  return { patch, neu: !!e.chance_neu, telegram };\n}\nfunction crmTelegramNeu(plan) {\n  return '📇 <b>Neuer WhatsApp-Kontakt in der Pipeline</b>' + (plan.test ? ' (TEST)' : '') + '\\n' +\n    crmEsc(plan.name || 'WhatsApp-Kontakt') + ' · +' + crmEsc(plan.wa) + '\\n' +\n    'Marke: ' + crmEsc(CRM_MARKEN[plan.marke] || CRM_MARKEN.offen) + '\\n' +\n    'Kurz: ' + crmEsc(String(plan.zusammenfassung || 'noch keine Zusammenfassung').slice(0, 300)) + '\\n' +\n    'Stufe „(Noch) kein Termin gebucht“, im Portal unter Vertrieb.';\n}\nfunction crmFehlerPatch(e) {\n  const f = e.fehler;\n  const text = typeof f === 'string' ? f : (f && (f.message || f.description)) ? String(f.message || f.description) : JSON.stringify(f || 'unbekannt');\n  const patch = { crm_fehler: (new Date(e.jetzt || Date.now()).toISOString() + ' ' + (e.aktion || '') + ': ' + text).slice(0, 500) };\n  if (e.person_id) patch.twenty_person_id = e.person_id;\n  return { patch };\n}\nconst nachtragZiffern = v => String(v || '').replace(/\\D/g, '');\nfunction nachtragEinstellung(E) {\n  const e = E || {};\n  const teile = String(e.name_enthaelt || '').toLowerCase().split(',').map(t => t.trim()).filter(Boolean);\n  const n = Math.floor(Number(e.max_anzahl));\n  return { teile, max: Number.isFinite(n) && n >= 1 ? n : 1, nur_zaehlen: e.nur_zaehlen !== false };\n}\nfunction nachtragNamePasst(name, teile) {\n  if (!teile || !teile.length) return true;\n  const n = String(name || '').toLowerCase();\n  return teile.some(t => n.includes(t));\n}\nfunction nachtragAuswahl(konv, team, E) {\n  const ein = nachtragEinstellung(E);\n  const kandidaten = (konv || []).map((k, i) => ({ k, t: (team || [])[i] || {} }))\n    .filter(({ k }) => k && k.konversation_id && nachtragZiffern(k.kontakt_extern).length >= 8 && !k.twenty_chance_id)\n    .filter(({ t }) => !(t && t.mitglied_id))\n    .filter(({ k }) => nachtragNamePasst(k.kontakt_name, ein.teile))\n    .map(({ k }) => k);\n  const gesamt = kandidaten.length;\n  const treffer = kandidaten.slice(0, ein.max);\n  return { gesamt, nur_zaehlen: ein.nur_zaehlen, treffer, zaehlung: treffer.map(k => nachtragZaehlZeile(k, gesamt)) };\n}\nfunction nachtragZaehlZeile(k, gesamt) {\n  const z = String(k.zusammenfassung || '').trim();\n  return {\n    profilname: String(k.kontakt_name || '(ohne Namen)'),\n    nummer_endet_auf: nachtragZiffern(k.kontakt_extern).slice(-4),\n    marke: k.marke || 'offen',\n    zusammenfassung: z ? 'ja' : 'nein',\n    zusammenfassung_laenge: z.length,\n    letzte_kundennachricht: k.letzte_kunde_am ? String(k.letzte_kunde_am).slice(0, 10) : null,\n    treffer_gesamt: gesamt\n  };\n}\nfunction nachtragGespraech(k, jetzt) {\n  const wa = nachtragZiffern(k.kontakt_extern);\n  const zeitpunkt = k.letzte_kunde_am ? new Date(k.letzte_kunde_am).toISOString() : (jetzt || new Date().toISOString());\n  return {\n    konversation_id: k.konversation_id, wa, name: String(k.kontakt_name || ''), marke: k.marke || 'offen',\n    zusammenfassung: String(k.zusammenfassung || ''), zeitpunkt, jetzt: jetzt || new Date().toISOString(),\n    twenty_person_id: k.twenty_person_id || '', person_pfad: crmPersonSuchPfad(wa)\n  };\n}\nfunction nachtragNotizBody(g) {\n  const datum = new Date(g.jetzt || Date.now()).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin' });\n  const z = String(g.zusammenfassung || '').trim() ||\n    'Nachtrag vom ' + datum + ': Kontakt hat sich per WhatsApp gemeldet, bevor die automatische Übergabe aktiv war.';\n  return crmNotizBody({ zusammenfassung: z, marke: g.marke, jetzt: g.jetzt });\n}\nfunction nachtragChanceSchritt(antwort, g, personId) {\n  return crmChanceSchritt(antwort, { name: g.name, test: false, person_id: personId, jetzt: g.zeitpunkt });\n}\nfunction nachtragErgebnis(g, s) {\n  const notiz_id = s.chance_neu ? crmNeueId(s.notiz_antwort) : crmNotizFinden(s.notizen_antwort);\n  const patch = { twenty_person_id: s.person_id, twenty_chance_id: s.chance_id, crm_notiz_id: notiz_id || null, crm_uebergeben_am: g.jetzt, crm_fehler: null };\n  return { patch, ergebnis: nachtragZeile(g, { person: !!s.person_neu, chance: !!s.chance_neu, notiz: !!s.chance_neu }, { person_id: s.person_id, chance_id: s.chance_id, notiz_id: notiz_id || null }, null) };\n}\nfunction nachtragFehler(g, fehler, stand) {\n  const st = stand || {};\n  const f = crmFehlerPatch({ aktion: 'nachtrag', fehler, person_id: st.person_id || '', jetzt: g.jetzt });\n  return { patch: f.patch, ergebnis: nachtragZeile(g, { person: !!st.person_neu, chance: !!st.chance_neu, notiz: false }, { person_id: st.person_id || null, chance_id: st.chance_id || null, notiz_id: null }, f.patch.crm_fehler) };\n}\nfunction nachtragZeile(g, neu, ids, fehler) {\n  return { profilname: g.name || '(ohne Namen)', nummer_endet_auf: String(g.wa || '').slice(-4), neu_angelegt: neu, twenty: ids, fehler: fehler || null };\n}\n\nconst imLauf = n => { try { return $(n).item.json; } catch (e) { return $(n).first().json; } };\nconst G = imLauf('Je Gespräch');\nconst S = imLauf('Person wählen');\nreturn { json: { konversation_id: G.konversation_id, person_neu: S.person_neu, ...crmPersonUebernehmen(S.person_neu ? $json : null, S.person_neu ? '' : S.person_id) } };"
+			},
+			"id": "17853a53-4312-484f-aa20-2223d5de8e37",
+			"name": "Person übernehmen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				2464,
+				656
+			],
+			"onError": "continueErrorOutput"
+		},
+		{
+			"parameters": {
+				"url": "=https://twenty.hm-storage.de/rest/{{ $json.pfad }}",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpBearerAuth",
+				"options": {
+					"timeout": 15000
+				}
+			},
+			"id": "e346a2e4-cf38-44bc-9879-8e4d93f86f1e",
+			"name": "Twenty: Chancen der Person",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				2688,
+				576
+			],
+			"retryOnFail": true,
+			"maxTries": 2,
+			"waitBetweenTries": 2000,
+			"credentials": {
+				"httpBearerAuth": {
+					"id": "rlJP4wWKYVbUon0O",
+					"name": "Twentyapi"
+				}
+			},
+			"onError": "continueErrorOutput"
+		},
+		{
+			"parameters": {
+				"mode": "runOnceForEachItem",
+				"jsCode": "\nconst CRM_PRAEFIX = 'WhatsApp: ';\nconst CRM_TEST_PRAEFIX = 'TEST ';\nconst CRM_STUFE_NEU = 'NEW';\nconst CRM_NOTIZ_TITEL = 'WhatsApp-Bot: Zusammenfassung';\nconst CRM_LAENDER = { '49': 'DE', '43': 'AT', '41': 'CH' };\nconst CRM_MARKEN = { momentum: 'Momentum KI Akademie', hermetik: 'Hermetik Marketing', offen: 'noch offen' };\nconst crmZiffern = v => String(v || '').replace(/\\D/g, '');\nconst crmEsc = s => String(s || '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));\nfunction crmTelefon(waId) {\n  const z = crmZiffern(waId);\n  if (z.length < 8 || z.length > 15) return null;\n  for (const cc of Object.keys(CRM_LAENDER)) {\n    if (z.startsWith(cc)) return { primaryPhoneNumber: z.slice(cc.length), primaryPhoneCallingCode: '+' + cc, primaryPhoneCountryCode: CRM_LAENDER[cc] };\n  }\n  return { primaryPhoneNumber: z }; // andere Länder: wie das Portal, ganze Nummer ohne „+“\n}\nfunction crmTelefonVarianten(waId) {\n  const z = crmZiffern(waId);\n  const t = crmTelefon(z);\n  if (!t) return [];\n  const v = [t.primaryPhoneNumber, z, '+' + z];\n  if (t.primaryPhoneCallingCode) v.push('0' + t.primaryPhoneNumber);\n  return [...new Set(v)];\n}\nfunction crmPersonSuchPfad(waId) {\n  const f = 'or(' + crmTelefonVarianten(waId).map(v => 'phones.primaryPhoneNumber[eq]:\"' + v + '\"').join(',') + ')';\n  return 'people?limit=10&filter=' + encodeURIComponent(f);\n}\nfunction crmPersonPasst(person, waId) {\n  const z = crmZiffern(waId);\n  const ph = (person && person.phones) || {};\n  const nr = crmZiffern(ph.primaryPhoneNumber);\n  if (!z || !nr) return false;\n  const cc = crmZiffern(ph.primaryPhoneCallingCode);\n  const kandidaten = [nr];\n  if (cc) kandidaten.push(cc + nr.replace(/^0+/, ''));\n  else if (/^0[1-9]/.test(nr)) kandidaten.push('49' + nr.slice(1));\n  return kandidaten.includes(z);\n}\nfunction crmNeueId(antwort) {\n  const d = antwort && antwort.data;\n  if (!d || typeof d !== 'object') return '';\n  const v = Object.values(d)[0];\n  return (v && !Array.isArray(v) && v.id) || '';\n}\nfunction crmPersonBody(kontaktName, waId) {\n  const n = String(kontaktName || '').replace(/[\\u0000-\\u001F]/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 120) || 'WhatsApp-Kontakt';\n  const teile = n.split(' ');\n  const b = { name: { firstName: teile[0].slice(0, 60), lastName: teile.slice(1).join(' ').slice(0, 80) } };\n  const tel = crmTelefon(waId);\n  if (tel) b.phones = tel;\n  return b;\n}\nfunction crmPersonSchritt(antwort, waId, kontaktName, bekannteId) {\n  const L = ((antwort && antwort.data && antwort.data.people) || []).filter(p => p && p.id && !p.deletedAt && crmPersonPasst(p, waId));\n  const treffer = L.find(p => p.id === bekannteId) || L[0];\n  if (treffer) return { person_neu: false, person_id: treffer.id };\n  return { person_neu: true, person_id: '', methode: 'POST', pfad: 'people', body: crmPersonBody(kontaktName, waId) };\n}\nfunction crmPersonUebernehmen(antwort, vorhandeneId) {\n  const id = vorhandeneId || crmNeueId(antwort);\n  if (!id) throw new Error('Twenty hat keine Personen-ID geliefert.');\n  return { person_id: id, pfad: 'opportunities?limit=20&filter=' + encodeURIComponent('pointOfContactId[eq]:' + id) };\n}\nfunction crmChanceName(kontaktName, test) {\n  const n = String(kontaktName || '').replace(/\\s+/g, ' ').trim().slice(0, 100) || 'WhatsApp-Kontakt';\n  return (test ? CRM_TEST_PRAEFIX : '') + CRM_PRAEFIX + n;\n}\nfunction crmChanceBody(e) {\n  return { name: crmChanceName(e.name, e.test), stage: CRM_STUFE_NEU, pointOfContactId: e.person_id, letzterKontakt: e.jetzt, eingangAm: e.jetzt };\n}\nfunction crmChanceSchritt(antwort, e) {\n  const L = ((antwort && antwort.data && antwort.data.opportunities) || []).filter(o => o && o.id && !o.deletedAt);\n  const da = L.find(o => String(o.name || '').startsWith(CRM_PRAEFIX) || String(o.name || '').startsWith(CRM_TEST_PRAEFIX + CRM_PRAEFIX));\n  if (da) return { chance_neu: false, chance_id: da.id, methode: 'PATCH', pfad: 'opportunities/' + da.id, body: { letzterKontakt: e.jetzt } };\n  return { chance_neu: true, chance_id: '', methode: 'POST', pfad: 'opportunities', body: crmChanceBody(e) };\n}\nfunction crmNotizenPfad(chanceId) {\n  return 'noteTargets?limit=60&depth=1&filter=targetOpportunityId[eq]:' + chanceId;\n}\nfunction crmNotizFinden(antwort) {\n  const L = ((antwort && antwort.data && antwort.data.noteTargets) || []).map(t => t && t.note).filter(n => n && n.id && !n.deletedAt && n.title === CRM_NOTIZ_TITEL);\n  return L.length ? L[0].id : null;\n}\nfunction crmNotizBody(e) {\n  const zeit = new Date(e.jetzt || Date.now()).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'short', timeStyle: 'short' });\n  const z = String(e.zusammenfassung || '').trim().slice(0, 1000);\n  const zeilen = [\n    '**Quelle:** WhatsApp-Bot',\n    '**Marke:** ' + (CRM_MARKEN[e.marke] || CRM_MARKEN.offen),\n    '**Stand:** ' + zeit\n  ];\n  if (e.uebergabe) zeilen.push('**Mensch gewünscht:** ' + (String(e.uebergabe_grund || '').slice(0, 200) || 'ja'));\n  const md = zeilen.join('  \\n') + '\\n\\n' + (z || '_Noch keine Zusammenfassung. Der Bot hat bisher nur begrüßt._') +\n    '\\n\\n_Nur die Zusammenfassung des Bots, kein Chatverlauf. Den Verlauf siehst du im Portal unter „WhatsApp-Inbox“._';\n  return { title: CRM_NOTIZ_TITEL, bodyV2: { markdown: md } };\n}\nfunction crmEntscheidung(e) {\n  const konv = e.konv || {};\n  if (e.weg !== 'kunde' || e.art !== 'kunde') return { aktion: 'nichts', grund: 'kein Kundengespräch', test: false };\n  const istTeam = !!(e.team && e.team.mitglied_id);\n  if ((istTeam || e.testmodus) && !e.crmTest) return { aktion: 'nichts', grund: istTeam ? 'Teammitglied' : 'Testmodus', test: false };\n  const test = istTeam || !!e.testmodus;\n  if (!e.versandOk && !e.uebergabe) return { aktion: 'nichts', grund: 'Bot hat noch nicht geantwortet', test };\n  if (konv.twenty_chance_id) return { aktion: 'fortschreiben', grund: 'Chance vorhanden', test };\n  return { aktion: 'anlegen', grund: konv.crm_fehler ? 'neuer Versuch nach Fehler' : 'erste Antwort', test };\n}\nfunction crmPlan(e) {\n  const W = e.W || {}, E = e.E || {}, V = e.V || {}, p = e.p || {};\n  const m = p.meta || {};\n  const konv = W.konv || {};\n  const jetzt = e.jetzt || new Date().toISOString();\n  const d = crmEntscheidung({ weg: W.weg, team: W.team, testmodus: E.testmodus === true, crmTest: E.crm_test === true, art: p.art, versandOk: V.ok === true, uebergabe: m.uebergabe === true, konv });\n  const plan = { aktion: d.aktion, grund: d.grund, test: d.test };\n  if (d.aktion === 'nichts') return plan;\n  const marke = m.marke && m.marke !== 'offen' ? m.marke : (konv.marke || 'offen');\n  const zusammenfassung = String(m.zusammenfassung || konv.zusammenfassung || '');\n  const name = String((W.nachricht && W.nachricht.kontakt_name) || konv.kontakt_name || '');\n  const notiz = crmNotizBody({ zusammenfassung, marke, uebergabe: m.uebergabe === true, uebergabe_grund: m.uebergabe_grund, jetzt });\n  Object.assign(plan, { wa: W.wa, name, marke, zusammenfassung, jetzt, notiz_body: notiz });\n  if (d.aktion === 'anlegen') {\n    plan.person_pfad = crmPersonSuchPfad(W.wa);\n    plan.person_id = konv.twenty_person_id || '';\n  } else {\n    plan.chance_id = konv.twenty_chance_id;\n    plan.chance_pfad = 'opportunities/' + konv.twenty_chance_id;\n    plan.chance_body = { letzterKontakt: jetzt };\n    const neu = !!m.zusammenfassung && m.zusammenfassung !== konv.zusammenfassung;\n    plan.notiz_neu = !!konv.crm_notiz_id && (neu || m.uebergabe === true);\n    plan.notiz_pfad = konv.crm_notiz_id ? 'notes/' + konv.crm_notiz_id : '';\n  }\n  return plan;\n}\nfunction crmErgebnis(e) {\n  const patch = { twenty_person_id: e.person_id, twenty_chance_id: e.chance_id, crm_notiz_id: e.notiz_id || null, crm_uebergeben_am: e.jetzt, crm_fehler: null };\n  const telegram = e.chance_neu ? crmTelegramNeu(e.plan || {}) : '';\n  return { patch, neu: !!e.chance_neu, telegram };\n}\nfunction crmTelegramNeu(plan) {\n  return '📇 <b>Neuer WhatsApp-Kontakt in der Pipeline</b>' + (plan.test ? ' (TEST)' : '') + '\\n' +\n    crmEsc(plan.name || 'WhatsApp-Kontakt') + ' · +' + crmEsc(plan.wa) + '\\n' +\n    'Marke: ' + crmEsc(CRM_MARKEN[plan.marke] || CRM_MARKEN.offen) + '\\n' +\n    'Kurz: ' + crmEsc(String(plan.zusammenfassung || 'noch keine Zusammenfassung').slice(0, 300)) + '\\n' +\n    'Stufe „(Noch) kein Termin gebucht“, im Portal unter Vertrieb.';\n}\nfunction crmFehlerPatch(e) {\n  const f = e.fehler;\n  const text = typeof f === 'string' ? f : (f && (f.message || f.description)) ? String(f.message || f.description) : JSON.stringify(f || 'unbekannt');\n  const patch = { crm_fehler: (new Date(e.jetzt || Date.now()).toISOString() + ' ' + (e.aktion || '') + ': ' + text).slice(0, 500) };\n  if (e.person_id) patch.twenty_person_id = e.person_id;\n  return { patch };\n}\nconst nachtragZiffern = v => String(v || '').replace(/\\D/g, '');\nfunction nachtragEinstellung(E) {\n  const e = E || {};\n  const teile = String(e.name_enthaelt || '').toLowerCase().split(',').map(t => t.trim()).filter(Boolean);\n  const n = Math.floor(Number(e.max_anzahl));\n  return { teile, max: Number.isFinite(n) && n >= 1 ? n : 1, nur_zaehlen: e.nur_zaehlen !== false };\n}\nfunction nachtragNamePasst(name, teile) {\n  if (!teile || !teile.length) return true;\n  const n = String(name || '').toLowerCase();\n  return teile.some(t => n.includes(t));\n}\nfunction nachtragAuswahl(konv, team, E) {\n  const ein = nachtragEinstellung(E);\n  const kandidaten = (konv || []).map((k, i) => ({ k, t: (team || [])[i] || {} }))\n    .filter(({ k }) => k && k.konversation_id && nachtragZiffern(k.kontakt_extern).length >= 8 && !k.twenty_chance_id)\n    .filter(({ t }) => !(t && t.mitglied_id))\n    .filter(({ k }) => nachtragNamePasst(k.kontakt_name, ein.teile))\n    .map(({ k }) => k);\n  const gesamt = kandidaten.length;\n  const treffer = kandidaten.slice(0, ein.max);\n  return { gesamt, nur_zaehlen: ein.nur_zaehlen, treffer, zaehlung: treffer.map(k => nachtragZaehlZeile(k, gesamt)) };\n}\nfunction nachtragZaehlZeile(k, gesamt) {\n  const z = String(k.zusammenfassung || '').trim();\n  return {\n    profilname: String(k.kontakt_name || '(ohne Namen)'),\n    nummer_endet_auf: nachtragZiffern(k.kontakt_extern).slice(-4),\n    marke: k.marke || 'offen',\n    zusammenfassung: z ? 'ja' : 'nein',\n    zusammenfassung_laenge: z.length,\n    letzte_kundennachricht: k.letzte_kunde_am ? String(k.letzte_kunde_am).slice(0, 10) : null,\n    treffer_gesamt: gesamt\n  };\n}\nfunction nachtragGespraech(k, jetzt) {\n  const wa = nachtragZiffern(k.kontakt_extern);\n  const zeitpunkt = k.letzte_kunde_am ? new Date(k.letzte_kunde_am).toISOString() : (jetzt || new Date().toISOString());\n  return {\n    konversation_id: k.konversation_id, wa, name: String(k.kontakt_name || ''), marke: k.marke || 'offen',\n    zusammenfassung: String(k.zusammenfassung || ''), zeitpunkt, jetzt: jetzt || new Date().toISOString(),\n    twenty_person_id: k.twenty_person_id || '', person_pfad: crmPersonSuchPfad(wa)\n  };\n}\nfunction nachtragNotizBody(g) {\n  const datum = new Date(g.jetzt || Date.now()).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin' });\n  const z = String(g.zusammenfassung || '').trim() ||\n    'Nachtrag vom ' + datum + ': Kontakt hat sich per WhatsApp gemeldet, bevor die automatische Übergabe aktiv war.';\n  return crmNotizBody({ zusammenfassung: z, marke: g.marke, jetzt: g.jetzt });\n}\nfunction nachtragChanceSchritt(antwort, g, personId) {\n  return crmChanceSchritt(antwort, { name: g.name, test: false, person_id: personId, jetzt: g.zeitpunkt });\n}\nfunction nachtragErgebnis(g, s) {\n  const notiz_id = s.chance_neu ? crmNeueId(s.notiz_antwort) : crmNotizFinden(s.notizen_antwort);\n  const patch = { twenty_person_id: s.person_id, twenty_chance_id: s.chance_id, crm_notiz_id: notiz_id || null, crm_uebergeben_am: g.jetzt, crm_fehler: null };\n  return { patch, ergebnis: nachtragZeile(g, { person: !!s.person_neu, chance: !!s.chance_neu, notiz: !!s.chance_neu }, { person_id: s.person_id, chance_id: s.chance_id, notiz_id: notiz_id || null }, null) };\n}\nfunction nachtragFehler(g, fehler, stand) {\n  const st = stand || {};\n  const f = crmFehlerPatch({ aktion: 'nachtrag', fehler, person_id: st.person_id || '', jetzt: g.jetzt });\n  return { patch: f.patch, ergebnis: nachtragZeile(g, { person: !!st.person_neu, chance: !!st.chance_neu, notiz: false }, { person_id: st.person_id || null, chance_id: st.chance_id || null, notiz_id: null }, f.patch.crm_fehler) };\n}\nfunction nachtragZeile(g, neu, ids, fehler) {\n  return { profilname: g.name || '(ohne Namen)', nummer_endet_auf: String(g.wa || '').slice(-4), neu_angelegt: neu, twenty: ids, fehler: fehler || null };\n}\n\nconst imLauf = n => { try { return $(n).item.json; } catch (e) { return $(n).first().json; } };\nconst G = imLauf('Je Gespräch');\nconst P = imLauf('Person übernehmen');\nconst c = nachtragChanceSchritt($json, G, P.person_id);\nreturn { json: { konversation_id: G.konversation_id, person_id: P.person_id, person_neu: P.person_neu, ...c, notizen_pfad: c.chance_neu ? '' : crmNotizenPfad(c.chance_id) } };"
+			},
+			"id": "9f7ffe3e-ad7e-4012-a593-2df424eae97e",
+			"name": "Chance wählen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				2912,
+				512
+			],
+			"onError": "continueErrorOutput"
+		},
+		{
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "loose",
+						"version": 2
+					},
+					"conditions": [
+						{
+							"leftValue": "={{ $json.chance_neu }}",
+							"operator": {
+								"type": "boolean",
+								"operation": "true",
+								"singleValue": true
+							}
+						}
+					],
+					"combinator": "and"
+				},
+				"options": {}
+			},
+			"id": "63f175d5-f33d-4149-a663-781e4cefaa99",
+			"name": "Chance neu?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				3136,
+				432
+			]
+		},
+		{
+			"parameters": {
+				"method": "POST",
+				"url": "https://twenty.hm-storage.de/rest/opportunities",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpBearerAuth",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify($json.body) }}",
+				"options": {
+					"timeout": 15000
+				}
+			},
+			"id": "20c21f3d-1d53-4ec7-8da2-5a17088c396d",
+			"name": "Twenty: Chance anlegen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				3360,
+				336
+			],
+			"retryOnFail": true,
+			"maxTries": 2,
+			"waitBetweenTries": 2000,
+			"credentials": {
+				"httpBearerAuth": {
+					"id": "rlJP4wWKYVbUon0O",
+					"name": "Twentyapi"
+				}
+			},
+			"onError": "continueErrorOutput"
+		},
+		{
+			"parameters": {
+				"url": "=https://twenty.hm-storage.de/rest/{{ $json.notizen_pfad }}",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpBearerAuth",
+				"options": {
+					"timeout": 15000
+				}
+			},
+			"id": "36a79213-87db-4388-a1eb-edc328611c78",
+			"name": "Twenty: Notizen der Chance",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				4032,
+				864
+			],
+			"retryOnFail": true,
+			"maxTries": 2,
+			"waitBetweenTries": 2000,
+			"credentials": {
+				"httpBearerAuth": {
+					"id": "rlJP4wWKYVbUon0O",
+					"name": "Twentyapi"
+				}
+			},
+			"onError": "continueErrorOutput"
+		},
+		{
+			"parameters": {
+				"mode": "runOnceForEachItem",
+				"jsCode": "\nconst CRM_PRAEFIX = 'WhatsApp: ';\nconst CRM_TEST_PRAEFIX = 'TEST ';\nconst CRM_STUFE_NEU = 'NEW';\nconst CRM_NOTIZ_TITEL = 'WhatsApp-Bot: Zusammenfassung';\nconst CRM_LAENDER = { '49': 'DE', '43': 'AT', '41': 'CH' };\nconst CRM_MARKEN = { momentum: 'Momentum KI Akademie', hermetik: 'Hermetik Marketing', offen: 'noch offen' };\nconst crmZiffern = v => String(v || '').replace(/\\D/g, '');\nconst crmEsc = s => String(s || '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));\nfunction crmTelefon(waId) {\n  const z = crmZiffern(waId);\n  if (z.length < 8 || z.length > 15) return null;\n  for (const cc of Object.keys(CRM_LAENDER)) {\n    if (z.startsWith(cc)) return { primaryPhoneNumber: z.slice(cc.length), primaryPhoneCallingCode: '+' + cc, primaryPhoneCountryCode: CRM_LAENDER[cc] };\n  }\n  return { primaryPhoneNumber: z }; // andere Länder: wie das Portal, ganze Nummer ohne „+“\n}\nfunction crmTelefonVarianten(waId) {\n  const z = crmZiffern(waId);\n  const t = crmTelefon(z);\n  if (!t) return [];\n  const v = [t.primaryPhoneNumber, z, '+' + z];\n  if (t.primaryPhoneCallingCode) v.push('0' + t.primaryPhoneNumber);\n  return [...new Set(v)];\n}\nfunction crmPersonSuchPfad(waId) {\n  const f = 'or(' + crmTelefonVarianten(waId).map(v => 'phones.primaryPhoneNumber[eq]:\"' + v + '\"').join(',') + ')';\n  return 'people?limit=10&filter=' + encodeURIComponent(f);\n}\nfunction crmPersonPasst(person, waId) {\n  const z = crmZiffern(waId);\n  const ph = (person && person.phones) || {};\n  const nr = crmZiffern(ph.primaryPhoneNumber);\n  if (!z || !nr) return false;\n  const cc = crmZiffern(ph.primaryPhoneCallingCode);\n  const kandidaten = [nr];\n  if (cc) kandidaten.push(cc + nr.replace(/^0+/, ''));\n  else if (/^0[1-9]/.test(nr)) kandidaten.push('49' + nr.slice(1));\n  return kandidaten.includes(z);\n}\nfunction crmNeueId(antwort) {\n  const d = antwort && antwort.data;\n  if (!d || typeof d !== 'object') return '';\n  const v = Object.values(d)[0];\n  return (v && !Array.isArray(v) && v.id) || '';\n}\nfunction crmPersonBody(kontaktName, waId) {\n  const n = String(kontaktName || '').replace(/[\\u0000-\\u001F]/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 120) || 'WhatsApp-Kontakt';\n  const teile = n.split(' ');\n  const b = { name: { firstName: teile[0].slice(0, 60), lastName: teile.slice(1).join(' ').slice(0, 80) } };\n  const tel = crmTelefon(waId);\n  if (tel) b.phones = tel;\n  return b;\n}\nfunction crmPersonSchritt(antwort, waId, kontaktName, bekannteId) {\n  const L = ((antwort && antwort.data && antwort.data.people) || []).filter(p => p && p.id && !p.deletedAt && crmPersonPasst(p, waId));\n  const treffer = L.find(p => p.id === bekannteId) || L[0];\n  if (treffer) return { person_neu: false, person_id: treffer.id };\n  return { person_neu: true, person_id: '', methode: 'POST', pfad: 'people', body: crmPersonBody(kontaktName, waId) };\n}\nfunction crmPersonUebernehmen(antwort, vorhandeneId) {\n  const id = vorhandeneId || crmNeueId(antwort);\n  if (!id) throw new Error('Twenty hat keine Personen-ID geliefert.');\n  return { person_id: id, pfad: 'opportunities?limit=20&filter=' + encodeURIComponent('pointOfContactId[eq]:' + id) };\n}\nfunction crmChanceName(kontaktName, test) {\n  const n = String(kontaktName || '').replace(/\\s+/g, ' ').trim().slice(0, 100) || 'WhatsApp-Kontakt';\n  return (test ? CRM_TEST_PRAEFIX : '') + CRM_PRAEFIX + n;\n}\nfunction crmChanceBody(e) {\n  return { name: crmChanceName(e.name, e.test), stage: CRM_STUFE_NEU, pointOfContactId: e.person_id, letzterKontakt: e.jetzt, eingangAm: e.jetzt };\n}\nfunction crmChanceSchritt(antwort, e) {\n  const L = ((antwort && antwort.data && antwort.data.opportunities) || []).filter(o => o && o.id && !o.deletedAt);\n  const da = L.find(o => String(o.name || '').startsWith(CRM_PRAEFIX) || String(o.name || '').startsWith(CRM_TEST_PRAEFIX + CRM_PRAEFIX));\n  if (da) return { chance_neu: false, chance_id: da.id, methode: 'PATCH', pfad: 'opportunities/' + da.id, body: { letzterKontakt: e.jetzt } };\n  return { chance_neu: true, chance_id: '', methode: 'POST', pfad: 'opportunities', body: crmChanceBody(e) };\n}\nfunction crmNotizenPfad(chanceId) {\n  return 'noteTargets?limit=60&depth=1&filter=targetOpportunityId[eq]:' + chanceId;\n}\nfunction crmNotizFinden(antwort) {\n  const L = ((antwort && antwort.data && antwort.data.noteTargets) || []).map(t => t && t.note).filter(n => n && n.id && !n.deletedAt && n.title === CRM_NOTIZ_TITEL);\n  return L.length ? L[0].id : null;\n}\nfunction crmNotizBody(e) {\n  const zeit = new Date(e.jetzt || Date.now()).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'short', timeStyle: 'short' });\n  const z = String(e.zusammenfassung || '').trim().slice(0, 1000);\n  const zeilen = [\n    '**Quelle:** WhatsApp-Bot',\n    '**Marke:** ' + (CRM_MARKEN[e.marke] || CRM_MARKEN.offen),\n    '**Stand:** ' + zeit\n  ];\n  if (e.uebergabe) zeilen.push('**Mensch gewünscht:** ' + (String(e.uebergabe_grund || '').slice(0, 200) || 'ja'));\n  const md = zeilen.join('  \\n') + '\\n\\n' + (z || '_Noch keine Zusammenfassung. Der Bot hat bisher nur begrüßt._') +\n    '\\n\\n_Nur die Zusammenfassung des Bots, kein Chatverlauf. Den Verlauf siehst du im Portal unter „WhatsApp-Inbox“._';\n  return { title: CRM_NOTIZ_TITEL, bodyV2: { markdown: md } };\n}\nfunction crmEntscheidung(e) {\n  const konv = e.konv || {};\n  if (e.weg !== 'kunde' || e.art !== 'kunde') return { aktion: 'nichts', grund: 'kein Kundengespräch', test: false };\n  const istTeam = !!(e.team && e.team.mitglied_id);\n  if ((istTeam || e.testmodus) && !e.crmTest) return { aktion: 'nichts', grund: istTeam ? 'Teammitglied' : 'Testmodus', test: false };\n  const test = istTeam || !!e.testmodus;\n  if (!e.versandOk && !e.uebergabe) return { aktion: 'nichts', grund: 'Bot hat noch nicht geantwortet', test };\n  if (konv.twenty_chance_id) return { aktion: 'fortschreiben', grund: 'Chance vorhanden', test };\n  return { aktion: 'anlegen', grund: konv.crm_fehler ? 'neuer Versuch nach Fehler' : 'erste Antwort', test };\n}\nfunction crmPlan(e) {\n  const W = e.W || {}, E = e.E || {}, V = e.V || {}, p = e.p || {};\n  const m = p.meta || {};\n  const konv = W.konv || {};\n  const jetzt = e.jetzt || new Date().toISOString();\n  const d = crmEntscheidung({ weg: W.weg, team: W.team, testmodus: E.testmodus === true, crmTest: E.crm_test === true, art: p.art, versandOk: V.ok === true, uebergabe: m.uebergabe === true, konv });\n  const plan = { aktion: d.aktion, grund: d.grund, test: d.test };\n  if (d.aktion === 'nichts') return plan;\n  const marke = m.marke && m.marke !== 'offen' ? m.marke : (konv.marke || 'offen');\n  const zusammenfassung = String(m.zusammenfassung || konv.zusammenfassung || '');\n  const name = String((W.nachricht && W.nachricht.kontakt_name) || konv.kontakt_name || '');\n  const notiz = crmNotizBody({ zusammenfassung, marke, uebergabe: m.uebergabe === true, uebergabe_grund: m.uebergabe_grund, jetzt });\n  Object.assign(plan, { wa: W.wa, name, marke, zusammenfassung, jetzt, notiz_body: notiz });\n  if (d.aktion === 'anlegen') {\n    plan.person_pfad = crmPersonSuchPfad(W.wa);\n    plan.person_id = konv.twenty_person_id || '';\n  } else {\n    plan.chance_id = konv.twenty_chance_id;\n    plan.chance_pfad = 'opportunities/' + konv.twenty_chance_id;\n    plan.chance_body = { letzterKontakt: jetzt };\n    const neu = !!m.zusammenfassung && m.zusammenfassung !== konv.zusammenfassung;\n    plan.notiz_neu = !!konv.crm_notiz_id && (neu || m.uebergabe === true);\n    plan.notiz_pfad = konv.crm_notiz_id ? 'notes/' + konv.crm_notiz_id : '';\n  }\n  return plan;\n}\nfunction crmErgebnis(e) {\n  const patch = { twenty_person_id: e.person_id, twenty_chance_id: e.chance_id, crm_notiz_id: e.notiz_id || null, crm_uebergeben_am: e.jetzt, crm_fehler: null };\n  const telegram = e.chance_neu ? crmTelegramNeu(e.plan || {}) : '';\n  return { patch, neu: !!e.chance_neu, telegram };\n}\nfunction crmTelegramNeu(plan) {\n  return '📇 <b>Neuer WhatsApp-Kontakt in der Pipeline</b>' + (plan.test ? ' (TEST)' : '') + '\\n' +\n    crmEsc(plan.name || 'WhatsApp-Kontakt') + ' · +' + crmEsc(plan.wa) + '\\n' +\n    'Marke: ' + crmEsc(CRM_MARKEN[plan.marke] || CRM_MARKEN.offen) + '\\n' +\n    'Kurz: ' + crmEsc(String(plan.zusammenfassung || 'noch keine Zusammenfassung').slice(0, 300)) + '\\n' +\n    'Stufe „(Noch) kein Termin gebucht“, im Portal unter Vertrieb.';\n}\nfunction crmFehlerPatch(e) {\n  const f = e.fehler;\n  const text = typeof f === 'string' ? f : (f && (f.message || f.description)) ? String(f.message || f.description) : JSON.stringify(f || 'unbekannt');\n  const patch = { crm_fehler: (new Date(e.jetzt || Date.now()).toISOString() + ' ' + (e.aktion || '') + ': ' + text).slice(0, 500) };\n  if (e.person_id) patch.twenty_person_id = e.person_id;\n  return { patch };\n}\nconst nachtragZiffern = v => String(v || '').replace(/\\D/g, '');\nfunction nachtragEinstellung(E) {\n  const e = E || {};\n  const teile = String(e.name_enthaelt || '').toLowerCase().split(',').map(t => t.trim()).filter(Boolean);\n  const n = Math.floor(Number(e.max_anzahl));\n  return { teile, max: Number.isFinite(n) && n >= 1 ? n : 1, nur_zaehlen: e.nur_zaehlen !== false };\n}\nfunction nachtragNamePasst(name, teile) {\n  if (!teile || !teile.length) return true;\n  const n = String(name || '').toLowerCase();\n  return teile.some(t => n.includes(t));\n}\nfunction nachtragAuswahl(konv, team, E) {\n  const ein = nachtragEinstellung(E);\n  const kandidaten = (konv || []).map((k, i) => ({ k, t: (team || [])[i] || {} }))\n    .filter(({ k }) => k && k.konversation_id && nachtragZiffern(k.kontakt_extern).length >= 8 && !k.twenty_chance_id)\n    .filter(({ t }) => !(t && t.mitglied_id))\n    .filter(({ k }) => nachtragNamePasst(k.kontakt_name, ein.teile))\n    .map(({ k }) => k);\n  const gesamt = kandidaten.length;\n  const treffer = kandidaten.slice(0, ein.max);\n  return { gesamt, nur_zaehlen: ein.nur_zaehlen, treffer, zaehlung: treffer.map(k => nachtragZaehlZeile(k, gesamt)) };\n}\nfunction nachtragZaehlZeile(k, gesamt) {\n  const z = String(k.zusammenfassung || '').trim();\n  return {\n    profilname: String(k.kontakt_name || '(ohne Namen)'),\n    nummer_endet_auf: nachtragZiffern(k.kontakt_extern).slice(-4),\n    marke: k.marke || 'offen',\n    zusammenfassung: z ? 'ja' : 'nein',\n    zusammenfassung_laenge: z.length,\n    letzte_kundennachricht: k.letzte_kunde_am ? String(k.letzte_kunde_am).slice(0, 10) : null,\n    treffer_gesamt: gesamt\n  };\n}\nfunction nachtragGespraech(k, jetzt) {\n  const wa = nachtragZiffern(k.kontakt_extern);\n  const zeitpunkt = k.letzte_kunde_am ? new Date(k.letzte_kunde_am).toISOString() : (jetzt || new Date().toISOString());\n  return {\n    konversation_id: k.konversation_id, wa, name: String(k.kontakt_name || ''), marke: k.marke || 'offen',\n    zusammenfassung: String(k.zusammenfassung || ''), zeitpunkt, jetzt: jetzt || new Date().toISOString(),\n    twenty_person_id: k.twenty_person_id || '', person_pfad: crmPersonSuchPfad(wa)\n  };\n}\nfunction nachtragNotizBody(g) {\n  const datum = new Date(g.jetzt || Date.now()).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin' });\n  const z = String(g.zusammenfassung || '').trim() ||\n    'Nachtrag vom ' + datum + ': Kontakt hat sich per WhatsApp gemeldet, bevor die automatische Übergabe aktiv war.';\n  return crmNotizBody({ zusammenfassung: z, marke: g.marke, jetzt: g.jetzt });\n}\nfunction nachtragChanceSchritt(antwort, g, personId) {\n  return crmChanceSchritt(antwort, { name: g.name, test: false, person_id: personId, jetzt: g.zeitpunkt });\n}\nfunction nachtragErgebnis(g, s) {\n  const notiz_id = s.chance_neu ? crmNeueId(s.notiz_antwort) : crmNotizFinden(s.notizen_antwort);\n  const patch = { twenty_person_id: s.person_id, twenty_chance_id: s.chance_id, crm_notiz_id: notiz_id || null, crm_uebergeben_am: g.jetzt, crm_fehler: null };\n  return { patch, ergebnis: nachtragZeile(g, { person: !!s.person_neu, chance: !!s.chance_neu, notiz: !!s.chance_neu }, { person_id: s.person_id, chance_id: s.chance_id, notiz_id: notiz_id || null }, null) };\n}\nfunction nachtragFehler(g, fehler, stand) {\n  const st = stand || {};\n  const f = crmFehlerPatch({ aktion: 'nachtrag', fehler, person_id: st.person_id || '', jetzt: g.jetzt });\n  return { patch: f.patch, ergebnis: nachtragZeile(g, { person: !!st.person_neu, chance: !!st.chance_neu, notiz: false }, { person_id: st.person_id || null, chance_id: st.chance_id || null, notiz_id: null }, f.patch.crm_fehler) };\n}\nfunction nachtragZeile(g, neu, ids, fehler) {\n  return { profilname: g.name || '(ohne Namen)', nummer_endet_auf: String(g.wa || '').slice(-4), neu_angelegt: neu, twenty: ids, fehler: fehler || null };\n}\n\nconst imLauf = n => { try { return $(n).item.json; } catch (e) { return $(n).first().json; } };\nconst G = imLauf('Je Gespräch');\nconst chance_id = crmNeueId($json);\nif (!chance_id) throw new Error('Twenty hat keine Chancen-ID geliefert.');\nreturn { json: { konversation_id: G.konversation_id, chance_id, body: nachtragNotizBody(G) } };"
+			},
+			"id": "12377436-156b-44a3-88f0-de021c09ea84",
+			"name": "Notiz bauen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				3584,
+				288
+			],
+			"onError": "continueErrorOutput"
+		},
+		{
+			"parameters": {
+				"method": "POST",
+				"url": "https://twenty.hm-storage.de/rest/notes",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpBearerAuth",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify($json.body) }}",
+				"options": {
+					"timeout": 15000
+				}
+			},
+			"id": "23981d86-4105-4c31-a40f-46d04ad71f51",
+			"name": "Twenty: Notiz anlegen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				3808,
+				224
+			],
+			"retryOnFail": true,
+			"maxTries": 2,
+			"waitBetweenTries": 2000,
+			"credentials": {
+				"httpBearerAuth": {
+					"id": "rlJP4wWKYVbUon0O",
+					"name": "Twentyapi"
+				}
+			},
+			"onError": "continueErrorOutput"
+		},
+		{
+			"parameters": {
+				"method": "POST",
+				"url": "https://twenty.hm-storage.de/rest/noteTargets",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpBearerAuth",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ noteId: (Object.values($json.data || {})[0] || {}).id, targetOpportunityId: $('Notiz bauen').item.json.chance_id }) }}",
+				"options": {
+					"timeout": 15000
+				}
+			},
+			"id": "87fdd08f-e0b0-41e6-a7e2-009d2980c92c",
+			"name": "Twenty: Notiz verknüpfen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				4032,
+				144
+			],
+			"retryOnFail": true,
+			"maxTries": 2,
+			"waitBetweenTries": 2000,
+			"credentials": {
+				"httpBearerAuth": {
+					"id": "rlJP4wWKYVbUon0O",
+					"name": "Twentyapi"
+				}
+			},
+			"onError": "continueErrorOutput"
+		},
+		{
+			"parameters": {
+				"mode": "runOnceForEachItem",
+				"jsCode": "\nconst CRM_PRAEFIX = 'WhatsApp: ';\nconst CRM_TEST_PRAEFIX = 'TEST ';\nconst CRM_STUFE_NEU = 'NEW';\nconst CRM_NOTIZ_TITEL = 'WhatsApp-Bot: Zusammenfassung';\nconst CRM_LAENDER = { '49': 'DE', '43': 'AT', '41': 'CH' };\nconst CRM_MARKEN = { momentum: 'Momentum KI Akademie', hermetik: 'Hermetik Marketing', offen: 'noch offen' };\nconst crmZiffern = v => String(v || '').replace(/\\D/g, '');\nconst crmEsc = s => String(s || '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));\nfunction crmTelefon(waId) {\n  const z = crmZiffern(waId);\n  if (z.length < 8 || z.length > 15) return null;\n  for (const cc of Object.keys(CRM_LAENDER)) {\n    if (z.startsWith(cc)) return { primaryPhoneNumber: z.slice(cc.length), primaryPhoneCallingCode: '+' + cc, primaryPhoneCountryCode: CRM_LAENDER[cc] };\n  }\n  return { primaryPhoneNumber: z }; // andere Länder: wie das Portal, ganze Nummer ohne „+“\n}\nfunction crmTelefonVarianten(waId) {\n  const z = crmZiffern(waId);\n  const t = crmTelefon(z);\n  if (!t) return [];\n  const v = [t.primaryPhoneNumber, z, '+' + z];\n  if (t.primaryPhoneCallingCode) v.push('0' + t.primaryPhoneNumber);\n  return [...new Set(v)];\n}\nfunction crmPersonSuchPfad(waId) {\n  const f = 'or(' + crmTelefonVarianten(waId).map(v => 'phones.primaryPhoneNumber[eq]:\"' + v + '\"').join(',') + ')';\n  return 'people?limit=10&filter=' + encodeURIComponent(f);\n}\nfunction crmPersonPasst(person, waId) {\n  const z = crmZiffern(waId);\n  const ph = (person && person.phones) || {};\n  const nr = crmZiffern(ph.primaryPhoneNumber);\n  if (!z || !nr) return false;\n  const cc = crmZiffern(ph.primaryPhoneCallingCode);\n  const kandidaten = [nr];\n  if (cc) kandidaten.push(cc + nr.replace(/^0+/, ''));\n  else if (/^0[1-9]/.test(nr)) kandidaten.push('49' + nr.slice(1));\n  return kandidaten.includes(z);\n}\nfunction crmNeueId(antwort) {\n  const d = antwort && antwort.data;\n  if (!d || typeof d !== 'object') return '';\n  const v = Object.values(d)[0];\n  return (v && !Array.isArray(v) && v.id) || '';\n}\nfunction crmPersonBody(kontaktName, waId) {\n  const n = String(kontaktName || '').replace(/[\\u0000-\\u001F]/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 120) || 'WhatsApp-Kontakt';\n  const teile = n.split(' ');\n  const b = { name: { firstName: teile[0].slice(0, 60), lastName: teile.slice(1).join(' ').slice(0, 80) } };\n  const tel = crmTelefon(waId);\n  if (tel) b.phones = tel;\n  return b;\n}\nfunction crmPersonSchritt(antwort, waId, kontaktName, bekannteId) {\n  const L = ((antwort && antwort.data && antwort.data.people) || []).filter(p => p && p.id && !p.deletedAt && crmPersonPasst(p, waId));\n  const treffer = L.find(p => p.id === bekannteId) || L[0];\n  if (treffer) return { person_neu: false, person_id: treffer.id };\n  return { person_neu: true, person_id: '', methode: 'POST', pfad: 'people', body: crmPersonBody(kontaktName, waId) };\n}\nfunction crmPersonUebernehmen(antwort, vorhandeneId) {\n  const id = vorhandeneId || crmNeueId(antwort);\n  if (!id) throw new Error('Twenty hat keine Personen-ID geliefert.');\n  return { person_id: id, pfad: 'opportunities?limit=20&filter=' + encodeURIComponent('pointOfContactId[eq]:' + id) };\n}\nfunction crmChanceName(kontaktName, test) {\n  const n = String(kontaktName || '').replace(/\\s+/g, ' ').trim().slice(0, 100) || 'WhatsApp-Kontakt';\n  return (test ? CRM_TEST_PRAEFIX : '') + CRM_PRAEFIX + n;\n}\nfunction crmChanceBody(e) {\n  return { name: crmChanceName(e.name, e.test), stage: CRM_STUFE_NEU, pointOfContactId: e.person_id, letzterKontakt: e.jetzt, eingangAm: e.jetzt };\n}\nfunction crmChanceSchritt(antwort, e) {\n  const L = ((antwort && antwort.data && antwort.data.opportunities) || []).filter(o => o && o.id && !o.deletedAt);\n  const da = L.find(o => String(o.name || '').startsWith(CRM_PRAEFIX) || String(o.name || '').startsWith(CRM_TEST_PRAEFIX + CRM_PRAEFIX));\n  if (da) return { chance_neu: false, chance_id: da.id, methode: 'PATCH', pfad: 'opportunities/' + da.id, body: { letzterKontakt: e.jetzt } };\n  return { chance_neu: true, chance_id: '', methode: 'POST', pfad: 'opportunities', body: crmChanceBody(e) };\n}\nfunction crmNotizenPfad(chanceId) {\n  return 'noteTargets?limit=60&depth=1&filter=targetOpportunityId[eq]:' + chanceId;\n}\nfunction crmNotizFinden(antwort) {\n  const L = ((antwort && antwort.data && antwort.data.noteTargets) || []).map(t => t && t.note).filter(n => n && n.id && !n.deletedAt && n.title === CRM_NOTIZ_TITEL);\n  return L.length ? L[0].id : null;\n}\nfunction crmNotizBody(e) {\n  const zeit = new Date(e.jetzt || Date.now()).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'short', timeStyle: 'short' });\n  const z = String(e.zusammenfassung || '').trim().slice(0, 1000);\n  const zeilen = [\n    '**Quelle:** WhatsApp-Bot',\n    '**Marke:** ' + (CRM_MARKEN[e.marke] || CRM_MARKEN.offen),\n    '**Stand:** ' + zeit\n  ];\n  if (e.uebergabe) zeilen.push('**Mensch gewünscht:** ' + (String(e.uebergabe_grund || '').slice(0, 200) || 'ja'));\n  const md = zeilen.join('  \\n') + '\\n\\n' + (z || '_Noch keine Zusammenfassung. Der Bot hat bisher nur begrüßt._') +\n    '\\n\\n_Nur die Zusammenfassung des Bots, kein Chatverlauf. Den Verlauf siehst du im Portal unter „WhatsApp-Inbox“._';\n  return { title: CRM_NOTIZ_TITEL, bodyV2: { markdown: md } };\n}\nfunction crmEntscheidung(e) {\n  const konv = e.konv || {};\n  if (e.weg !== 'kunde' || e.art !== 'kunde') return { aktion: 'nichts', grund: 'kein Kundengespräch', test: false };\n  const istTeam = !!(e.team && e.team.mitglied_id);\n  if ((istTeam || e.testmodus) && !e.crmTest) return { aktion: 'nichts', grund: istTeam ? 'Teammitglied' : 'Testmodus', test: false };\n  const test = istTeam || !!e.testmodus;\n  if (!e.versandOk && !e.uebergabe) return { aktion: 'nichts', grund: 'Bot hat noch nicht geantwortet', test };\n  if (konv.twenty_chance_id) return { aktion: 'fortschreiben', grund: 'Chance vorhanden', test };\n  return { aktion: 'anlegen', grund: konv.crm_fehler ? 'neuer Versuch nach Fehler' : 'erste Antwort', test };\n}\nfunction crmPlan(e) {\n  const W = e.W || {}, E = e.E || {}, V = e.V || {}, p = e.p || {};\n  const m = p.meta || {};\n  const konv = W.konv || {};\n  const jetzt = e.jetzt || new Date().toISOString();\n  const d = crmEntscheidung({ weg: W.weg, team: W.team, testmodus: E.testmodus === true, crmTest: E.crm_test === true, art: p.art, versandOk: V.ok === true, uebergabe: m.uebergabe === true, konv });\n  const plan = { aktion: d.aktion, grund: d.grund, test: d.test };\n  if (d.aktion === 'nichts') return plan;\n  const marke = m.marke && m.marke !== 'offen' ? m.marke : (konv.marke || 'offen');\n  const zusammenfassung = String(m.zusammenfassung || konv.zusammenfassung || '');\n  const name = String((W.nachricht && W.nachricht.kontakt_name) || konv.kontakt_name || '');\n  const notiz = crmNotizBody({ zusammenfassung, marke, uebergabe: m.uebergabe === true, uebergabe_grund: m.uebergabe_grund, jetzt });\n  Object.assign(plan, { wa: W.wa, name, marke, zusammenfassung, jetzt, notiz_body: notiz });\n  if (d.aktion === 'anlegen') {\n    plan.person_pfad = crmPersonSuchPfad(W.wa);\n    plan.person_id = konv.twenty_person_id || '';\n  } else {\n    plan.chance_id = konv.twenty_chance_id;\n    plan.chance_pfad = 'opportunities/' + konv.twenty_chance_id;\n    plan.chance_body = { letzterKontakt: jetzt };\n    const neu = !!m.zusammenfassung && m.zusammenfassung !== konv.zusammenfassung;\n    plan.notiz_neu = !!konv.crm_notiz_id && (neu || m.uebergabe === true);\n    plan.notiz_pfad = konv.crm_notiz_id ? 'notes/' + konv.crm_notiz_id : '';\n  }\n  return plan;\n}\nfunction crmErgebnis(e) {\n  const patch = { twenty_person_id: e.person_id, twenty_chance_id: e.chance_id, crm_notiz_id: e.notiz_id || null, crm_uebergeben_am: e.jetzt, crm_fehler: null };\n  const telegram = e.chance_neu ? crmTelegramNeu(e.plan || {}) : '';\n  return { patch, neu: !!e.chance_neu, telegram };\n}\nfunction crmTelegramNeu(plan) {\n  return '📇 <b>Neuer WhatsApp-Kontakt in der Pipeline</b>' + (plan.test ? ' (TEST)' : '') + '\\n' +\n    crmEsc(plan.name || 'WhatsApp-Kontakt') + ' · +' + crmEsc(plan.wa) + '\\n' +\n    'Marke: ' + crmEsc(CRM_MARKEN[plan.marke] || CRM_MARKEN.offen) + '\\n' +\n    'Kurz: ' + crmEsc(String(plan.zusammenfassung || 'noch keine Zusammenfassung').slice(0, 300)) + '\\n' +\n    'Stufe „(Noch) kein Termin gebucht“, im Portal unter Vertrieb.';\n}\nfunction crmFehlerPatch(e) {\n  const f = e.fehler;\n  const text = typeof f === 'string' ? f : (f && (f.message || f.description)) ? String(f.message || f.description) : JSON.stringify(f || 'unbekannt');\n  const patch = { crm_fehler: (new Date(e.jetzt || Date.now()).toISOString() + ' ' + (e.aktion || '') + ': ' + text).slice(0, 500) };\n  if (e.person_id) patch.twenty_person_id = e.person_id;\n  return { patch };\n}\nconst nachtragZiffern = v => String(v || '').replace(/\\D/g, '');\nfunction nachtragEinstellung(E) {\n  const e = E || {};\n  const teile = String(e.name_enthaelt || '').toLowerCase().split(',').map(t => t.trim()).filter(Boolean);\n  const n = Math.floor(Number(e.max_anzahl));\n  return { teile, max: Number.isFinite(n) && n >= 1 ? n : 1, nur_zaehlen: e.nur_zaehlen !== false };\n}\nfunction nachtragNamePasst(name, teile) {\n  if (!teile || !teile.length) return true;\n  const n = String(name || '').toLowerCase();\n  return teile.some(t => n.includes(t));\n}\nfunction nachtragAuswahl(konv, team, E) {\n  const ein = nachtragEinstellung(E);\n  const kandidaten = (konv || []).map((k, i) => ({ k, t: (team || [])[i] || {} }))\n    .filter(({ k }) => k && k.konversation_id && nachtragZiffern(k.kontakt_extern).length >= 8 && !k.twenty_chance_id)\n    .filter(({ t }) => !(t && t.mitglied_id))\n    .filter(({ k }) => nachtragNamePasst(k.kontakt_name, ein.teile))\n    .map(({ k }) => k);\n  const gesamt = kandidaten.length;\n  const treffer = kandidaten.slice(0, ein.max);\n  return { gesamt, nur_zaehlen: ein.nur_zaehlen, treffer, zaehlung: treffer.map(k => nachtragZaehlZeile(k, gesamt)) };\n}\nfunction nachtragZaehlZeile(k, gesamt) {\n  const z = String(k.zusammenfassung || '').trim();\n  return {\n    profilname: String(k.kontakt_name || '(ohne Namen)'),\n    nummer_endet_auf: nachtragZiffern(k.kontakt_extern).slice(-4),\n    marke: k.marke || 'offen',\n    zusammenfassung: z ? 'ja' : 'nein',\n    zusammenfassung_laenge: z.length,\n    letzte_kundennachricht: k.letzte_kunde_am ? String(k.letzte_kunde_am).slice(0, 10) : null,\n    treffer_gesamt: gesamt\n  };\n}\nfunction nachtragGespraech(k, jetzt) {\n  const wa = nachtragZiffern(k.kontakt_extern);\n  const zeitpunkt = k.letzte_kunde_am ? new Date(k.letzte_kunde_am).toISOString() : (jetzt || new Date().toISOString());\n  return {\n    konversation_id: k.konversation_id, wa, name: String(k.kontakt_name || ''), marke: k.marke || 'offen',\n    zusammenfassung: String(k.zusammenfassung || ''), zeitpunkt, jetzt: jetzt || new Date().toISOString(),\n    twenty_person_id: k.twenty_person_id || '', person_pfad: crmPersonSuchPfad(wa)\n  };\n}\nfunction nachtragNotizBody(g) {\n  const datum = new Date(g.jetzt || Date.now()).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin' });\n  const z = String(g.zusammenfassung || '').trim() ||\n    'Nachtrag vom ' + datum + ': Kontakt hat sich per WhatsApp gemeldet, bevor die automatische Übergabe aktiv war.';\n  return crmNotizBody({ zusammenfassung: z, marke: g.marke, jetzt: g.jetzt });\n}\nfunction nachtragChanceSchritt(antwort, g, personId) {\n  return crmChanceSchritt(antwort, { name: g.name, test: false, person_id: personId, jetzt: g.zeitpunkt });\n}\nfunction nachtragErgebnis(g, s) {\n  const notiz_id = s.chance_neu ? crmNeueId(s.notiz_antwort) : crmNotizFinden(s.notizen_antwort);\n  const patch = { twenty_person_id: s.person_id, twenty_chance_id: s.chance_id, crm_notiz_id: notiz_id || null, crm_uebergeben_am: g.jetzt, crm_fehler: null };\n  return { patch, ergebnis: nachtragZeile(g, { person: !!s.person_neu, chance: !!s.chance_neu, notiz: !!s.chance_neu }, { person_id: s.person_id, chance_id: s.chance_id, notiz_id: notiz_id || null }, null) };\n}\nfunction nachtragFehler(g, fehler, stand) {\n  const st = stand || {};\n  const f = crmFehlerPatch({ aktion: 'nachtrag', fehler, person_id: st.person_id || '', jetzt: g.jetzt });\n  return { patch: f.patch, ergebnis: nachtragZeile(g, { person: !!st.person_neu, chance: !!st.chance_neu, notiz: false }, { person_id: st.person_id || null, chance_id: st.chance_id || null, notiz_id: null }, f.patch.crm_fehler) };\n}\nfunction nachtragZeile(g, neu, ids, fehler) {\n  return { profilname: g.name || '(ohne Namen)', nummer_endet_auf: String(g.wa || '').slice(-4), neu_angelegt: neu, twenty: ids, fehler: fehler || null };\n}\n\nconst imLauf = n => { try { return $(n).item.json; } catch (e) { return $(n).first().json; } };\nconst G = imLauf('Je Gespräch');\nconst C = imLauf('Chance wählen');\nconst r = C.chance_neu\n  ? nachtragErgebnis(G, { person_id: C.person_id, person_neu: C.person_neu, chance_neu: true, chance_id: imLauf('Notiz bauen').chance_id, notiz_antwort: imLauf('Twenty: Notiz anlegen') })\n  : nachtragErgebnis(G, { person_id: C.person_id, person_neu: C.person_neu, chance_neu: false, chance_id: C.chance_id, notizen_antwort: $json });\nreturn { json: r };"
+			},
+			"id": "0e914e28-dd96-4829-9d1c-ee754f432df2",
+			"name": "Ergebnis bauen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				4256,
+				80
+			],
+			"onError": "continueErrorOutput"
+		},
+		{
+			"parameters": {
+				"method": "PATCH",
+				"url": "=https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/kom_konversationen?konversation_id=eq.{{ encodeURIComponent($('Je Gespräch').item.json.konversation_id) }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify($json.patch) }}",
+				"options": {
+					"timeout": 15000
+				}
+			},
+			"id": "6ed4d0bd-9916-47c0-b06e-ace82aee0135",
+			"name": "Stand speichern",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				4480,
+				0
+			],
+			"retryOnFail": true,
+			"maxTries": 3,
+			"waitBetweenTries": 1000,
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"onError": "continueErrorOutput"
+		},
+		{
+			"parameters": {
+				"mode": "runOnceForEachItem",
+				"jsCode": "const imLauf = n => { try { return $(n).item.json; } catch (e) { return $(n).first().json; } };\nconst G = imLauf('Je Gespräch');\nreturn { json: imLauf('Ergebnis bauen').ergebnis };"
+			},
+			"id": "fcc7982e-9685-44a2-bc8c-87097e54786b",
+			"name": "Treffer fertig",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				4704,
+				288
+			]
+		},
+		{
+			"parameters": {
+				"mode": "runOnceForEachItem",
+				"jsCode": "\nconst CRM_PRAEFIX = 'WhatsApp: ';\nconst CRM_TEST_PRAEFIX = 'TEST ';\nconst CRM_STUFE_NEU = 'NEW';\nconst CRM_NOTIZ_TITEL = 'WhatsApp-Bot: Zusammenfassung';\nconst CRM_LAENDER = { '49': 'DE', '43': 'AT', '41': 'CH' };\nconst CRM_MARKEN = { momentum: 'Momentum KI Akademie', hermetik: 'Hermetik Marketing', offen: 'noch offen' };\nconst crmZiffern = v => String(v || '').replace(/\\D/g, '');\nconst crmEsc = s => String(s || '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));\nfunction crmTelefon(waId) {\n  const z = crmZiffern(waId);\n  if (z.length < 8 || z.length > 15) return null;\n  for (const cc of Object.keys(CRM_LAENDER)) {\n    if (z.startsWith(cc)) return { primaryPhoneNumber: z.slice(cc.length), primaryPhoneCallingCode: '+' + cc, primaryPhoneCountryCode: CRM_LAENDER[cc] };\n  }\n  return { primaryPhoneNumber: z }; // andere Länder: wie das Portal, ganze Nummer ohne „+“\n}\nfunction crmTelefonVarianten(waId) {\n  const z = crmZiffern(waId);\n  const t = crmTelefon(z);\n  if (!t) return [];\n  const v = [t.primaryPhoneNumber, z, '+' + z];\n  if (t.primaryPhoneCallingCode) v.push('0' + t.primaryPhoneNumber);\n  return [...new Set(v)];\n}\nfunction crmPersonSuchPfad(waId) {\n  const f = 'or(' + crmTelefonVarianten(waId).map(v => 'phones.primaryPhoneNumber[eq]:\"' + v + '\"').join(',') + ')';\n  return 'people?limit=10&filter=' + encodeURIComponent(f);\n}\nfunction crmPersonPasst(person, waId) {\n  const z = crmZiffern(waId);\n  const ph = (person && person.phones) || {};\n  const nr = crmZiffern(ph.primaryPhoneNumber);\n  if (!z || !nr) return false;\n  const cc = crmZiffern(ph.primaryPhoneCallingCode);\n  const kandidaten = [nr];\n  if (cc) kandidaten.push(cc + nr.replace(/^0+/, ''));\n  else if (/^0[1-9]/.test(nr)) kandidaten.push('49' + nr.slice(1));\n  return kandidaten.includes(z);\n}\nfunction crmNeueId(antwort) {\n  const d = antwort && antwort.data;\n  if (!d || typeof d !== 'object') return '';\n  const v = Object.values(d)[0];\n  return (v && !Array.isArray(v) && v.id) || '';\n}\nfunction crmPersonBody(kontaktName, waId) {\n  const n = String(kontaktName || '').replace(/[\\u0000-\\u001F]/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 120) || 'WhatsApp-Kontakt';\n  const teile = n.split(' ');\n  const b = { name: { firstName: teile[0].slice(0, 60), lastName: teile.slice(1).join(' ').slice(0, 80) } };\n  const tel = crmTelefon(waId);\n  if (tel) b.phones = tel;\n  return b;\n}\nfunction crmPersonSchritt(antwort, waId, kontaktName, bekannteId) {\n  const L = ((antwort && antwort.data && antwort.data.people) || []).filter(p => p && p.id && !p.deletedAt && crmPersonPasst(p, waId));\n  const treffer = L.find(p => p.id === bekannteId) || L[0];\n  if (treffer) return { person_neu: false, person_id: treffer.id };\n  return { person_neu: true, person_id: '', methode: 'POST', pfad: 'people', body: crmPersonBody(kontaktName, waId) };\n}\nfunction crmPersonUebernehmen(antwort, vorhandeneId) {\n  const id = vorhandeneId || crmNeueId(antwort);\n  if (!id) throw new Error('Twenty hat keine Personen-ID geliefert.');\n  return { person_id: id, pfad: 'opportunities?limit=20&filter=' + encodeURIComponent('pointOfContactId[eq]:' + id) };\n}\nfunction crmChanceName(kontaktName, test) {\n  const n = String(kontaktName || '').replace(/\\s+/g, ' ').trim().slice(0, 100) || 'WhatsApp-Kontakt';\n  return (test ? CRM_TEST_PRAEFIX : '') + CRM_PRAEFIX + n;\n}\nfunction crmChanceBody(e) {\n  return { name: crmChanceName(e.name, e.test), stage: CRM_STUFE_NEU, pointOfContactId: e.person_id, letzterKontakt: e.jetzt, eingangAm: e.jetzt };\n}\nfunction crmChanceSchritt(antwort, e) {\n  const L = ((antwort && antwort.data && antwort.data.opportunities) || []).filter(o => o && o.id && !o.deletedAt);\n  const da = L.find(o => String(o.name || '').startsWith(CRM_PRAEFIX) || String(o.name || '').startsWith(CRM_TEST_PRAEFIX + CRM_PRAEFIX));\n  if (da) return { chance_neu: false, chance_id: da.id, methode: 'PATCH', pfad: 'opportunities/' + da.id, body: { letzterKontakt: e.jetzt } };\n  return { chance_neu: true, chance_id: '', methode: 'POST', pfad: 'opportunities', body: crmChanceBody(e) };\n}\nfunction crmNotizenPfad(chanceId) {\n  return 'noteTargets?limit=60&depth=1&filter=targetOpportunityId[eq]:' + chanceId;\n}\nfunction crmNotizFinden(antwort) {\n  const L = ((antwort && antwort.data && antwort.data.noteTargets) || []).map(t => t && t.note).filter(n => n && n.id && !n.deletedAt && n.title === CRM_NOTIZ_TITEL);\n  return L.length ? L[0].id : null;\n}\nfunction crmNotizBody(e) {\n  const zeit = new Date(e.jetzt || Date.now()).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'short', timeStyle: 'short' });\n  const z = String(e.zusammenfassung || '').trim().slice(0, 1000);\n  const zeilen = [\n    '**Quelle:** WhatsApp-Bot',\n    '**Marke:** ' + (CRM_MARKEN[e.marke] || CRM_MARKEN.offen),\n    '**Stand:** ' + zeit\n  ];\n  if (e.uebergabe) zeilen.push('**Mensch gewünscht:** ' + (String(e.uebergabe_grund || '').slice(0, 200) || 'ja'));\n  const md = zeilen.join('  \\n') + '\\n\\n' + (z || '_Noch keine Zusammenfassung. Der Bot hat bisher nur begrüßt._') +\n    '\\n\\n_Nur die Zusammenfassung des Bots, kein Chatverlauf. Den Verlauf siehst du im Portal unter „WhatsApp-Inbox“._';\n  return { title: CRM_NOTIZ_TITEL, bodyV2: { markdown: md } };\n}\nfunction crmEntscheidung(e) {\n  const konv = e.konv || {};\n  if (e.weg !== 'kunde' || e.art !== 'kunde') return { aktion: 'nichts', grund: 'kein Kundengespräch', test: false };\n  const istTeam = !!(e.team && e.team.mitglied_id);\n  if ((istTeam || e.testmodus) && !e.crmTest) return { aktion: 'nichts', grund: istTeam ? 'Teammitglied' : 'Testmodus', test: false };\n  const test = istTeam || !!e.testmodus;\n  if (!e.versandOk && !e.uebergabe) return { aktion: 'nichts', grund: 'Bot hat noch nicht geantwortet', test };\n  if (konv.twenty_chance_id) return { aktion: 'fortschreiben', grund: 'Chance vorhanden', test };\n  return { aktion: 'anlegen', grund: konv.crm_fehler ? 'neuer Versuch nach Fehler' : 'erste Antwort', test };\n}\nfunction crmPlan(e) {\n  const W = e.W || {}, E = e.E || {}, V = e.V || {}, p = e.p || {};\n  const m = p.meta || {};\n  const konv = W.konv || {};\n  const jetzt = e.jetzt || new Date().toISOString();\n  const d = crmEntscheidung({ weg: W.weg, team: W.team, testmodus: E.testmodus === true, crmTest: E.crm_test === true, art: p.art, versandOk: V.ok === true, uebergabe: m.uebergabe === true, konv });\n  const plan = { aktion: d.aktion, grund: d.grund, test: d.test };\n  if (d.aktion === 'nichts') return plan;\n  const marke = m.marke && m.marke !== 'offen' ? m.marke : (konv.marke || 'offen');\n  const zusammenfassung = String(m.zusammenfassung || konv.zusammenfassung || '');\n  const name = String((W.nachricht && W.nachricht.kontakt_name) || konv.kontakt_name || '');\n  const notiz = crmNotizBody({ zusammenfassung, marke, uebergabe: m.uebergabe === true, uebergabe_grund: m.uebergabe_grund, jetzt });\n  Object.assign(plan, { wa: W.wa, name, marke, zusammenfassung, jetzt, notiz_body: notiz });\n  if (d.aktion === 'anlegen') {\n    plan.person_pfad = crmPersonSuchPfad(W.wa);\n    plan.person_id = konv.twenty_person_id || '';\n  } else {\n    plan.chance_id = konv.twenty_chance_id;\n    plan.chance_pfad = 'opportunities/' + konv.twenty_chance_id;\n    plan.chance_body = { letzterKontakt: jetzt };\n    const neu = !!m.zusammenfassung && m.zusammenfassung !== konv.zusammenfassung;\n    plan.notiz_neu = !!konv.crm_notiz_id && (neu || m.uebergabe === true);\n    plan.notiz_pfad = konv.crm_notiz_id ? 'notes/' + konv.crm_notiz_id : '';\n  }\n  return plan;\n}\nfunction crmErgebnis(e) {\n  const patch = { twenty_person_id: e.person_id, twenty_chance_id: e.chance_id, crm_notiz_id: e.notiz_id || null, crm_uebergeben_am: e.jetzt, crm_fehler: null };\n  const telegram = e.chance_neu ? crmTelegramNeu(e.plan || {}) : '';\n  return { patch, neu: !!e.chance_neu, telegram };\n}\nfunction crmTelegramNeu(plan) {\n  return '📇 <b>Neuer WhatsApp-Kontakt in der Pipeline</b>' + (plan.test ? ' (TEST)' : '') + '\\n' +\n    crmEsc(plan.name || 'WhatsApp-Kontakt') + ' · +' + crmEsc(plan.wa) + '\\n' +\n    'Marke: ' + crmEsc(CRM_MARKEN[plan.marke] || CRM_MARKEN.offen) + '\\n' +\n    'Kurz: ' + crmEsc(String(plan.zusammenfassung || 'noch keine Zusammenfassung').slice(0, 300)) + '\\n' +\n    'Stufe „(Noch) kein Termin gebucht“, im Portal unter Vertrieb.';\n}\nfunction crmFehlerPatch(e) {\n  const f = e.fehler;\n  const text = typeof f === 'string' ? f : (f && (f.message || f.description)) ? String(f.message || f.description) : JSON.stringify(f || 'unbekannt');\n  const patch = { crm_fehler: (new Date(e.jetzt || Date.now()).toISOString() + ' ' + (e.aktion || '') + ': ' + text).slice(0, 500) };\n  if (e.person_id) patch.twenty_person_id = e.person_id;\n  return { patch };\n}\nconst nachtragZiffern = v => String(v || '').replace(/\\D/g, '');\nfunction nachtragEinstellung(E) {\n  const e = E || {};\n  const teile = String(e.name_enthaelt || '').toLowerCase().split(',').map(t => t.trim()).filter(Boolean);\n  const n = Math.floor(Number(e.max_anzahl));\n  return { teile, max: Number.isFinite(n) && n >= 1 ? n : 1, nur_zaehlen: e.nur_zaehlen !== false };\n}\nfunction nachtragNamePasst(name, teile) {\n  if (!teile || !teile.length) return true;\n  const n = String(name || '').toLowerCase();\n  return teile.some(t => n.includes(t));\n}\nfunction nachtragAuswahl(konv, team, E) {\n  const ein = nachtragEinstellung(E);\n  const kandidaten = (konv || []).map((k, i) => ({ k, t: (team || [])[i] || {} }))\n    .filter(({ k }) => k && k.konversation_id && nachtragZiffern(k.kontakt_extern).length >= 8 && !k.twenty_chance_id)\n    .filter(({ t }) => !(t && t.mitglied_id))\n    .filter(({ k }) => nachtragNamePasst(k.kontakt_name, ein.teile))\n    .map(({ k }) => k);\n  const gesamt = kandidaten.length;\n  const treffer = kandidaten.slice(0, ein.max);\n  return { gesamt, nur_zaehlen: ein.nur_zaehlen, treffer, zaehlung: treffer.map(k => nachtragZaehlZeile(k, gesamt)) };\n}\nfunction nachtragZaehlZeile(k, gesamt) {\n  const z = String(k.zusammenfassung || '').trim();\n  return {\n    profilname: String(k.kontakt_name || '(ohne Namen)'),\n    nummer_endet_auf: nachtragZiffern(k.kontakt_extern).slice(-4),\n    marke: k.marke || 'offen',\n    zusammenfassung: z ? 'ja' : 'nein',\n    zusammenfassung_laenge: z.length,\n    letzte_kundennachricht: k.letzte_kunde_am ? String(k.letzte_kunde_am).slice(0, 10) : null,\n    treffer_gesamt: gesamt\n  };\n}\nfunction nachtragGespraech(k, jetzt) {\n  const wa = nachtragZiffern(k.kontakt_extern);\n  const zeitpunkt = k.letzte_kunde_am ? new Date(k.letzte_kunde_am).toISOString() : (jetzt || new Date().toISOString());\n  return {\n    konversation_id: k.konversation_id, wa, name: String(k.kontakt_name || ''), marke: k.marke || 'offen',\n    zusammenfassung: String(k.zusammenfassung || ''), zeitpunkt, jetzt: jetzt || new Date().toISOString(),\n    twenty_person_id: k.twenty_person_id || '', person_pfad: crmPersonSuchPfad(wa)\n  };\n}\nfunction nachtragNotizBody(g) {\n  const datum = new Date(g.jetzt || Date.now()).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin' });\n  const z = String(g.zusammenfassung || '').trim() ||\n    'Nachtrag vom ' + datum + ': Kontakt hat sich per WhatsApp gemeldet, bevor die automatische Übergabe aktiv war.';\n  return crmNotizBody({ zusammenfassung: z, marke: g.marke, jetzt: g.jetzt });\n}\nfunction nachtragChanceSchritt(antwort, g, personId) {\n  return crmChanceSchritt(antwort, { name: g.name, test: false, person_id: personId, jetzt: g.zeitpunkt });\n}\nfunction nachtragErgebnis(g, s) {\n  const notiz_id = s.chance_neu ? crmNeueId(s.notiz_antwort) : crmNotizFinden(s.notizen_antwort);\n  const patch = { twenty_person_id: s.person_id, twenty_chance_id: s.chance_id, crm_notiz_id: notiz_id || null, crm_uebergeben_am: g.jetzt, crm_fehler: null };\n  return { patch, ergebnis: nachtragZeile(g, { person: !!s.person_neu, chance: !!s.chance_neu, notiz: !!s.chance_neu }, { person_id: s.person_id, chance_id: s.chance_id, notiz_id: notiz_id || null }, null) };\n}\nfunction nachtragFehler(g, fehler, stand) {\n  const st = stand || {};\n  const f = crmFehlerPatch({ aktion: 'nachtrag', fehler, person_id: st.person_id || '', jetzt: g.jetzt });\n  return { patch: f.patch, ergebnis: nachtragZeile(g, { person: !!st.person_neu, chance: !!st.chance_neu, notiz: false }, { person_id: st.person_id || null, chance_id: st.chance_id || null, notiz_id: null }, f.patch.crm_fehler) };\n}\nfunction nachtragZeile(g, neu, ids, fehler) {\n  return { profilname: g.name || '(ohne Namen)', nummer_endet_auf: String(g.wa || '').slice(-4), neu_angelegt: neu, twenty: ids, fehler: fehler || null };\n}\n\n// Nach einem Fehlerausgang gibt es keine Item-Zuordnung: Batchgröße 1, also .first() = aktuelles Gespräch.\nconst G = $('Je Gespräch').first().json;\nconst i = $json || {};\n// Nur Stände aus DIESEM Durchlauf verwenden (gleiche konversation_id), nie Reste vom vorigen Gespräch\nconst aktuell = n => { try { const x = $(n).first().json; return x && x.konversation_id === G.konversation_id ? x : null; } catch (e) { return null; } };\nconst P = aktuell('Person übernehmen'), C = aktuell('Chance wählen'), N = aktuell('Notiz bauen');\nreturn { json: nachtragFehler(G, i.error || i.message || i, { person_id: P ? P.person_id : '', person_neu: P ? P.person_neu : false, chance_neu: !!N, chance_id: N ? N.chance_id : (C && !C.chance_neu ? C.chance_id : null) }) };"
+			},
+			"id": "fb2adf5b-d251-48d9-8418-6faa161e2d11",
+			"name": "Fehler vermerken",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				4704,
+				960
+			],
+			"onError": "continueRegularOutput"
+		},
+		{
+			"parameters": {
+				"method": "PATCH",
+				"url": "=https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/kom_konversationen?konversation_id=eq.{{ encodeURIComponent($('Je Gespräch').first().json.konversation_id) }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify($json.patch) }}",
+				"options": {
+					"timeout": 15000
+				}
+			},
+			"id": "8d294ede-b472-47d2-a2b4-35892fe6e269",
+			"name": "Fehler speichern",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				4928,
+				960
+			],
+			"retryOnFail": true,
+			"maxTries": 3,
+			"waitBetweenTries": 1000,
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"onError": "continueRegularOutput"
+		},
+		{
+			"parameters": {
+				"mode": "runOnceForEachItem",
+				"jsCode": "return { json: $('Fehler vermerken').first().json.ergebnis };"
+			},
+			"id": "91de67bb-0377-47d3-8ee5-8c6236a7c9c4",
+			"name": "Treffer fehlgeschlagen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				5152,
+				1584
+			]
+		},
+		{
+			"parameters": {
+				"content": "## überflüssig?\nDieser Workflow ist ein Relikt:\n\nMeinung von Claude:\n**Was er tut:** Bevor Workflow B neue WhatsApp-Kontakte selbst an Twenty übergeben hat (PR #71, Mitte November), landeten die Gespräche nur in der Inbox und nicht in der Vertriebs-Pipeline. Der Nachtrag ist eine einmalige Aufräumhilfe: Er sucht WhatsApp-Gespräche ohne Twenty-Chance und trägt sie nachträglich als Person, Chance und Notiz ins **echte** Twenty ein. Man startet ihn nur von Hand. Standardmäßig zählt er nur und nimmt höchstens einen Treffer.\n\n**„Stilllegen“ heißt hier konkret:**\n- In n8n ändert sich **nichts**. Der Workflow ist schon jetzt nicht veröffentlicht und bleibt dort liegen, falls man ihn doch noch einmal braucht.\n- Ich baue **keine** PostgreSQL-Variante dafür.\n- Im Repo vermerke ich bei `kommunikation/n8n/bauen-nachtrag.mjs`, dass er nicht umgestellt wurde und hängt weiter an Supabase.\n\n**Warum ich das empfehle:** Neue Gespräche übergibt Workflow B längst selbst an Twenty. Der Nachtrag betrifft nur Altfälle von vor Mitte November und war als einmaliger Lauf gedacht. In n8n gibt es keinen gespeicherten Lauf von ihm, ob er gelaufen ist, weiß ich also nicht. Eine PG-Variante ließe sich nur sinnvoll testen, indem sie ins echte Twenty schreibt.\n\n**Die andere Möglichkeit:** Ich stelle ihn genauso um wie die anderen. Das lohnt sich nur, wenn die Altfälle noch nicht nachgetragen sind und das erst nach dem Umzug auf PostgreSQL geschehen soll. Dann bräuchte es eine Testliste mit Test-Datensätzen in Twenty, wie bei Testliste L.",
+				"height": 560,
+				"width": 560
+			},
+			"type": "n8n-nodes-base.stickyNote",
+			"position": [
+				2816,
+				1072
+			],
+			"typeVersion": 1,
+			"id": "c2ec5962-1d33-4450-89d1-a8b3cfe928b3",
+			"name": "Sticky Note"
+		}
+	],
+	"connections": {
+		"Manuell starten": {
+			"main": [
+				[
+					{
+						"node": "Einstellung",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Einstellung": {
+			"main": [
+				[
+					{
+						"node": "Gespräche laden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Gespräche laden": {
+			"main": [
+				[
+					{
+						"node": "Team prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Team prüfen": {
+			"main": [
+				[
+					{
+						"node": "Auswahl",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Auswahl": {
+			"main": [
+				[
+					{
+						"node": "Nur zählen?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Nur zählen?": {
+			"main": [
+				[
+					{
+						"node": "Nur gezählt",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Je Gespräch",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Je Gespräch": {
+			"main": [
+				[
+					{
+						"node": "Ergebnis",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Twenty: Person suchen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Twenty: Person suchen": {
+			"main": [
+				[
+					{
+						"node": "Person wählen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehler vermerken",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Person wählen": {
+			"main": [
+				[
+					{
+						"node": "Person neu?",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehler vermerken",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Person neu?": {
+			"main": [
+				[
+					{
+						"node": "Twenty: Person anlegen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Person übernehmen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Twenty: Person anlegen": {
+			"main": [
+				[
+					{
+						"node": "Person übernehmen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehler vermerken",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Person übernehmen": {
+			"main": [
+				[
+					{
+						"node": "Twenty: Chancen der Person",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehler vermerken",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Twenty: Chancen der Person": {
+			"main": [
+				[
+					{
+						"node": "Chance wählen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehler vermerken",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Chance wählen": {
+			"main": [
+				[
+					{
+						"node": "Chance neu?",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehler vermerken",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Chance neu?": {
+			"main": [
+				[
+					{
+						"node": "Twenty: Chance anlegen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Twenty: Notizen der Chance",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Twenty: Chance anlegen": {
+			"main": [
+				[
+					{
+						"node": "Notiz bauen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehler vermerken",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Twenty: Notizen der Chance": {
+			"main": [
+				[
+					{
+						"node": "Ergebnis bauen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehler vermerken",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Notiz bauen": {
+			"main": [
+				[
+					{
+						"node": "Twenty: Notiz anlegen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehler vermerken",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Twenty: Notiz anlegen": {
+			"main": [
+				[
+					{
+						"node": "Twenty: Notiz verknüpfen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehler vermerken",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Twenty: Notiz verknüpfen": {
+			"main": [
+				[
+					{
+						"node": "Ergebnis bauen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehler vermerken",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Ergebnis bauen": {
+			"main": [
+				[
+					{
+						"node": "Stand speichern",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehler vermerken",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Stand speichern": {
+			"main": [
+				[
+					{
+						"node": "Treffer fertig",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehler vermerken",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Treffer fertig": {
+			"main": [
+				[
+					{
+						"node": "Je Gespräch",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Fehler vermerken": {
+			"main": [
+				[
+					{
+						"node": "Fehler speichern",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Fehler speichern": {
+			"main": [
+				[
+					{
+						"node": "Treffer fehlgeschlagen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Treffer fehlgeschlagen": {
+			"main": [
+				[
+					{
+						"node": "Je Gespräch",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

@@ -1,0 +1,289 @@
+{
+	"id": "gV6jrDNtJhgKbqpp",
+	"name": "TEAM: Monatsabschluss Arbeitszeit",
+	"active": true,
+	"isArchived": false,
+	"versionId": "259e6c26-b0ee-463b-9e90-25aa52b33ec1",
+	"updatedAt": "2026-10-31T14:08:19.874Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true,
+		"timezone": "Europe/Berlin",
+		"saveDataErrorExecution": "all",
+		"saveDataSuccessExecution": "all",
+		"errorWorkflow": "pka7MaqDJwuhjHpY"
+	},
+	"nodes": [
+		{
+			"id": "5cdee71a-5673-4cb0-b346-9fe47e004bf9",
+			"name": "Täglich 8 Uhr (Tag 1–10)",
+			"type": "n8n-nodes-base.scheduleTrigger",
+			"typeVersion": 1.3,
+			"position": [
+				0,
+				80
+			],
+			"parameters": {
+				"rule": {
+					"interval": [
+						{
+							"field": "days",
+							"triggerAtHour": 8
+						}
+					]
+				}
+			}
+		},
+		{
+			"id": "c13f4ffb-6a58-44ef-bf60-467d1c613a61",
+			"name": "Team-Daten laden",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				224,
+				80
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/team_laden",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "{}",
+				"options": {}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"id": "75370c6f-e2ae-4047-ac9f-3462598f1044",
+			"name": "Monat prüfen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				448,
+				80
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Monatsende: schließt den Vormonat für alle mit Vertrag ab, sobald alle Stunden freigegeben sind.\n// Läuft täglich um 8 Uhr an den ersten 10 Tagen eines Monats. Fehlen Freigaben, bekommt Timo jeden Morgen einen Hinweis.\nconst D = $('Team-Daten laden').first().json || {};\nconst alle = (D.mitglieder || []).filter(m => m && m.mitglied_id && m.typ !== 'agent' && m.status !== 'gesperrt');\nconst zeiten = (D.zeiten || []).filter(z => z && z.zeit_id);\nconst R = D.abrechnung || [];\nconst heute = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });\nconst tag = Number(heute.slice(8, 10));\nif (tag > 10) return [];\nconst [jj, mm] = heute.slice(0, 7).split('-').map(Number);\nconst vm = mm === 1 ? (jj - 1) + '-12' : jj + '-' + String(mm - 1).padStart(2, '0');\nconst MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];\nconst monatName = MONATE[Number(vm.slice(5)) - 1] + ' ' + vm.slice(0, 4);\nconst std = min => (Math.round((Number(min) || 0) / 6) / 10).toLocaleString('de-DE') + ' Std';\nconst pm = min => (min > 0 ? '+' : '') + std(min);\nconst portal = 'https://flowtimotion-cyber.github.io/N8N-Automation/team/#/monat/' + vm;\n\nfunction zeitkontoRechnen(m, Z, R, bisYm) {\n  const ymNext = ym => { let [y, mm] = ym.split('-').map(Number); mm++; if (mm > 12) { mm = 1; y++; } return y + '-' + String(mm).padStart(2, '0'); };\n  const sum = arr => arr.reduce((s, z) => s + (Number(z.minuten) || 0), 0);\n  const soll = Math.round((Number(m.vertrag_std) || 0) * 60);\n  const ab = /^\\d{4}-\\d{2}-\\d{2}$/.test(String(m.abrechnung_ab || '')) ? m.abrechnung_ab : '2026-10-05';\n  const meine = (Z || []).filter(z => z.mitglied_id === m.mitglied_id && /^\\d{4}-\\d{2}-\\d{2}$/.test(String(z.datum || '')));\n  const vorher = sum(meine.filter(z => z.datum < ab));\n  const start = (Number(m.startguthaben_min) || 0) + vorher;\n  let konto = start;\n  const monate = [];\n  for (let ym = ab.slice(0, 7); ym <= bisYm; ym = ymNext(ym)) {\n    const E = meine.filter(z => z.datum >= ab && z.datum.slice(0, 7) === ym);\n    const W = sum(E);\n    const r = (R || []).find(x => x.mitglied_id === m.mitglied_id && x.monat === ym);\n    const vor = konto;\n    let aus, nach;\n    if (r) { aus = Number(r.ausgezahlt_min) || 0; nach = Number(r.konto_nachher_min) || 0; }\n    else { aus = soll ? Math.min(soll, W + vor) : W; nach = vor + W - aus; }\n    monate.push({ monat: ym, soll: r ? Number(r.soll_min) || soll : soll, gearbeitet: W, ausgezahlt: aus, konto_vorher: vor, konto_nachher: nach,\n      abgeschlossen: !!r, eintraege: E.length, offen: E.filter(z => z.status !== 'freigegeben').length });\n    konto = nach;\n  }\n  return { soll, ab, start, vorher, monate };\n}\n\nconst abschluesse = [], fertig = [], fehlt = [];\nfor (const m of alle) {\n  if (!(Number(m.vertrag_std) > 0)) continue;\n  if (R.some(r => r.mitglied_id === m.mitglied_id && r.monat === vm)) continue;\n  const offen = zeiten.filter(z => z.mitglied_id === m.mitglied_id && String(z.datum).slice(0, 7) === vm && z.status !== 'freigegeben');\n  if (offen.length) { fehlt.push(m.name + ': ' + offen.length + ' Einträge (' + std(offen.reduce((s, z) => s + (Number(z.minuten) || 0), 0)) + ') noch nicht freigegeben'); continue; }\n  const mo = zeitkontoRechnen(m, zeiten, R, vm).monate.find(x => x.monat === vm);\n  if (!mo) continue;\n  abschluesse.push({ abrechnung_id: m.mitglied_id + '_' + vm, mitglied_id: m.mitglied_id, monat: vm, soll_min: mo.soll, gearbeitet_min: mo.gearbeitet, ausgezahlt_min: mo.ausgezahlt,\n    konto_vorher_min: mo.konto_vorher, konto_nachher_min: mo.konto_nachher, eintraege: mo.eintraege, erstellt: new Date().toISOString(), erstellt_von: 'automatik' });\n  fertig.push(m.name + ': ' + std(mo.gearbeitet) + ' gearbeitet, ' + std(mo.ausgezahlt) + ' ausgezahlt, Überstundenkonto ' + pm(mo.konto_nachher));\n}\nif (!abschluesse.length && !fehlt.length) return [];\nlet text = 'Monatsabschluss ' + monatName + '\\n';\nif (fehlt.length) text += '\\nBitte noch freigeben, sonst kann der Monatsnachweis nicht erstellt werden:\\n' + fehlt.map(x => '• ' + x).join('\\n') + '\\n';\nif (fertig.length) text += '\\nAbgeschlossen, Monatsnachweis als PDF bereit:\\n' + fertig.map(x => '• ' + x).join('\\n') + '\\n';\ntext += '\\nIm Team-Portal öffnen:\\n' + portal;\nconst timo = (D.mitglieder || []).find(m => m.rolle === 'admin' && m.telefon) || {};\nreturn [{ json: { text, abschluesse, anzahl: abschluesse.length, fehlt: fehlt.length, monat: monatName, an: String(timo.telefon || '').replace('+', ''), kurz: (fehlt.length ? fehlt.join('; ') : fertig.join('; ')).slice(0, 900) } }];\n"
+			}
+		},
+		{
+			"id": "5ef5558f-4b50-4f3b-a039-e777bf2825a3",
+			"name": "Monate abzuschließen?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				672,
+				80
+			],
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "loose"
+					},
+					"conditions": [
+						{
+							"leftValue": "={{ $json.anzahl }}",
+							"operator": {
+								"type": "number",
+								"operation": "gt"
+							},
+							"rightValue": 0
+						}
+					],
+					"combinator": "and"
+				}
+			}
+		},
+		{
+			"id": "3b7b36c5-04a3-4d90-af74-e2625d5f010f",
+			"name": "Abschlüsse speichern",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				896,
+				0
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_abrechnung",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendHeaders": true,
+				"headerParameters": {
+					"parameters": [
+						{
+							"name": "Prefer",
+							"value": "return=minimal"
+						}
+					]
+				},
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify($('Monat prüfen').first().json.abschluesse) }}",
+				"options": {}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"onError": "continueRegularOutput"
+		},
+		{
+			"id": "f3cae486-8490-4196-a3e2-09bba5967d7a",
+			"name": "Telegram an Timo (bis WhatsApp läuft)",
+			"type": "n8n-nodes-base.telegram",
+			"typeVersion": 1.2,
+			"position": [
+				1120,
+				80
+			],
+			"parameters": {
+				"resource": "message",
+				"operation": "sendMessage",
+				"chatId": "1535402553",
+				"text": "={{ $('Monat prüfen').first().json.text }}",
+				"additionalFields": {
+					"appendAttribution": false
+				}
+			},
+			"credentials": {
+				"telegramApi": {
+					"id": "hZktbgIoaHaiDLB7",
+					"name": "Telegram Dialyse"
+				}
+			},
+			"executeOnce": true,
+			"onError": "continueRegularOutput",
+			"webhookId": "00f41af1-c052-48c9-8341-1bee29547f49"
+		},
+		{
+			"id": "1c6bacb3-7076-4ce2-be16-c9becf0316b1",
+			"name": "WhatsApp an Timo",
+			"type": "n8n-nodes-base.whatsApp",
+			"typeVersion": 1.1,
+			"position": [
+				1344,
+				80
+			],
+			"parameters": {
+				"resource": "message",
+				"operation": "sendTemplate",
+				"phoneNumberId": "HIER_PHONE_NUMBER_ID_EINTRAGEN",
+				"recipientPhoneNumber": "={{ $('Monat prüfen').first().json.an }}",
+				"template": "monatsabschluss|de",
+				"components": {
+					"component": [
+						{
+							"type": "body",
+							"bodyParameters": {
+								"parameter": [
+									{
+										"type": "text",
+										"text": "={{ $('Monat prüfen').first().json.monat }}"
+									},
+									{
+										"type": "text",
+										"text": "={{ $('Monat prüfen').first().json.kurz }}"
+									}
+								]
+							}
+						}
+					]
+				}
+			},
+			"disabled": true,
+			"executeOnce": true,
+			"onError": "continueRegularOutput",
+			"webhookId": "84b54487-8348-4877-bf0a-23eaacd94026"
+		}
+	],
+	"connections": {
+		"Täglich 8 Uhr (Tag 1–10)": {
+			"main": [
+				[
+					{
+						"node": "Team-Daten laden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Team-Daten laden": {
+			"main": [
+				[
+					{
+						"node": "Monat prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Monat prüfen": {
+			"main": [
+				[
+					{
+						"node": "Monate abzuschließen?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Monate abzuschließen?": {
+			"main": [
+				[
+					{
+						"node": "Abschlüsse speichern",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Telegram an Timo (bis WhatsApp läuft)",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Abschlüsse speichern": {
+			"main": [
+				[
+					{
+						"node": "Telegram an Timo (bis WhatsApp läuft)",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Telegram an Timo (bis WhatsApp läuft)": {
+			"main": [
+				[
+					{
+						"node": "WhatsApp an Timo",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

@@ -1,0 +1,108 @@
+{
+	"id": "RdkmYHptIsJnezdh",
+	"name": "TEAM: Office-Hilfsabfrage (Claude, temporär)",
+	"active": false,
+	"isArchived": true,
+	"versionId": "adb4b3bb-2a3b-4b5e-b48c-33126d2ecbdc",
+	"updatedAt": "2026-10-17T13:35:23.000Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true,
+		"saveManualExecutions": true
+	},
+	"nodes": [
+		{
+			"id": "92ecfc4b-4f74-4a2d-9774-e21bf85e7fa7",
+			"name": "Start (manuell)",
+			"type": "n8n-nodes-base.manualTrigger",
+			"typeVersion": 1,
+			"position": [
+				0,
+				300
+			],
+			"parameters": {}
+		},
+		{
+			"id": "52ba7749-2a97-4b68-b171-85636eeebcb3",
+			"name": "Anfragen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				220,
+				300
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "return [\n  { json: { methode: 'GET', pfad: 'team_projekte?select=name,raum&order=raum,name', body: {} } },\n  { json: { methode: 'GET', pfad: 'office_agenten?select=agent_id,projekte,konfig_version&order=agent_id', body: {} } }\n];"
+			}
+		},
+		{
+			"id": "078b2dc0-b3c0-4518-a094-6c2d46d91e02",
+			"name": "Supabase",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				440,
+				300
+			],
+			"parameters": {
+				"method": "={{ $json.methode }}",
+				"url": "={{ 'https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/' + $json.pfad }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendHeaders": true,
+				"headerParameters": {
+					"parameters": [
+						{
+							"name": "Prefer",
+							"value": "return=representation"
+						}
+					]
+				},
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify($json.body || {}) }}",
+				"options": {
+					"response": {
+						"response": {
+							"fullResponse": true,
+							"neverError": true
+						}
+					}
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		}
+	],
+	"connections": {
+		"Start (manuell)": {
+			"main": [
+				[
+					{
+						"node": "Anfragen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Anfragen": {
+			"main": [
+				[
+					{
+						"node": "Supabase",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

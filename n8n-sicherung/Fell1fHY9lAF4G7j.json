@@ -1,0 +1,316 @@
+{
+	"id": "Fell1fHY9lAF4G7j",
+	"name": "KURS: Doku-Wissen für den Assistenten einlesen",
+	"active": true,
+	"isArchived": false,
+	"versionId": "45994b5c-cc77-4783-a957-81529a176852",
+	"updatedAt": "2026-10-31T14:10:12.957Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true,
+		"saveDataSuccessExecution": "none",
+		"executionTimeout": 3600,
+		"saveDataErrorExecution": "all",
+		"errorWorkflow": "pka7MaqDJwuhjHpY"
+	},
+	"nodes": [
+		{
+			"id": "d6692262-6ce6-4415-aab1-ee707096fe2c",
+			"name": "Von Hand starten",
+			"type": "n8n-nodes-base.manualTrigger",
+			"typeVersion": 1,
+			"position": [
+				0,
+				192
+			],
+			"parameters": {}
+		},
+		{
+			"id": "0292f947-ab28-49df-9fa3-d22ff816cfb0",
+			"name": "Alte Einträge löschen",
+			"type": "n8n-nodes-base.supabase",
+			"typeVersion": 1,
+			"position": [
+				672,
+				336
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "delete",
+				"tableId": "kurs_wissen",
+				"filterType": "string",
+				"filterString": "=and=(id.gte.{{ $json.von }},id.lt.{{ $json.bis }})"
+			},
+			"executeOnce": false,
+			"alwaysOutputData": true,
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"id": "5aa066d8-f240-41f9-9fef-e313c7b7fa7a",
+			"name": "Jeden Sonntag 3 Uhr",
+			"type": "n8n-nodes-base.scheduleTrigger",
+			"typeVersion": 1.3,
+			"position": [
+				0,
+				384
+			],
+			"parameters": {
+				"rule": {
+					"interval": [
+						{
+							"field": "weeks",
+							"triggerAtDay": [
+								0
+							],
+							"triggerAtHour": 3
+						}
+					]
+				}
+			}
+		},
+		{
+			"id": "0816b540-4c4b-43f2-9d97-fc853dee0b17",
+			"name": "Quellen festlegen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				896,
+				336
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Jede Zeile = eine kleine Portion, die der Unter-Workflow einzeln einliest\nconst q = [];\nconst n8n = ['https://docs.n8n.io/llms-full.txt'];\nfor (let i = 1; i < 20; i++) n8n.push('https://docs.n8n.io/llms-full.txt/' + i);\nfor (const url of n8n) {\n  q.push({ quelle: 'n8n', url, von: 0, bis: 40 });\n  q.push({ quelle: 'n8n', url, von: 40, bis: 80 });\n  q.push({ quelle: 'n8n', url, von: 80, bis: 100000 });\n}\nfor (let v = 0; v < 250; v += 25) q.push({ quelle: 'claude-code', url: 'https://code.claude.com/docs/llms-full.txt', von: v, bis: v + 25 });\nq.push({ quelle: 'codex', url: 'https://learn.chatgpt.com/docs/codex-manual.md', von: 0, bis: 9 });\nq.push({ quelle: 'codex', url: 'https://learn.chatgpt.com/docs/codex-manual.md', von: 9, bis: 100000 });\nreturn q.map(json => ({ json }));"
+			},
+			"executeOnce": true
+		},
+		{
+			"id": "98290d6a-c841-487a-bfea-72d1a31b2e0f",
+			"name": "Nächste Quelle",
+			"type": "n8n-nodes-base.splitInBatches",
+			"typeVersion": 3,
+			"position": [
+				1120,
+				336
+			],
+			"parameters": {
+				"batchSize": 1,
+				"options": {}
+			}
+		},
+		{
+			"id": "af4ffc33-fea7-40ad-9cb8-b28f73439814",
+			"name": "Portion einlesen",
+			"type": "n8n-nodes-base.executeWorkflow",
+			"typeVersion": 1.2,
+			"position": [
+				1344,
+				336
+			],
+			"parameters": {
+				"mode": "once",
+				"options": {
+					"waitForSubWorkflow": true
+				},
+				"source": "database",
+				"workflowId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "dTB9K0199tCS0KgR"
+				},
+				"workflowInputs": {
+					"attemptToConvertTypes": false,
+					"convertFieldsToString": false,
+					"mappingMode": "defineBelow",
+					"matchingColumns": [],
+					"schema": [
+						{
+							"canBeUsedToMatch": true,
+							"defaultMatch": false,
+							"display": true,
+							"displayName": "quelle",
+							"id": "quelle",
+							"required": false,
+							"type": "string"
+						},
+						{
+							"canBeUsedToMatch": true,
+							"defaultMatch": false,
+							"display": true,
+							"displayName": "url",
+							"id": "url",
+							"required": false,
+							"type": "string"
+						},
+						{
+							"canBeUsedToMatch": true,
+							"defaultMatch": false,
+							"display": true,
+							"displayName": "von",
+							"id": "von",
+							"required": false,
+							"type": "number"
+						},
+						{
+							"canBeUsedToMatch": true,
+							"defaultMatch": false,
+							"display": true,
+							"displayName": "bis",
+							"id": "bis",
+							"required": false,
+							"type": "number"
+						}
+					],
+					"value": {
+						"bis": "={{ $json.bis }}",
+						"quelle": "={{ $json.quelle }}",
+						"url": "={{ $json.url }}",
+						"von": "={{ $json.von }}"
+					}
+				}
+			},
+			"onError": "continueRegularOutput",
+			"alwaysOutputData": true
+		},
+		{
+			"id": "28f9dc02-9766-48ad-a0c7-ab762ee3dc68",
+			"name": "Höchste ID finden",
+			"type": "n8n-nodes-base.supabase",
+			"typeVersion": 1,
+			"position": [
+				224,
+				336
+			],
+			"parameters": {
+				"filterString": "select=id&order=id.desc",
+				"filterType": "string",
+				"limit": 1,
+				"operation": "getAll",
+				"resource": "row",
+				"returnAll": false,
+				"tableId": "kurs_wissen"
+			},
+			"alwaysOutputData": true,
+			"executeOnce": true,
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"id": "bc1bbd3a-ebf1-4e47-b0ba-9df3ece3cd02",
+			"name": "Lösch-Blöcke bilden",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				448,
+				336
+			],
+			"parameters": {
+				"jsCode": "// Löscht die alte Doku in Blöcken zu je 500 Einträgen, damit die Datenbank nicht abbricht\nconst max = Number($input.first().json.id || 0);\nconst out = [];\nfor (let v = 0; v <= max; v += 500) out.push({ json: { von: v, bis: v + 500 } });\nreturn out.length ? out : [{ json: { von: 0, bis: 1 } }];",
+				"language": "javaScript",
+				"mode": "runOnceForAllItems"
+			},
+			"alwaysOutputData": true
+		}
+	],
+	"connections": {
+		"Quellen festlegen": {
+			"main": [
+				[
+					{
+						"node": "Nächste Quelle",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Alte Einträge löschen": {
+			"main": [
+				[
+					{
+						"node": "Quellen festlegen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Nächste Quelle": {
+			"main": [
+				null,
+				[
+					{
+						"node": "Portion einlesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Portion einlesen": {
+			"main": [
+				[
+					{
+						"node": "Nächste Quelle",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Von Hand starten": {
+			"main": [
+				[
+					{
+						"node": "Höchste ID finden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Jeden Sonntag 3 Uhr": {
+			"main": [
+				[
+					{
+						"node": "Höchste ID finden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Höchste ID finden": {
+			"main": [
+				[
+					{
+						"node": "Lösch-Blöcke bilden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Lösch-Blöcke bilden": {
+			"main": [
+				[
+					{
+						"node": "Alte Einträge löschen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

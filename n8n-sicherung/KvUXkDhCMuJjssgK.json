@@ -1,0 +1,187 @@
+{
+	"id": "KvUXkDhCMuJjssgK",
+	"name": "SOCIAL: Beitrag einstellen (intern, Claude)",
+	"active": false,
+	"isArchived": false,
+	"versionId": "3cf61cd0-f34e-4ce1-b28b-2788c6f279d5",
+	"updatedAt": "2026-10-27T16:49:11.784Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "a0cf8163-7742-4d33-926c-3e2e2987166e",
+			"name": "Beitrag von Claude",
+			"type": "n8n-nodes-base.webhook",
+			"typeVersion": 2.1,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {
+				"httpMethod": "POST",
+				"path": "social-beitrag-intern",
+				"responseMode": "lastNode",
+				"responseData": "firstEntryJson",
+				"options": {}
+			},
+			"webhookId": "b7eef26e-ad1f-47e7-bfb4-9892e4417fbc"
+		},
+		{
+			"id": "c4093212-3137-41db-98ea-8f1d17d330a1",
+			"name": "Beitrag prüfen und bauen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				240,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "const b = $('Beitrag von Claude').first().json.body || {};\nconst txt = (v, n) => String(v ?? '').replace(/[\\u0000-\\u0008\\u000B-\\u001F]/g, '').trim().slice(0, n);\nconst thema = txt(b.thema, 160);\nif (thema.length < 3) throw new Error('Thema fehlt');\nconst medien = String(b.medien || '').split(/[\\s,]+/).filter(u => /^https:\\/\\/\\S+$/.test(u)).slice(0, 10).join('\\n');\nconst rnd = () => Math.random().toString(16).slice(2, 8);\nconst jetzt = new Date().toISOString();\nconst KAN = ['LinkedIn', 'Instagram', 'Facebook', 'YouTube', 'TikTok', 'Newsletter', 'Webseite / Blog', 'Sonstiges'];\nconst kanal = KAN.includes(b.kanal) ? b.kanal : 'Instagram';\nconst format = ['Bild', 'Karussell', 'Reel', 'Text'].includes(b.format) ? b.format : 'Bild';\nconst istReel = format === 'Reel';\n// Zwei Plätze pro Tag: Wissens-Beitrag (Karussell/Bild, 18:30) und Reel (12:30). Ohne Datum oder wenn der Platz am Wunschtag belegt ist: nächster freier Tag.\nconst belegt = new Set($('Belegte Tage holen').all().map(i => i.json).filter(r => r && r.kanal === kanal && r.datum && ((r.format === 'Reel') === istReel)).map(r => r.datum));\nconst tag = d => d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });\nlet datum = /^\\d{4}-\\d{2}-\\d{2}$/.test(String(b.datum || '')) ? b.datum : '';\nlet d = datum ? new Date(datum + 'T12:00:00Z') : new Date(Date.now() + 864e5);\nfor (let i = 0; i < 60 && belegt.has(tag(d)); i++) d.setDate(d.getDate() + 1);\ndatum = tag(d);\nconst row = { post_id: 'p_' + Date.now().toString(36) + rnd(), thema, text: txt(b.text, 4000), datum,\n  uhrzeit: /^([01]\\d|2[0-3]):[0-5]\\d$/.test(String(b.uhrzeit || '')) ? b.uhrzeit : (istReel ? '12:30' : '18:30'),\n  kanal, format,\n  status: 'Zur Freigabe', verantwortlich: 'agent-claude', link: '', medien,\n  hook: txt(b.hook, 300), hashtags: txt(b.hashtags, 500), quelle: txt(b.quelle, 400),\n  freigegeben_von: null, freigegeben_am: null, versuche: 0, geaendert: jetzt };\nreturn [{ json: row }];"
+			}
+		},
+		{
+			"id": "78a57fe9-85a0-4036-ab87-a76e3e23e4ac",
+			"name": "In team_social speichern",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				480,
+				0
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_social",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendHeaders": true,
+				"headerParameters": {
+					"parameters": [
+						{
+							"name": "Prefer",
+							"value": "return=representation"
+						}
+					]
+				},
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify($json) }}",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"id": "8867b6e4-c9a0-4d14-82b1-6999c2c69263",
+			"name": "Telegram: zur Freigabe",
+			"type": "n8n-nodes-base.telegram",
+			"typeVersion": 1.2,
+			"position": [
+				720,
+				0
+			],
+			"parameters": {
+				"additionalFields": {
+					"appendAttribution": false,
+					"disable_web_page_preview": true
+				},
+				"chatId": "1535402553",
+				"operation": "sendMessage",
+				"resource": "message",
+				"text": "=📣 Neuer Momentum-Beitrag zur Freigabe: {{ $json.thema }}\nGeplant: {{ $json.datum }} {{ $json.uhrzeit }} · {{ $json.format }}\nPrüfen im Team-Portal → Übersicht: https://flowtimotion-cyber.github.io/N8N-Automation/team/#/tab/start"
+			},
+			"credentials": {
+				"telegramApi": {
+					"id": "hZktbgIoaHaiDLB7",
+					"name": "Telegram Dialyse"
+				}
+			},
+			"onError": "continueRegularOutput",
+			"webhookId": "fe767281-5b51-4d2a-a682-d9f6a1a3acf8"
+		},
+		{
+			"id": "11588d10-c0f3-4491-b391-15d2521ec614",
+			"name": "Belegte Tage holen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				120,
+				200
+			],
+			"parameters": {
+				"authentication": "predefinedCredentialType",
+				"method": "GET",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 20000
+				},
+				"url": "=https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_social?select=datum,kanal,status,format&datum=gte.{{ $now.setZone('Europe/Berlin').toFormat('yyyy-MM-dd') }}"
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"alwaysOutputData": true,
+			"executeOnce": true
+		}
+	],
+	"connections": {
+		"Beitrag prüfen und bauen": {
+			"main": [
+				[
+					{
+						"node": "In team_social speichern",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"In team_social speichern": {
+			"main": [
+				[
+					{
+						"node": "Telegram: zur Freigabe",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Beitrag von Claude": {
+			"main": [
+				[
+					{
+						"node": "Belegte Tage holen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Belegte Tage holen": {
+			"main": [
+				[
+					{
+						"node": "Beitrag prüfen und bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

@@ -1,0 +1,499 @@
+{
+	"id": "JZYKwBtc7qOPgaaQ",
+	"name": "KURS: Dashboard für die Kursleitung",
+	"active": true,
+	"isArchived": false,
+	"versionId": "8d79df16-0f89-4291-8bfd-594aa48909be",
+	"updatedAt": "2026-10-31T14:10:09.936Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true,
+		"saveManualExecutions": false,
+		"saveDataSuccessExecution": "none",
+		"errorWorkflow": "pka7MaqDJwuhjHpY"
+	},
+	"nodes": [
+		{
+			"id": "e586c147-78c9-44e9-9dfb-bd911e528b23",
+			"name": "Dashboard aufrufen",
+			"type": "n8n-nodes-base.webhook",
+			"typeVersion": 2.1,
+			"position": [
+				0,
+				352
+			],
+			"parameters": {
+				"httpMethod": "GET",
+				"path": "kurs-dashboard",
+				"responseMode": "responseNode",
+				"options": {}
+			},
+			"webhookId": "477caf28-e3a3-4350-a87d-5295882956bb"
+		},
+		{
+			"id": "a29ac73d-fe4c-445a-8b44-88a8361bb3d5",
+			"name": "Schlüssel prüfen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				224,
+				352
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "const q = $input.first().json.query || {};\nreturn [{ json: { ok: String(q.key || '') === '72a31c893e8da74a9d2e4efc' } }];"
+			}
+		},
+		{
+			"id": "481be2e8-b4c0-4968-a7fd-9fcb5f31d5f7",
+			"name": "Schlüssel richtig?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				448,
+				352
+			],
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "strict"
+					},
+					"conditions": [
+						{
+							"leftValue": "={{ $json.ok }}",
+							"operator": {
+								"type": "boolean",
+								"operation": "true",
+								"singleValue": true
+							}
+						}
+					],
+					"combinator": "and"
+				}
+			}
+		},
+		{
+			"id": "f35f64b6-bd5f-457c-9216-f757add92500",
+			"name": "Lernstand lesen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				672,
+				256
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "get",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "MeOCvarlfcZRze07",
+					"cachedResultName": "Kurs_Lernstand"
+				},
+				"returnAll": true
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "b8218b9b-3aae-44ed-a10e-015590bcdb45",
+			"name": "Chatfragen lesen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				896,
+				256
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "get",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "qjLbab6hzlKE3Dh7",
+					"cachedResultName": "Kurs_Chatfragen"
+				},
+				"returnAll": true
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "28ba1d86-8135-4a2f-9a8c-16184168b6dc",
+			"name": "Anfragen lesen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				1120,
+				256
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "get",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "KSj3gpnV3CIDUslg",
+					"cachedResultName": "Kurs_Anfragen"
+				},
+				"returnAll": true
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "2cd3e830-6b4f-4921-bf7b-885c0ec3b030",
+			"name": "Dashboard bauen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1344,
+				256
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "const q = $('Dashboard aufrufen').first().json.query || {};\nconst L = $('Lernstand lesen').all().map(i => i.json).filter(r => r.teilnehmer_id);\nconst C = $('Chatfragen lesen').all().map(i => i.json).filter(r => r.frage);\nconst A = $('Anfragen lesen').all().map(i => i.json).filter(r => r.typ);\nconst kursF = String(q.kurs || '');\nconst esc = s => String(s ?? '').replace(/[&<>\"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;' }[c]));\nconst fmt = d => { if (!d) return '–'; const x = new Date(d); return isNaN(x) ? '–' : x.toLocaleString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };\nconst kurse = [...new Set(L.map(r => r.kurs).concat(C.map(r => r.kurs)).filter(Boolean))].sort();\nconst Lf = kursF ? L.filter(r => r.kurs === kursF) : L;\nconst Cf = kursF ? C.filter(r => r.kurs === kursF) : C;\nconst now = Date.now(), d7 = 7 * 864e5;\nconst personen = new Set(Lf.map(r => r.teilnehmer_id));\nconst aktiv7 = Lf.filter(r => r.zuletzt_aktiv && now - new Date(r.zuletzt_aktiv) < d7).length;\nconst avgProg = Lf.length ? Math.round(Lf.reduce((s, r) => s + (Number(r.fortschritt_prozent) || 0), 0) / Lf.length) : 0;\nconst bestanden = Lf.filter(r => r.check_bestanden).length;\nconst checkTeil = Lf.filter(r => r.check_best != null).length;\nconst order = s => { const m = /Level (\\d+)/.exec(s || ''); if (m) return Number(m[1]) * 10 + (/Aufgabe/.test(s) ? 5 : 0); if (s === 'Start') return 0; if (/Check/.test(s || '')) return 900; if (/Abschluss/.test(s || '')) return 950; return 999; };\nfunction countBy(arr, key) { const m = {}; arr.forEach(x => { const k = key(x); if (k) m[k] = (m[k] || 0) + 1; }); return m; }\nfunction bars(map, sortFn, color) {\n  const ent = Object.entries(map).sort(sortFn || ((a, b) => b[1] - a[1])); const max = Math.max(1, ...ent.map(e => e[1]));\n  if (!ent.length) return '<p class=\"muted\">Noch keine Daten.</p>';\n  return '<div class=\"bars\">' + ent.map(([k, v]) => '<div class=\"bar\"><span class=\"bl\">' + esc(k) + '</span><span class=\"bt\"><i style=\"width:' + Math.round(v / max * 100) + '%;background:' + (color || 'var(--acc)') + '\"></i></span><b>' + v + '</b></div>').join('') + '</div>';\n}\nconst stand = countBy(Lf, r => r.aktueller_schritt || 'unbekannt');\nconst fehler = {}; Lf.forEach(r => String(r.check_fehler || '').split(' | ').filter(Boolean).forEach(f => fehler[f] = (fehler[f] || 0) + 1));\nconst fragenProSchritt = countBy(Cf, r => r.schritt || 'ohne Zuordnung');\nconst fragenProPerson = countBy(Cf, r => r.teilnehmer_id);\nconst kurstabs = '<nav class=\"tabs\"><a href=\"?key=' + esc(q.key) + '\" class=\"' + (kursF ? '' : 'on') + '\">Alle Kurse</a>' + kurse.map(k => '<a href=\"?key=' + esc(q.key) + '&kurs=' + encodeURIComponent(k) + '\" class=\"' + (k === kursF ? 'on' : '') + '\">' + esc(k) + '</a>').join('') + '</nav>';\nconst rows = Lf.slice().sort((a, b) => String(b.zuletzt_aktiv).localeCompare(String(a.zuletzt_aktiv))).map(r => {\n  const fr = C.filter(c => c.teilnehmer_id === r.teilnehmer_id && (!kursF || c.kurs === kursF));\n  const st = [r.steckbrief_ausloeser, r.steckbrief_schritte, r.steckbrief_tools, r.steckbrief_ergebnis, r.steckbrief_fehlerfall];\n  const lab = ['Auslöser', 'Schritte', 'Tools', 'Ergebnis', 'Fehlerfall'];\n  return '<tr><td><details><summary><b>' + esc(r.name || '–') + '</b><br><span class=\"muted\">' + esc(r.email || '') + '</span></summary>' +\n    '<div class=\"det\"><h4>Steckbrief</h4>' + (st.some(x => x) ? '<table class=\"mini\">' + st.map((x, i) => '<tr><td>' + lab[i] + '</td><td>' + esc(x || '–') + '</td></tr>').join('') + '</table>' : '<p class=\"muted\">noch leer</p>') +\n    '<h4>Check</h4><p>' + (r.check_best == null ? 'noch nicht gemacht' : esc(r.check_best) + ' Punkte, ' + esc(r.check_versuche || 0) + ' Versuch(e)' + (r.check_fehler ? '<br><span class=\"muted\">Zuletzt falsch: ' + esc(r.check_fehler) + '</span>' : '')) + '</p>' +\n    '<h4>Fragen an den Assistenten (' + fr.length + ')</h4>' + (fr.length ? fr.map(c => '<div class=\"qa\"><span class=\"muted\">' + fmt(c.zeitpunkt) + ' · ' + esc(c.schritt) + '</span><p><b>' + esc(c.frage) + '</b></p><p class=\"muted\">' + esc(String(c.antwort || '').slice(0, 600)) + '</p></div>').join('') : '<p class=\"muted\">keine</p>') +\n    '</div></details></td><td>' + esc(r.kurs) + '</td><td><div class=\"prog\"><i style=\"width:' + (Number(r.fortschritt_prozent) || 0) + '%\"></i></div>' + (Number(r.fortschritt_prozent) || 0) + ' %</td><td>' + esc(r.aktueller_schritt || '–') + '</td><td>' +\n    (r.check_best == null ? '–' : esc(r.check_best) + (r.check_bestanden ? ' ✓' : '')) + '</td><td>' + (fragenProPerson[r.teilnehmer_id] || 0) + '</td><td>' + fmt(r.zuletzt_aktiv) + '</td></tr>';\n}).join('');\nconst letzte = Cf.slice().sort((a, b) => String(b.zeitpunkt).localeCompare(String(a.zeitpunkt))).slice(0, 40).map(c =>\n  '<div class=\"qa\"><span class=\"muted\">' + fmt(c.zeitpunkt) + ' · ' + esc(c.name || 'ohne Namen') + ' · ' + esc(c.schritt || '') + (c.mit_bild ? ' · mit Bild' : '') + '</span><p><b>' + esc(c.frage) + '</b></p><details><summary>Antwort</summary><p class=\"muted\">' + esc(c.antwort) + '</p></details></div>').join('') || '<p class=\"muted\">Noch keine Fragen.</p>';\nconst anfr = A.slice().sort((a, b) => String(b.eingegangen).localeCompare(String(a.eingegangen))).slice(0, 30).map(a => '<tr><td>' + (a.typ === 'zugang' ? 'Zugang' : 'Angebot') + '</td><td>' + esc(a.name) + '<br><span class=\"muted\">' + esc(a.email) + '</span></td><td>' + esc(a.firma || '–') + '</td><td>' + esc([a.server, a.betreuung, a.zeitrahmen].filter(Boolean).join(' · ') || '–') + '</td><td>' + fmt(a.eingegangen) + '</td><td>' + esc(a.status || '') + '</td></tr>').join('');\nconst kiLink = '?key=' + esc(q.key) + (kursF ? '&kurs=' + encodeURIComponent(kursF) : '') + '&ki=1';\n// Daten für die KI-Auswertung (ohne Namen und E-Mail-Adressen)\nconst kiInput = 'Kurs: ' + (kursF || 'alle') + '\\nTeilnehmende: ' + personen.size + ', Ø Fortschritt ' + avgProg + ' %, Check bestanden: ' + bestanden + '/' + checkTeil +\n  '\\nWo die Teilnehmenden gerade stehen: ' + JSON.stringify(stand) + '\\nHäufig falsch beantwortete Check-Fragen: ' + JSON.stringify(fehler) +\n  '\\nFragen an den Assistenten (Schritt: Frage):\\n' + Cf.slice(-150).map(c => '- ' + (c.schritt || '?') + ': ' + String(c.frage).slice(0, 300)).join('\\n');\nconst html = `<!doctype html><html lang=\"de\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex,nofollow\"><title>Kurs-Dashboard · Momentum KI Akademie</title>\n<style>:root{--ink:#14123A;--mut:#62607E;--line:#DFDDEC;--bg:#F6F6FB;--acc:#7B3FE4;--teal:#1FA9B0}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,\"Segoe UI\",sans-serif}\nmain{max-width:1180px;margin:0 auto;padding:28px 18px 60px}.top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}.bar0{height:4px;border-radius:4px;background:linear-gradient(90deg,#9B4DF0,#5B6EE6 55%,#22B3B0);margin:14px 0 18px}\nh1{margin:0;font-size:26px}h2{font-size:18px;margin:0 0 12px}h4{margin:12px 0 4px;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut)}.k{color:var(--acc);font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.08em}\n.muted{color:var(--mut)}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}.tabs a{padding:7px 14px;border-radius:999px;background:#fff;border:1px solid var(--line);color:var(--ink);text-decoration:none;font-weight:600;font-size:14px}.tabs a.on{background:var(--acc);color:#fff;border-color:var(--acc)}\n.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}.kpi{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px}.kpi b{display:block;font-size:30px}.kpi span{color:var(--mut);font-size:13px}\n.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;margin-bottom:14px}.card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:18px 20px;box-shadow:0 10px 30px rgba(20,18,58,.05);margin-bottom:14px;overflow-x:auto}\n.bars .bar{display:grid;grid-template-columns:minmax(120px,40%) 1fr 34px;gap:10px;align-items:center;margin:6px 0;font-size:14px}.bt{height:12px;background:#EEEDF6;border-radius:6px;overflow:hidden}.bt i{display:block;height:100%;border-radius:6px}.bl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\ntable{width:100%;border-collapse:collapse}th{text-align:left;font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;padding:8px;border-bottom:1px solid var(--line)}td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}\n.prog{width:90px;height:8px;background:#EEEDF6;border-radius:5px;overflow:hidden;margin-bottom:4px}.prog i{display:block;height:100%;background:var(--acc)}summary{cursor:pointer}.det{padding:8px 0 4px;max-width:620px}.mini td{padding:4px 6px;font-size:13px}.qa{border-top:1px solid var(--line);padding:8px 0}.qa p{margin:4px 0}\n.btn{display:inline-block;background:var(--acc);color:#fff;padding:9px 16px;border-radius:10px;text-decoration:none;font-weight:600}.ki{white-space:pre-wrap}.note{font-size:13px;color:var(--mut);margin-top:20px}</style></head><body><main>\n<div class=\"top\"><div><div class=\"k\">Momentum KI Akademie · nur für die Kursleitung</div><h1>Kurs-Dashboard</h1></div><span class=\"muted\">Stand: ${fmt(new Date().toISOString())}</span></div><div class=\"bar0\"></div>\n${kurstabs}\n<div class=\"kpis\"><div class=\"kpi\"><b>${personen.size}</b><span>Teilnehmende</span></div><div class=\"kpi\"><b>${aktiv7}</b><span>aktiv in den letzten 7 Tagen</span></div><div class=\"kpi\"><b>${avgProg} %</b><span>Ø Fortschritt</span></div><div class=\"kpi\"><b>${bestanden}/${checkTeil}</b><span>Abschluss-Check bestanden</span></div><div class=\"kpi\"><b>${Cf.length}</b><span>Fragen an den Assistenten</span></div></div>\n<div class=\"card\"><h2>KI-Auswertung</h2>{{KI}}</div>\n<div class=\"grid\"><div class=\"card\"><h2>Wo die Teilnehmenden gerade stehen</h2>${bars(stand, (a, b) => order(a[0]) - order(b[0]))}<p class=\"muted\">Viele an einer Stelle? Dort hängen die Leute vermutlich.</p></div>\n<div class=\"card\"><h2>Häufigste Fehler im Abschluss-Check</h2>${bars(fehler, null, '#E4573F')}</div></div>\n<div class=\"card\"><h2>Fragen an den Assistenten nach Kursschritt</h2>${bars(fragenProSchritt, (a, b) => order(a[0]) - order(b[0]), 'var(--teal)')}</div>\n<div class=\"card\"><h2>Teilnehmende</h2><table><tr><th>Name</th><th>Kurs</th><th>Fortschritt</th><th>Aktueller Schritt</th><th>Check</th><th>Fragen</th><th>Zuletzt aktiv</th></tr>${rows || '<tr><td colspan=\"7\" class=\"muted\">Noch keine Teilnehmenden.</td></tr>'}</table></div>\n<div class=\"card\"><h2>Letzte Fragen an den Assistenten</h2>${letzte}</div>\n<div class=\"card\"><h2>Anfragen: Zugang und Angebot</h2><table><tr><th>Typ</th><th>Person</th><th>Firma</th><th>Angaben</th><th>Eingang</th><th>Status</th></tr>${anfr || '<tr><td colspan=\"6\" class=\"muted\">Keine Anfragen.</td></tr>'}</table></div>\n<p class=\"note\">Enthält personenbezogene Daten. Link nicht weitergeben. Teilnehmende können ihre Daten auf der Kursseite selbst löschen. Für die KI-Auswertung werden Fragen ohne Namen und E-Mail-Adressen an OpenAI geschickt.</p>\n</main></body></html>`;\nreturn [{ json: { html, ki: q.ki === '1', kiInput, kiLink } }];\n"
+			}
+		},
+		{
+			"id": "40e995d8-e521-4ea9-b5d6-3ca5f2f2a4b5",
+			"name": "KI-Auswertung gewünscht?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				1568,
+				256
+			],
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "strict"
+					},
+					"conditions": [
+						{
+							"leftValue": "={{ $json.ki }}",
+							"operator": {
+								"type": "boolean",
+								"operation": "true",
+								"singleValue": true
+							}
+						}
+					],
+					"combinator": "and"
+				}
+			}
+		},
+		{
+			"id": "3b1feb7b-7181-49af-91bd-e81d5523bda8",
+			"name": "KI-Auswertung",
+			"type": "@n8n/n8n-nodes-langchain.chainLlm",
+			"typeVersion": 1.9,
+			"position": [
+				1792,
+				0
+			],
+			"parameters": {
+				"promptType": "define",
+				"text": "={{ $json.kiInput }}",
+				"messages": {
+					"messageValues": [
+						{
+							"type": "SystemMessagePromptTemplate",
+							"message": "Du wertest einen Online-Kurs zu n8n und Claude Code für Einsteiger aus. Schreib auf Deutsch, kurz und konkret, ohne Markdown-Tabellen. Gliedere in: 1. Wo die Teilnehmenden hängen bleiben. 2. Die häufigsten Themen der Fragen (mit Anzahl, grob gezählt). 3. Welche Check-Fragen schwerfallen und warum vermutlich. 4. Fünf konkrete Verbesserungen für Videos, Anleitung oder Assistent, nach Wirkung sortiert. Nenne keine Personen."
+						}
+					]
+				}
+			}
+		},
+		{
+			"id": "ea84455e-8bb0-4815-81d7-1dce79ea2c8c",
+			"name": "OpenAI Modell",
+			"type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+			"typeVersion": 1.3,
+			"position": [
+				1872,
+				224
+			],
+			"parameters": {
+				"model": {
+					"__rl": true,
+					"mode": "list",
+					"value": "gpt-5-mini"
+				},
+				"options": {}
+			},
+			"credentials": {
+				"openAiApi": {
+					"id": "rkuYTCGaH7Maoaf2",
+					"name": "OpenAI account"
+				}
+			}
+		},
+		{
+			"id": "be19d175-ae35-449f-8cc4-d7800937f9b9",
+			"name": "KI einsetzen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				2144,
+				112
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "const d = $('Dashboard bauen').first().json;\nconst esc = s => String(s ?? '').replace(/[&<>\"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;' }[c]));\nconst t = $input.first().json.text || '';\nconst html = d.html.replace('{{KI}}', '<div class=\"ki\">' + esc(t) + '</div>');\nreturn [{ json: { html } }];"
+			}
+		},
+		{
+			"id": "cee1bf6d-5d4c-49d6-bc79-50b876bf6b28",
+			"name": "Seite mit KI ausliefern",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				2368,
+				112
+			],
+			"parameters": {
+				"respondWith": "text",
+				"responseBody": "={{ $json.html }}",
+				"options": {
+					"responseHeaders": {
+						"entries": [
+							{
+								"name": "Content-Type",
+								"value": "text/html; charset=utf-8"
+							},
+							{
+								"name": "X-Robots-Tag",
+								"value": "noindex, nofollow"
+							},
+							{
+								"name": "Cache-Control",
+								"value": "no-store"
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"id": "541028f0-0f1a-403b-9375-ee0180d9e9aa",
+			"name": "Ohne KI",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1856,
+				400
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "const d = $input.first().json;\nconst html = d.html.replace('{{KI}}', '<p class=\"muted\">Lass dir die Fragen und Fehler zusammenfassen: Wo hängen die Teilnehmenden, was sollte im Kurs besser erklärt werden?</p><a class=\"btn\" href=\"' + d.kiLink + '\">KI-Auswertung erstellen (dauert ca. 20 Sekunden)</a>');\nreturn [{ json: { html } }];"
+			}
+		},
+		{
+			"id": "2eb3cd61-804e-493e-99c3-b4a54ca13aa2",
+			"name": "Seite ausliefern",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				2144,
+				400
+			],
+			"parameters": {
+				"respondWith": "text",
+				"responseBody": "={{ $json.html }}",
+				"options": {
+					"responseHeaders": {
+						"entries": [
+							{
+								"name": "Content-Type",
+								"value": "text/html; charset=utf-8"
+							},
+							{
+								"name": "X-Robots-Tag",
+								"value": "noindex, nofollow"
+							},
+							{
+								"name": "Cache-Control",
+								"value": "no-store"
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"id": "3bd8017f-f30e-4420-92c9-911ae1c3d479",
+			"name": "Kein Zugriff",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				672,
+				448
+			],
+			"parameters": {
+				"respondWith": "text",
+				"responseBody": "Kein Zugriff.",
+				"options": {
+					"responseCode": 403
+				}
+			}
+		}
+	],
+	"connections": {
+		"Dashboard aufrufen": {
+			"main": [
+				[
+					{
+						"node": "Schlüssel prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Schlüssel prüfen": {
+			"main": [
+				[
+					{
+						"node": "Schlüssel richtig?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Schlüssel richtig?": {
+			"main": [
+				[
+					{
+						"node": "Lernstand lesen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Kein Zugriff",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Lernstand lesen": {
+			"main": [
+				[
+					{
+						"node": "Chatfragen lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Chatfragen lesen": {
+			"main": [
+				[
+					{
+						"node": "Anfragen lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Anfragen lesen": {
+			"main": [
+				[
+					{
+						"node": "Dashboard bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Dashboard bauen": {
+			"main": [
+				[
+					{
+						"node": "KI-Auswertung gewünscht?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"KI-Auswertung gewünscht?": {
+			"main": [
+				[
+					{
+						"node": "KI-Auswertung",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Ohne KI",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"KI-Auswertung": {
+			"main": [
+				[
+					{
+						"node": "KI einsetzen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"OpenAI Modell": {
+			"ai_languageModel": [
+				[
+					{
+						"node": "KI-Auswertung",
+						"type": "ai_languageModel",
+						"index": 0
+					}
+				]
+			]
+		},
+		"KI einsetzen": {
+			"main": [
+				[
+					{
+						"node": "Seite mit KI ausliefern",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Ohne KI": {
+			"main": [
+				[
+					{
+						"node": "Seite ausliefern",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

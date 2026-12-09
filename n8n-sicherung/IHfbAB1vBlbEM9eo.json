@@ -1,0 +1,337 @@
+{
+	"id": "IHfbAB1vBlbEM9eo",
+	"name": "ChatGPT Ads – Automatischer Stopp bei 100 € ohne Lead (seit Neustart 19.11.)",
+	"active": false,
+	"isArchived": false,
+	"versionId": "e1bcf34a-4177-4997-a986-056fd56cf1d8",
+	"updatedAt": "2026-11-19T15:35:41.626Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "5cb4d402-ad25-4829-8bd5-6418f842031a",
+			"name": "Stündlich",
+			"type": "n8n-nodes-base.scheduleTrigger",
+			"typeVersion": 1.3,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {
+				"rule": {
+					"interval": [
+						{
+							"field": "hours",
+							"hoursInterval": 1
+						}
+					]
+				}
+			}
+		},
+		{
+			"id": "489f2858-05e7-4cac-8452-da6936cdfb95",
+			"name": "Abfrage bauen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				224,
+				96
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Zählt seit dem Neustart am 19.11.2026, 16:00 Uhr (15:00 UTC)\nconst now = Math.floor(Date.now()/1000/3600)*3600;\nconst start = Math.floor(Date.parse('2026-11-19T15:00:00Z')/1000);\nif (now <= start) return [];\nconst q = [];\nconst add = (k, v) => q.push(encodeURIComponent(k) + '=' + encodeURIComponent(v));\nadd('time_granularity','none'); add('aggregation_level','ad_group'); add('limit','200');\nadd('filters[]', JSON.stringify({field:'campaign.id',operator:'IN',value:['cmpn_6af5dc71540481a1b6f487223db30735']}));\nfor (const f of ['ad_group.id','ad_group.name','ad_group.impressions','ad_group.clicks','ad_group.spend']) add('fields[]', f);\nadd('time_ranges[]', JSON.stringify({type:'unix_range',start,end:now}));\nreturn [{ json: { url: 'https://api.ads.openai.com/v1/ad_account/insights?' + q.join('&') } }];"
+			}
+		},
+		{
+			"id": "106cd3a9-9497-4c91-bb9c-8c620863cc42",
+			"name": "Insights abrufen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				448,
+				96
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "={{ $json.url }}",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpHeaderAuth",
+				"options": {}
+			},
+			"credentials": {
+				"httpHeaderAuth": {
+					"id": "lxmx79htHy5ecxNC",
+					"name": "Openai Ads"
+				}
+			}
+		},
+		{
+			"id": "753e974d-8af8-4d19-9b9d-3425afe0796a",
+			"name": "Kampagne lesen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				672,
+				96
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "https://api.ads.openai.com/v1/campaigns/cmpn_6af5dc71540481a1b6f487223db30735",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpHeaderAuth",
+				"options": {}
+			},
+			"executeOnce": true,
+			"credentials": {
+				"httpHeaderAuth": {
+					"id": "lxmx79htHy5ecxNC",
+					"name": "Openai Ads"
+				}
+			}
+		},
+		{
+			"id": "bdd068e0-3878-4516-a9a2-538000b9c465",
+			"name": "Funnel lesen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				896,
+				96
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "get",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "sOhZ1pD2zSq4e5jm"
+				},
+				"matchType": "allConditions",
+				"filters": {
+					"conditions": [
+						{
+							"keyName": "utm_source",
+							"condition": "eq",
+							"keyValue": "chatgpt"
+						}
+					]
+				},
+				"returnAll": true
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "8ccc8f0e-bee6-4a21-abd9-62fe961e6dfc",
+			"name": "Grenze prüfen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1120,
+				96
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "const GRENZE = 100;\nconst SEIT = Date.parse('2026-11-19T15:00:00Z');\nconst rows = ($('Insights abrufen').first().json.data) || [];\nconst num = v => Number(v ?? 0) || 0;\nlet kosten = 0, klicks = 0;\nfor (const r of rows) { const s = num(r.ad_group_spend ?? r.spend); kosten += s > 1000 ? s/1e6 : s; klicks += num(r.ad_group_clicks ?? r.clicks); }\n// Nur Leads seit dem Neustart; Tests (utm_content beginnt mit \"test\") zählen nicht\nconst leads = $('Funnel lesen').all().map(i => i.json).filter(r => r.ereignis === 'lead_gesendet' && new Date(r.zeit || r.createdAt).getTime() >= SEIT && !String(r.utm_content || '').toLowerCase().startsWith('test')).length;\nconst k = $('Kampagne lesen').first().json || {};\nconst status = String(k.status ?? (k.data || {}).status ?? '').toLowerCase();\nconst laeuft = status !== '' && !status.includes('paus') && !status.includes('archiv');\nconst stoppen = laeuft && kosten >= GRENZE && leads === 0;\nreturn [{ json: { stoppen, kosten: +kosten.toFixed(2), klicks, leads, status, grenze: GRENZE } }];"
+			}
+		},
+		{
+			"id": "b23581b2-6ba4-4ff8-bd7c-80243031ffbb",
+			"name": "Grenze erreicht?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				1344,
+				96
+			],
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "strict"
+					},
+					"conditions": [
+						{
+							"leftValue": "={{ $json.stoppen }}",
+							"operator": {
+								"type": "boolean",
+								"operation": "true",
+								"singleValue": true
+							}
+						}
+					],
+					"combinator": "and"
+				}
+			}
+		},
+		{
+			"id": "54ef7845-456e-457c-a772-7589c8530d6a",
+			"name": "Kampagne pausieren",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1568,
+				96
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://api.ads.openai.com/v1/campaigns/cmpn_6af5dc71540481a1b6f487223db30735/pause",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpHeaderAuth",
+				"options": {}
+			},
+			"credentials": {
+				"httpHeaderAuth": {
+					"id": "lxmx79htHy5ecxNC",
+					"name": "Openai Ads"
+				}
+			}
+		},
+		{
+			"id": "6ffcb65c-affe-438a-ad7a-cc54ff1ca27d",
+			"name": "Meldung an Timo",
+			"type": "n8n-nodes-base.emailSend",
+			"typeVersion": 2.1,
+			"position": [
+				1792,
+				96
+			],
+			"parameters": {
+				"operation": "send",
+				"fromEmail": "«E-MAIL»",
+				"toEmail": "«E-MAIL»",
+				"subject": "ChatGPT Ads: Kampagne bei 100 € ohne Lead automatisch pausiert",
+				"emailFormat": "html",
+				"html": "=<p>Die Kampagne „Momentum | ChatGPT Intent Core“ wurde automatisch pausiert.</p><p>Ausgaben seit dem Neustart am 19.11.: {{ $('Grenze prüfen').first().json.kosten }} € · Klicks: {{ $('Grenze prüfen').first().json.klicks }} · Leads: {{ $('Grenze prüfen').first().json.leads }}</p><p>Vereinbarte Grenze: 100 € ohne Lead. OpenAI bucht Kosten bis zu einem Tag nach, der Endbetrag kann etwas höher liegen.</p>",
+				"options": {
+					"appendAttribution": false
+				}
+			},
+			"webhookId": "eabcfd96-49c3-444d-b8aa-fe4b8cb158b1",
+			"credentials": {
+				"smtp": {
+					"id": "0uIbfFyBmMtyLGEL",
+					"name": "SMTP «E-MAIL»"
+				}
+			}
+		},
+		{
+			"id": "65aa7528-5967-4067-9eb1-f7ef1445471c",
+			"name": "Manuell testen",
+			"type": "n8n-nodes-base.manualTrigger",
+			"typeVersion": 1,
+			"position": [
+				0,
+				192
+			],
+			"parameters": {}
+		}
+	],
+	"connections": {
+		"Stündlich": {
+			"main": [
+				[
+					{
+						"node": "Abfrage bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Abfrage bauen": {
+			"main": [
+				[
+					{
+						"node": "Insights abrufen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Insights abrufen": {
+			"main": [
+				[
+					{
+						"node": "Kampagne lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Kampagne lesen": {
+			"main": [
+				[
+					{
+						"node": "Funnel lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Funnel lesen": {
+			"main": [
+				[
+					{
+						"node": "Grenze prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Grenze prüfen": {
+			"main": [
+				[
+					{
+						"node": "Grenze erreicht?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Grenze erreicht?": {
+			"main": [
+				[
+					{
+						"node": "Kampagne pausieren",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Kampagne pausieren": {
+			"main": [
+				[
+					{
+						"node": "Meldung an Timo",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Manuell testen": {
+			"main": [
+				[
+					{
+						"node": "Abfrage bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

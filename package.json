@@ -77,6 +77,8 @@
     "test:team:ig-momentaufnahme": "node --test team/test/ig-momentaufnahme.test.mjs",
     "team:bauen-kurs-wissen": "node team/n8n/bauen-kurs-wissen.mjs",
     "test:team:kurs-wissen": "node --test team/test/kurs-wissen.test.mjs",
+    "team:n8n-sichern": "node team/server/n8n-sichern.mjs",
+    "test:team:n8n-sichern": "node --test team/test/n8n-sichern.test.mjs",
     "team:bauen": "node team/n8n/bauen.mjs",
     "test:team": "node --test team/test/portal-api.test.mjs",
     "test:team:pg": "node --test team/test/portal-api.pg.test.mjs team/test/fehler-meldung.test.mjs",

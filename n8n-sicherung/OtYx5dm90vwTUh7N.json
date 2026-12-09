@@ -1,0 +1,105 @@
+{
+	"id": "OtYx5dm90vwTUh7N",
+	"name": "TEST: Notion MCP Bibliothek lesen",
+	"active": false,
+	"isArchived": true,
+	"versionId": "efe41359-e683-4065-a031-0de11ba4925c",
+	"updatedAt": "2026-10-17T22:05:44.000Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "55910e7c-109e-497a-ba25-322171bb1889",
+			"name": "Start Test",
+			"type": "n8n-nodes-base.manualTrigger",
+			"typeVersion": 1,
+			"position": [
+				0,
+				112
+			],
+			"parameters": {}
+		},
+		{
+			"id": "08451391-d987-476e-8834-e1499f69bf5c",
+			"name": "KI liest Meeting-Notiz",
+			"type": "@n8n/n8n-nodes-langchain.agent",
+			"typeVersion": 3.1,
+			"position": [
+				224,
+				112
+			],
+			"parameters": {
+				"promptType": "define",
+				"text": "=Du liest eine Notion-Meeting-Notiz mit dem Tool \"Notion MCP (Bibliothek lesen)\". Rufe die Seite mit der ID {{ $json.pageId }} ab und gib TITEL + ZUSAMMENFASSUNG als Markdown zurück. Extrahiere auch eine E-Mail-Adresse, falls im Text eine vorkommt."
+			}
+		},
+		{
+			"id": "76c12e6e-d044-4bb0-b81d-32466542897c",
+			"name": "OpenAI Model",
+			"type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+			"typeVersion": 1.3,
+			"position": [
+				240,
+				336
+			],
+			"parameters": {}
+		},
+		{
+			"id": "8217afa8-40a8-4a8d-8a63-707889deab72",
+			"name": "Notion MCP (Bibliothek lesen)",
+			"type": "@n8n/mcp-registry.notion",
+			"typeVersion": 1.1,
+			"position": [
+				368,
+				336
+			],
+			"parameters": {
+				"include": "all"
+			},
+			"credentials": {
+				"notionMcpOAuth2Api": {
+					"id": "zFQIQkKVYlVggXnu",
+					"name": "Notion account 2"
+				}
+			}
+		}
+	],
+	"connections": {
+		"Start Test": {
+			"main": [
+				[
+					{
+						"node": "KI liest Meeting-Notiz",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"OpenAI Model": {
+			"ai_languageModel": [
+				[
+					{
+						"node": "KI liest Meeting-Notiz",
+						"type": "ai_languageModel",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Notion MCP (Bibliothek lesen)": {
+			"ai_tool": [
+				[
+					{
+						"node": "KI liest Meeting-Notiz",
+						"type": "ai_tool",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}
