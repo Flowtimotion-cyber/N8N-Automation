@@ -144,21 +144,33 @@ test('Workflow Supabase: vorbereiten → Upload-Adresse; links → je Datei anse
 	assert.equal((await ausfuehren(WF_SB, { body: { token: TOK.agent, aktion: 'links', daten: { chat_id: CHAT } }, antworten: { 'Mitglied prüfen': mitgliedAntwort } })).code, 403);
 });
 
+// Datenbank-Wahl für die Weiche des Aufräumlaufs (C_DataBaseKnoten.weiche)
+const WAHL = w => ({ 'Datenbank-Wahl lesen': () => [{ id: 1, schluessel: 'DATENBANK', wert: w }] });
+const ohneWahl = L => L.filter(a => a.knoten !== 'Datenbank-Wahl lesen');
+
 test('Workflow Supabase: täglicher Aufräumlauf löscht je Datei und vermerkt das Gelöschte', async () => {
-	const r = await ausfuehren(WF_SB, { start: 'Täglich 03:40', antworten: {
+	const r = await ausfuehren(WF_SB, { start: 'Täglich 03:40', antworten: { ...WAHL('supabase'),
 		'Aufräumen: fällige holen': () => [{ anhaenge: [{ anhang_id: AN, pfad: PFAD1 }, { anhang_id: AN2, pfad: PFAD2 }] }],
 		'Dateien löschen': q => /Foto/.test(q.url) ? [{ statusCode: 404, message: 'not found' }] : [{ message: 'Successfully deleted' }],
 		'Als gelöscht vermerken': () => [{ geloescht: 2 }] } });
-	assert.deepEqual(r.anfragen.map(a => [a.knoten, a.methode, a.url]), [
+	assert.deepEqual(ohneWahl(r.anfragen).map(a => [a.knoten, a.methode, a.url]), [
 		['Aufräumen: fällige holen', 'POST', SUPA + 'rpc/team_anhang_aufraeumen_liste'],
 		['Dateien löschen', 'DELETE', STORAGE + 'object/team-anhaenge/' + PFAD1],
 		['Dateien löschen', 'DELETE', STORAGE + 'object/team-anhaenge/chat/' + CHAT + '/' + AN2 + '/Foto%201.png'],
 		['Als gelöscht vermerken', 'POST', SUPA + 'rpc/team_anhang_aufraeumen_fertig']
 	]);
-	assert.deepEqual(JSON.parse(r.anfragen[3].body), { p_ids: [AN, AN2] }, 'nicht gefunden zählt als erledigt');
+	assert.deepEqual(JSON.parse(ohneWahl(r.anfragen)[3].body), { p_ids: [AN, AN2] }, 'nicht gefunden zählt als erledigt');
 	assert.deepEqual(r.ausgaben['Aufräumen fertig'][0].json, { geloescht: 2, vermerkt: 2 });
-	const leer = await ausfuehren(WF_SB, { start: 'Täglich 03:40', antworten: { 'Aufräumen: fällige holen': () => [{ anhaenge: [] }] } });
-	assert.equal(leer.anfragen.length, 1, 'nichts fällig: nichts gelöscht');
+	const leer = await ausfuehren(WF_SB, { start: 'Täglich 03:40', antworten: { ...WAHL('supabase'), 'Aufräumen: fällige holen': () => [{ anhaenge: [] }] } });
+	assert.equal(ohneWahl(leer.anfragen).length, 1, 'nichts fällig: nichts gelöscht');
+});
+
+test('Weiche im Aufräumlauf: nur die gewählte Variante räumt auf, fehlende Wahl bricht ab', async () => {
+	for (const [wf, eigene, andere] of [[WF_SB, 'supabase', 'postgre'], [workflowLaden(join(N8N, VARIANTEN.postgre.gen)), 'postgre', 'supabase']]) {
+		const still = await ausfuehren(wf, { start: 'Täglich 03:40', antworten: WAHL(andere) });
+		assert.deepEqual(still.anfragen.map(a => a.knoten), ['Datenbank-Wahl lesen'], eigene + ' bei Wahl ' + andere);
+		await assert.rejects(ausfuehren(wf, { start: 'Täglich 03:40', antworten: { 'Datenbank-Wahl lesen': () => [] } }), /Datenbank-Wahl fehlt/);
+	}
 });
 
 test('Workflow Supabase (echte Datei): solange ungetestet, „VORLÄUFIG gesperrt“', async () => {
@@ -219,7 +231,7 @@ test('Workflow PostgreSQL+S3: Chat, Datei vorbereiten, senden, Links (ansehen + 
 
 	// Aufräumen: entfernt seit über 30 Tagen
 	await pg.query("update team_anhaenge set entfernt_am = now() - interval '31 days' where anhang_id = $1", [id]);
-	r = await ausfuehren(WF_PG, { start: 'Täglich 03:40', s3, antworten: { 'Dateien löschen: abrufen': () => [{ statusCode: 204 }] }, datenbank: async (sql, params) => (await pg.query(sql, params)).rows });
+	r = await ausfuehren(WF_PG, { start: 'Täglich 03:40', s3, antworten: { ...WAHL('postgre'), 'Dateien löschen: abrufen': () => [{ statusCode: 204 }] }, datenbank: async (sql, params) => (await pg.query(sql, params)).rows });
 	const del = r.anfragen.find(a => a.knoten === 'Dateien löschen: abrufen');
 	assert.equal(del.methode, 'DELETE');
 	assert.match(del.url, new RegExp('^http://127\\.0\\.0\\.1:8333/privat/team-anhaenge/chat/' + cid + '/' + id + '/'));

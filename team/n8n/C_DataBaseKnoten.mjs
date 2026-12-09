@@ -131,11 +131,22 @@ export class C_DataBaseKnoten {
 	static WEICHE_LESEN = 'Datenbank-Wahl lesen';
 	static WEICHE_PRUEFEN = 'Gewählte Variante?';
 
-	static weiche(kennung, ausloeser, { id = 'weiche' } = {}) {
-		if (!C_DatenbankWahl.WERTE.includes(kennung)) throw new Error('C_DataBaseKnoten.weiche: unbekannte Variante „' + kennung + '“');
-		if (!ausloeser || !ausloeser.length) throw new Error('C_DataBaseKnoten.weiche: Auslöser fehlen');
+	// Dieselbe Weiche als n8n-JSON (für Generatoren, die auf Workflow-JSON arbeiten, z. B. bauen-social-hintergrund.mjs):
+	// [lesen, pruefen] mit name, type, typeVersion, parameters (ohne id und position); Verbindung lesen → pruefen setzt der Aufrufer.
+	static weicheKnoten(kennung, ausloeser) {
+		C_DataBaseKnoten.weiche(kennung, ausloeser);	// prüft die Angaben
+		return [
+			{ name: C_DataBaseKnoten.WEICHE_LESEN, type: 'n8n-nodes-base.dataTable', typeVersion: 1.1, executeOnce: true, alwaysOutputData: true,
+				parameters: { resource: 'row', operation: 'get', dataTableId: { __rl: true, mode: 'id', value: C_DatenbankWahl.TABELLE, cachedResultName: C_DatenbankWahl.TABELLEN_NAME },
+					matchType: 'allConditions', filters: { conditions: [{ keyName: 'schluessel', condition: 'eq', keyValue: C_DatenbankWahl.SCHLUESSEL }] } } },
+			{ name: C_DataBaseKnoten.WEICHE_PRUEFEN, type: 'n8n-nodes-base.code', typeVersion: 2,
+				parameters: { mode: 'runOnceForAllItems', jsCode: C_DataBaseKnoten.weicheJs(kennung, ausloeser) } }
+		];
+	}
+
+	static weicheJs(kennung, ausloeser) {
 		const quelle = readFileSync(new URL('./C_DatenbankWahl.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n').replace(/^export /gm, '').trim();
-		const js = '// ===== C_DatenbankWahl.js =====\n' + quelle + `
+		return '// ===== C_DatenbankWahl.js =====\n' + quelle + `
 
 // ===== Weiche (team/n8n/C_DataBaseKnoten.mjs, weiche) =====
 // Nur die in docs/team/konfig.js gewählte Variante läuft (npm run team:datenbank-wahl überträgt die Wahl nach n8n).
@@ -144,6 +155,12 @@ if (w.fehler) throw new Error(w.fehler);
 if (!w.weiter) return [];	// andere Variante gewählt: still beenden
 const start = ${JSON.stringify(ausloeser)}.find(n => $(n).isExecuted);
 return $(start).all();`;
+	}
+
+	static weiche(kennung, ausloeser, { id = 'weiche' } = {}) {
+		if (!C_DatenbankWahl.WERTE.includes(kennung)) throw new Error('C_DataBaseKnoten.weiche: unbekannte Variante „' + kennung + '“');
+		if (!ausloeser || !ausloeser.length) throw new Error('C_DataBaseKnoten.weiche: Auslöser fehlen');
+		const js = C_DataBaseKnoten.weicheJs(kennung, ausloeser);
 		const tabelle = `{ __rl: true, mode: 'id', value: ${JSON.stringify(C_DatenbankWahl.TABELLE)}, cachedResultName: ${JSON.stringify(C_DatenbankWahl.TABELLEN_NAME)} }`;
 		const kopf = `const ${id}Lesen = node({ type: 'n8n-nodes-base.dataTable', version: 1.1, config: { name: ${JSON.stringify(C_DataBaseKnoten.WEICHE_LESEN)}, executeOnce: true, alwaysOutputData: true, ` +
 			`parameters: { resource: 'row', operation: 'get', dataTableId: ${tabelle}, matchType: 'allConditions', ` +

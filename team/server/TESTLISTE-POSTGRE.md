@@ -668,3 +668,28 @@ Vorher:
 - [x] **ε5** Weiche, Wahl ungültig: `wert` auf `xyz` → **Execute workflow** → Fehler in „Gewählte Variante?“: „Datenbank-Wahl fehlt oder ist ungültig …“
   (beim Handstart ohne Fehler-Mail: n8n ruft den Fehler-Workflow nur bei automatischen Läufen auf).
 - [x] **ε6** Zurücksetzen: `npm run team:datenbank-wahl` → „n8n: (keine Wahl) → postgre“ (xyz gilt als keine Wahl); `-- zeigen` → beide postgre.
+
+## ζ. Datenbank-Weiche in Anhänge-Aufräumlauf, Freigabe-Erinnerung und Veröffentlicher (PostgreSQL-Varianten)
+
+Die zeitgesteuerten Teile bekommen vorne die Weiche („Datenbank-Wahl lesen“ → „Gewählte Variante?“): Sie laufen nur, wenn in
+`Portal_Einstellungen` `DATENBANK = postgre` steht, auch beim Handstart. Beim Anhänge-Workflow nur der Aufräumlauf (Täglich 03:40),
+der Webhook-Teil bleibt, wie er ist. Freigabe-Erinnerung und Veröffentlicher bleiben hinter der Weiche „VORLÄUFIG gesperrt“.
+„Plan & Änderungen“ hat nur einen Webhook (ruft Claude auf) und bekommt keine Weiche.
+
+Vorher:
+1. `npm run team:datenbank-wahl -- zeigen` → „n8n: postgre   konfig.js: postgre“.
+2. n8n: diese drei Dateien importieren und jeweils den **bestehenden** Workflow gleichen Namens ersetzen (Zugänge prüfen wie beim letzten Import):
+   - `team/n8n/out/chat-anhaenge.postgre.workflow.json` → „TEAM: Anhänge (Portal, PostgreSQL, S3)“ (danach wieder **Publish**, Fehler-Workflow wieder auf „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“)
+   - `team/n8n/out/social-freigabe-erinnerung.postgre.workflow.json` → „SOCIAL: Freigabe-Erinnerung täglich (Momentum, PostgreSQL)“ (danach wieder **Publish**)
+   - `team/n8n/out/social-veroeffentlicher-instagram.postgre.workflow.json` → „SOCIAL: Veröffentlicher Instagram (Momentum, PostgreSQL)“ (**nicht** Publish)
+
+- [x] **ζ1** Datei-Anhänge im Team-Chat (Workflow „TEAM: Anhänge (Portal, PostgreSQL, S3)“):
+  - n8n: Workflow öffnen → links unten „Täglich 03:40“ führt auf „Datenbank-Wahl lesen“ → „Gewählte Variante?“ → „Aufräumen vorbereiten“;
+    links oben „Anhang-API“ (Webhook) führt wie bisher auf „Eingang“.
+  - Portal (Proxy, `DATENBANK = 'postgre'`, Strg+F5): [Chat] → ein Gespräch öffnen → unten links neben dem Eingabefeld 📎 (Datei anhängen) →
+    kleine PDF- oder Bilddatei wählen → senden → die Datei erscheint im Verlauf; anklicken → öffnet sich (Bild groß bzw. PDF im neuen Tab).
+- [x] **ζ2** Freigabe-Erinnerung: **Execute workflow** (Manuell testen) → „Gewählte Variante?“ gibt 1 Item weiter, dann Fehler „VORLÄUFIG gesperrt …“ (wie bisher).
+- [x] **ζ3** Veröffentlicher: **Execute workflow** → ebenso Fehler „VORLÄUFIG gesperrt …“ hinter „Gewählte Variante?“; es wird **nichts** gepostet.
+- [x] **ζ4** Gegenprobe: in `Portal_Einstellungen` `wert` von Hand auf `supabase` → ζ2 und ζ3 wiederholen → Lauf endet grün nach „Gewählte Variante?“
+  (keine Ausgabe, keine Sperr-Meldung). Danach `npm run team:datenbank-wahl` → „n8n: supabase → postgre“.
+- [ ] **ζ5** Am nächsten Morgen: in n8n unter [Overview] → [Executions] → „TEAM: Anhänge (Portal, PostgreSQL, S3)“ der Lauf um 03:40 ist grün.

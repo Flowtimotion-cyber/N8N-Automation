@@ -1,12 +1,13 @@
 // Tests für die PostgreSQL-Varianten der Social-Hintergrundläufe (team/n8n/bauen-social-hintergrund.mjs):
-//   - gesperrt (Standard): jeder Trigger führt zuerst auf „VORLÄUFIG gesperrt“, der mit einer Meldung abbricht
+//   - zeitgesteuerte Läufe (MIT_WEICHE): Auslöser → Datenbank-Weiche → …; die Weiche lässt nur bei Wahl „postgre“ weiter
+//   - gesperrt (Standard): jeder Trigger (bzw. die Weiche) führt auf „VORLÄUFIG gesperrt“, der mit einer Meldung abbricht
 //   - ungesperrt: Freigabe-Erinnerung und Plan & Änderungen laufen im Simulator gegen ein echtes PostgreSQL (PGlite, ganzes Schema)
 // Start: npm run test:team:social
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import vm from 'node:vm';
-import { pgVariante, FEHLER_WORKFLOW_PG, WORKFLOWS } from '../n8n/bauen-social-hintergrund.mjs';
+import { pgVariante, FEHLER_WORKFLOW_PG, WORKFLOWS, MIT_WEICHE } from '../n8n/bauen-social-hintergrund.mjs';
 import { schemaText } from '../server/pg-schema.mjs';
 import { ausfuehren } from './n8n-simulator.mjs';
 
@@ -41,6 +42,8 @@ before(async () => {
 	} catch (e) { grund = e.message; pg = null; }
 });
 const datenbank = async (sql, params) => (await pg.query(sql, params)).rows;
+// Datenbank-Wahl für die Weiche (C_DataBaseKnoten.weicheKnoten)
+const WAHL = w => ({ 'Datenbank-Wahl lesen': () => [{ id: 1, schluessel: 'DATENBANK', wert: w }] });
 
 test('Gesperrt: Name, Webhook „-pg“, Fehler-Workflow; jeder Trigger bricht mit „VORLÄUFIG gesperrt“ ab', async () => {
 	for (const k of ['erinnerung', 'planLuecken', 'veroeffentlicher'].filter(MIT_VORLAGE)) {
@@ -49,11 +52,29 @@ test('Gesperrt: Name, Webhook „-pg“, Fehler-Workflow; jeder Trigger bricht m
 		assert.equal(wf.settings.errorWorkflow, FEHLER_WORKFLOW_PG);
 		assert.ok(!wf.nodes.some(n => n.credentials && n.credentials.supabaseApi), k + ': kein Supabase-Knoten mehr');
 		const trigger = wf.nodes.filter(n => /(scheduleTrigger|manualTrigger|webhook)$/.test(n.type));
-		for (const t of trigger) assert.match(wf.connections[t.name].main[0][0].node, /^VORLÄUFIG gesperrt/, k + ': ' + t.name);
+		for (const t of trigger) {
+			if (MIT_WEICHE.includes(k)) {
+				assert.equal(wf.connections[t.name].main[0][0].node, 'Datenbank-Wahl lesen', k + ': ' + t.name);
+				assert.match(wf.connections['Gewählte Variante?'].main[0][0].node, /^VORLÄUFIG gesperrt/, k + ': Sperre hinter der Weiche');
+			} else assert.match(wf.connections[t.name].main[0][0].node, /^VORLÄUFIG gesperrt/, k + ': ' + t.name);
+		}
 	}
 	assert.equal(pgVariante('planLuecken').nodes.find(n => n.type.endsWith('webhook')).parameters.path, 'social-plan-luecken-intern-pg');
 	const sim = simulierbar(pgVariante('erinnerung'));
-	await assert.rejects(ausfuehren(sim, { start: 'Täglich 08:31' }), /^Error: VORLÄUFIG gesperrt: „SOCIAL: Freigabe-Erinnerung täglich \(Momentum, PostgreSQL\)“/);
+	await assert.rejects(ausfuehren(sim, { start: 'Täglich 08:31', antworten: WAHL('postgre') }), /^Error: VORLÄUFIG gesperrt: „SOCIAL: Freigabe-Erinnerung täglich \(Momentum, PostgreSQL\)“/);
+});
+
+test('Weiche: zeitgesteuerte Läufe enden bei Wahl „supabase“ still (auch Handstart), ohne Wahl mit Fehler; Webhook ohne Weiche', async () => {
+	for (const k of MIT_WEICHE.filter(MIT_VORLAGE)) {
+		const wf = pgVariante(k);
+		const sim = simulierbar(wf);
+		for (const t of wf.nodes.filter(n => /(scheduleTrigger|manualTrigger)$/.test(n.type))) {
+			const r = await ausfuehren(sim, { start: t.name, antworten: WAHL('supabase') });
+			assert.deepEqual(r.anfragen.map(a => a.knoten), ['Datenbank-Wahl lesen'], k + ': ' + t.name);
+			await assert.rejects(ausfuehren(sim, { start: t.name, antworten: { 'Datenbank-Wahl lesen': () => [] } }), /Datenbank-Wahl fehlt/);
+		}
+	}
+	assert.ok(!pgVariante('planLuecken').nodes.some(n => n.name === 'Datenbank-Wahl lesen'), 'Plan & Änderungen: nur Webhook, keine Weiche');
 });
 
 test('Freigabe-Erinnerung (ungesperrt) gegen PostgreSQL: Beitrag „Zur Freigabe“ in 2 Tagen → Aufgabe für die Admins', async t => {
@@ -61,7 +82,7 @@ test('Freigabe-Erinnerung (ungesperrt) gegen PostgreSQL: Beitrag „Zur Freigabe
 	const datum = new Date(Date.now() + 2 * 86400e3).toISOString().slice(0, 10);
 	await pg.query("insert into team_social (post_id, datum, uhrzeit, kanal, thema, status) values ('p_erinn01', $1, '12:30', 'Instagram', 'Erinnerungstest', 'Zur Freigabe') on conflict do nothing", [datum]);
 	const wf = simulierbar(pgVariante('erinnerung', { gesperrt: false }));
-	const r = await ausfuehren(wf, { start: 'Täglich 08:31', datenbank });
+	const r = await ausfuehren(wf, { start: 'Täglich 08:31', datenbank, antworten: WAHL('postgre') });
 	const aus = r.ausgaben['Freigaben prüfen und erinnern'];
 	assert.equal(aus.length, 1);
 	assert.equal(typeof aus[0].json, 'object');

@@ -6,7 +6,7 @@
 // Ablauf A (Webhook): Browser schickt { token, aktion, daten }
 //   → Mitglied prüfen → Anfrage prüfen (C_ChatAnhaenge) → SQL-Funktion team_anhang_* → Nach Datenbank
 //   → vorbereiten: Upload-Adresse signieren → Antwort  |  links: je Datei Lese-Adresse und Download-Adresse signieren → Antwort
-// Ablauf B (täglich 03:40): fällige Dateien (entfernt seit 30 Tagen, abgebrochene Uploads seit 1 Tag) holen → je Datei im Speicher
+// Ablauf B (täglich 03:40): Weiche (nur die in docs/team/konfig.js gewählte Variante läuft, C_DatenbankWahl) → fällige Dateien (entfernt seit 30 Tagen, abgebrochene Uploads seit 1 Tag) holen → je Datei im Speicher
 //   löschen → als gelöscht vermerken. Fehler lassen den Lauf scheitern (n8n meldet über den Fehler-Workflow).
 // Alles über C_DataBase / C_MedienSpeicher (team/n8n/C_DataBaseKnoten.mjs). Die Supabase-Variante ist bis zum Test gegen Supabase
 // „VORLÄUFIG gesperrt“; live läuft bis dahin die Fassung vom 25.11.2026 (gebaut vom früheren chat/n8n/bauen-anhaenge.mjs).
@@ -53,6 +53,7 @@ export function sdkBauen(kennung, optionen = {}) {
 	const v = variante(kennung);
 	const LIB = libFuer(kennung, optionen);
 	const K = C_DataBaseKnoten;
+	const weiche = K.weiche(v.db, ['Täglich 03:40']);
 	const jsQuelle = js => js.startsWith(LIB) ? 'LIB + ' + JSON.stringify(js.slice(LIB.length)) : JSON.stringify(js);
 	const code = (name, js) => `node({ type: 'n8n-nodes-base.code', version: 2, config: { name: ${JSON.stringify(name)}, parameters: { mode: 'runOnceForAllItems', jsCode: ${jsQuelle(js)} } } })`;
 	const fall = key => `{ outputKey: '${key}', conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'strict' }, conditions: [{ leftValue: expr('{{ $json.aktion }}'), operator: { type: 'string', operation: 'equals' }, rightValue: '${key}' }], combinator: 'and' } }`;
@@ -163,6 +164,7 @@ ${ladeSign.kopf}
 const linksMelden = ${code('Links melden', linksMeldenJs)};
 const antwort = node({ type: 'n8n-nodes-base.respondToWebhook', version: 1.5, config: { name: 'Antwort senden', parameters: { respondWith: 'json', responseBody: expr('{{ JSON.stringify($json.antwort) }}'), options: { responseCode: expr('{{ $json.code }}') } } } });
 
+${weiche.kopf}
 const taeglich = trigger({ type: 'n8n-nodes-base.scheduleTrigger', version: 1.2, config: { name: 'Täglich 03:40', parameters: { rule: { interval: [{ field: 'cronExpression', expression: '40 3 * * *' }] } } } });
 const aufrVorb = ${code('Aufräumen vorbereiten', aufrVorbJs)};
 const liste = ${K.db(v.db, 'Aufräumen: fällige holen', "$('Aufräumen vorbereiten').first().json.db")};
@@ -181,7 +183,7 @@ export default workflow('${v.webhook}', '${v.name}')
 			.onCase(1, linksVorbereiten.to(${linkSign.kette}).to(ladeVorbereiten).to(${ladeSign.kette}).to(linksMelden).to(antwort))
 			.onCase(2, antwort)))
 		.onCase(1, antwort))
-	.add(taeglich).to(aufrVorb).to(liste).to(plan).to(faellig.onTrue(${loeschen.kette}.to(gemeldet).to(vermerken).to(fertig)));
+	.add(taeglich).to(${weiche.kette}).to(aufrVorb).to(liste).to(plan).to(faellig.onTrue(${loeschen.kette}.to(gemeldet).to(vermerken).to(fertig)));
 `;
 }
 

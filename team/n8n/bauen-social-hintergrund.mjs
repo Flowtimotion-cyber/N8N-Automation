@@ -38,6 +38,10 @@ export const WORKFLOWS = {
 	veroeffentlicher: { vorlage: 'social-veroeffentlicher-instagram.vorlage.json', json: 'social-veroeffentlicher-instagram.postgre.workflow.json' }
 };
 
+// Zeitgesteuerte Läufe bekommen vorne die Datenbank-Weiche (C_DataBaseKnoten.weicheKnoten): Sie laufen nur, wenn die Datenbank-Wahl
+// in n8n (npm run team:datenbank-wahl) „postgre“ ist, auch beim Handstart. Plan & Änderungen hat nur einen Webhook (von Claude gerufen).
+export const MIT_WEICHE = ['erinnerung', 'veroeffentlicher'];
+
 // Noch nicht gegen PostgreSQL (portal_dev) getestet → gesperrt (Grund steht in der Meldung)
 export const UNGETESTET = {
 	erinnerung:       'noch kein Lauf gegen portal_dev',
@@ -213,9 +217,27 @@ export function pgVariante(kennung, { gesperrt = Object.prototype.hasOwnProperty
 		}
 	}
 	wf.nodes = nodes;
+	let vorne = nodes.filter(n => TRIGGER.test(n.type));
+	if (MIT_WEICHE.includes(kennung)) {
+		// Auslöser → Datenbank-Wahl lesen → Gewählte Variante? → bisheriges Ziel der Auslöser (alle Auslöser haben dasselbe Ziel)
+		const ziele = new Set(vorne.map(t => JSON.stringify((wf.connections[t.name] || { main: [[]] }).main[0])));
+		if (ziele.size !== 1) throw new Error('bauen-social-hintergrund: Auslöser von „' + kennung + '“ haben verschiedene Ziele');
+		const xMax = Math.max(...vorne.map(xVon));
+		verschieben(nodes, xMax, 2 * SPALTE);
+		const y = (vorne[0].position || [0, 0])[1];
+		const [lesen, pruefen] = C_DataBaseKnoten.weicheKnoten('postgre', vorne.map(t => t.name));
+		Object.assign(lesen, { id: randomUUID(), position: [xMax + SPALTE, y] });
+		Object.assign(pruefen, { id: randomUUID(), position: [xMax + 2 * SPALTE, y] });
+		nodes.push(lesen, pruefen);
+		wf.connections[pruefen.name] = { main: [JSON.parse([...ziele][0])] };
+		wf.connections[lesen.name] = { main: [[{ node: pruefen.name, type: 'main', index: 0 }]] };
+		for (const t of vorne) wf.connections[t.name] = { main: [[{ node: lesen.name, type: 'main', index: 0 }]] };
+		vorne = [pruefen];
+	}
 	if (gesperrt) {
 		const grund = UNGETESTET[kennung] || 'ungetestet';
-		const trigger = nodes.filter(n => TRIGGER.test(n.type));
+		// Sperre direkt hinter jedem Auslöser bzw. hinter der Weiche
+		const trigger = vorne;
 		// eine Spalte Platz rechts von den Triggern, die Sperre steht direkt rechts neben ihrem Trigger
 		for (const x of [...new Set(trigger.map(t => (t.position || [0, 0])[0]))].sort((a, b) => b - a)) verschieben(nodes, x, SPALTE);
 		for (const t of trigger) {
