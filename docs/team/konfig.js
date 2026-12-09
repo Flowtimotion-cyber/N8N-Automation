@@ -133,6 +133,11 @@ function teamPortalKonfig() {
 		supabase: { url: N8N_WEBHOOK_BASIS + 'kurs-anfrage',    workflow: 'KURS: Anfragen von der Kursseite (Zugang + Angebot)',             id: 'Hlmy8QVmG3qoztMW' },
 		postgre:  { url: N8N_WEBHOOK_BASIS + 'kurs-anfrage-pg', workflow: 'KURS: Anfragen von der Kursseite (Zugang + Angebot, PostgreSQL)', id: '' }
 	};
+	// Setup-Assistent der Kursseiten (Chat unten rechts; öffentlich, kein Teil des Portals) je Variante (team/n8n/bauen-kurs-wissen.mjs)
+	const KURS_CHAT_API = {
+		supabase: { url: N8N_WEBHOOK_BASIS + '55498f00-289d-43ca-899e-f23fbf4c0d69/chat', workflow: 'KURS: Setup-Assistent (Chat mit Screenshots)',             id: 'YTwDOUFSkeNnZ7DW' },
+		postgre:  { url: N8N_WEBHOOK_BASIS + '08ab5663-4f88-41dc-856a-1a7c2337c520/chat', workflow: 'KURS: Setup-Assistent (Chat mit Screenshots, PostgreSQL)', id: 'Dwsv77kpwgloqaqR' }
+	};
 	// ChatGPT-Werbung (Register „ChatGPT-Werbung“, nur Admins) je Variante (team/n8n/bauen-werbung.mjs)
 	const WERBUNG_API = {
 		supabase: { url: N8N_WEBHOOK_BASIS + 'team-ads',    workflow: 'TEAM: ChatGPT-Werbung (Portal)',             id: '0zGdfWautIznsbFU' },
@@ -212,6 +217,8 @@ function teamPortalKonfig() {
 			kursCommunity: Object.prototype.hasOwnProperty.call(KURS_COMMUNITY_API, DATENBANK) ? KURS_COMMUNITY_API[DATENBANK] : KURS_COMMUNITY_API.supabase,
 			// Zugangs- und Angebotsanfragen der Kursseiten Modul 1.2 und 1.3, Workflow je nach DATENBANK (oben). → Kursseiten: ANFRAGE_HOOK
 			kursAnfrage:   Object.prototype.hasOwnProperty.call(KURS_ANFRAGE_API, DATENBANK) ? KURS_ANFRAGE_API[DATENBANK] : KURS_ANFRAGE_API.supabase,
+			// Setup-Assistent (Chat) der Kursseiten Modul 1.1–1.3 und Unternehmer-Modul, Workflow je nach DATENBANK (oben). → Kursseiten: KURS_CHAT_HOOK
+			kursChat:      Object.prototype.hasOwnProperty.call(KURS_CHAT_API, DATENBANK) ? KURS_CHAT_API[DATENBANK] : KURS_CHAT_API.supabase,
 			// Register „Social Media“ (Uploads und Ideen). → index.html: SOCIAL_API
 			// Workflow je nach DATENBANK (oben). → index.html: SOCIAL_API
 			social:      Object.prototype.hasOwnProperty.call(SOCIAL_API, DATENBANK) ? SOCIAL_API[DATENBANK] : SOCIAL_API.supabase,

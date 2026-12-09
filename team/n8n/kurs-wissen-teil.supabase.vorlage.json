@@ -1,0 +1,366 @@
+{
+	"_quelle": "Live-Workflow „KURS: Doku-Wissen – einen Teil einlesen“ (dTB9K0199tCS0KgR, versionId bb120762-7586-4d2d-a60d-b984cba8a6a6, Stand 31.10.2026), am 09.12.2026 über den n8n-MCP gelesen und wörtlich gesichert. Quelle für team/n8n/bauen-kurs-wissen.mjs.",
+	"id": "dTB9K0199tCS0KgR",
+	"name": "KURS: Doku-Wissen – einen Teil einlesen",
+	"description": null,
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true,
+		"saveDataErrorExecution": "all",
+		"saveDataSuccessExecution": "none",
+		"executionTimeout": 1800,
+		"callerPolicy": "workflowsFromSameOwner",
+		"errorWorkflow": "pka7MaqDJwuhjHpY"
+	},
+	"connections": {
+		"Teil empfangen": {
+			"main": [
+				[
+					{
+						"node": "n8n-Index laden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"n8n-Index laden": {
+			"main": [
+				[
+					{
+						"node": "Doku laden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Doku laden": {
+			"main": [
+				[
+					{
+						"node": "In Seiten zerlegen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"In Seiten zerlegen": {
+			"main": [
+				[
+					{
+						"node": "Seiten gefunden?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Seiten gefunden?": {
+			"main": [
+				[
+					{
+						"node": "In Kurswissen speichern",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fertig",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"In Kurswissen speichern": {
+			"main": [
+				[
+					{
+						"node": "Fertig",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"OpenAI Embeddings": {
+			"ai_embedding": [
+				[
+					{
+						"node": "In Kurswissen speichern",
+						"type": "ai_embedding",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Seite vorbereiten": {
+			"ai_document": [
+				[
+					{
+						"node": "In Kurswissen speichern",
+						"type": "ai_document",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Text teilen": {
+			"ai_textSplitter": [
+				[
+					{
+						"node": "Seite vorbereiten",
+						"type": "ai_textSplitter",
+						"index": 0
+					}
+				]
+			]
+		}
+	},
+	"nodes": [
+		{
+			"id": "c1108308-6e30-4fcf-a574-3b06bbab717c",
+			"name": "Teil empfangen",
+			"type": "n8n-nodes-base.executeWorkflowTrigger",
+			"typeVersion": 1.2,
+			"position": [
+				0,
+				208
+			],
+			"parameters": {
+				"inputSource": "workflowInputs",
+				"workflowInputs": {
+					"values": [
+						{
+							"name": "quelle",
+							"type": "string"
+						},
+						{
+							"name": "url",
+							"type": "string"
+						},
+						{
+							"name": "von",
+							"type": "number"
+						},
+						{
+							"name": "bis",
+							"type": "number"
+						}
+					]
+				}
+			}
+		},
+		{
+			"id": "43abfa8b-7398-463a-b02c-1c15d2231df6",
+			"name": "n8n-Index laden",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				224,
+				208
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "https://docs.n8n.io/llms.txt",
+				"options": {
+					"response": {
+						"response": {
+							"responseFormat": "text"
+						}
+					}
+				}
+			},
+			"executeOnce": true,
+			"onError": "continueRegularOutput"
+		},
+		{
+			"id": "ab155e2b-cce4-4be1-b960-ff66bdb192a3",
+			"name": "Doku laden",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				448,
+				208
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "={{ $('Teil empfangen').first().json.url }}",
+				"options": {
+					"timeout": 120000,
+					"response": {
+						"response": {
+							"responseFormat": "text"
+						}
+					}
+				}
+			},
+			"executeOnce": true,
+			"onError": "continueRegularOutput"
+		},
+		{
+			"id": "9b24513b-0c94-4cd7-9ab2-1e2ca8f65d52",
+			"name": "In Seiten zerlegen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				672,
+				208
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Zerlegt eine Doku-Datei in einzelne Seiten mit Titel und Link\nconst src = $('Teil empfangen').first().json;\nconst raw = String($input.first().json.data ?? $input.first().json.body ?? '');\nconst out = [];\nconst add = (titel, url, text) => {\n  text = text.trim();\n  if (text.length < 80) return;\n  out.push({ json: { text: '# ' + titel + '\\n\\n' + text, quelle: src.quelle, titel, url } });\n};\nif (src.quelle === 'claude-code') {\n  const parts = raw.split(/\\n(?=# [^\\n]+\\nSource: )/);\n  for (const p of parts) {\n    const m = /^# ([^\\n]+)\\nSource: (\\S+)\\n/.exec(p);\n    if (m) add(m[1], m[2], p.slice(m[0].length));\n  }\n} else if (src.quelle === 'n8n') {\n  const idx = String($('n8n-Index laden').first().json.data ?? '');\n  const map = {};\n  for (const m of idx.matchAll(/\\[([^\\]]+)\\]\\((https:\\/\\/docs\\.n8n\\.io\\/[^)]+?)(?:\\.md)?\\)/g)) if (!map[m[1]]) map[m[1]] = m[2];\n  const body = raw.replace(/^(> [^\\n]*\\n)+/, '').replace(/\\n---\\n\\n\\[Next Page\\][^\\n]*\\s*$/, '');\n  const parts = body.split(/\\n(?=# )/);\n  for (const p of parts) {\n    const m = /^# ([^\\n]+)\\n/.exec(p.trim() + '\\n');\n    if (!m) continue;\n    const titel = m[1].trim();\n    add(titel, map[titel] || 'https://docs.n8n.io/', p.trim().slice(m[0].length));\n  }\n} else {\n  const body = raw.replace(/^---[\\s\\S]*?---\\n/, '');\n  const parts = body.split(/\\n(?=## )/);\n  for (const p of parts) {\n    const m = /^## ([^\\n]+)\\n/.exec(p.trim() + '\\n');\n    if (!m) continue;\n    add('Codex: ' + m[1].trim(), 'https://developers.openai.com/codex', p.trim().slice(m[0].length));\n  }\n}\nconst von = Number(src.von) || 0, bis = Number(src.bis) || 100000;\nconst teil = out.slice(von, bis);\nreturn teil.length ? teil : [{ json: { leer: true } }];\n"
+			}
+		},
+		{
+			"id": "627e252a-b0bc-479d-8fa0-a95ad1b28bd4",
+			"name": "Seiten gefunden?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				896,
+				208
+			],
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "loose"
+					},
+					"conditions": [
+						{
+							"leftValue": "={{ $json.leer === true ? 'leer' : 'ok' }}",
+							"rightValue": "ok",
+							"operator": {
+								"type": "string",
+								"operation": "equals"
+							}
+						}
+					],
+					"combinator": "and"
+				}
+			}
+		},
+		{
+			"id": "132f65c3-a0fa-46ba-a88b-971928faee35",
+			"name": "In Kurswissen speichern",
+			"type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+			"typeVersion": 1.3,
+			"position": [
+				1120,
+				208
+			],
+			"parameters": {
+				"mode": "insert",
+				"tableName": {
+					"__rl": true,
+					"mode": "id",
+					"value": "kurs_wissen"
+				},
+				"embeddingBatchSize": 40,
+				"options": {
+					"queryName": "match_kurs_wissen"
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"id": "3d920b9f-6ee2-4271-b560-e498c1a44a87",
+			"name": "OpenAI Embeddings",
+			"type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+			"typeVersion": 1.2,
+			"position": [
+				1136,
+				432
+			],
+			"parameters": {
+				"model": "text-embedding-3-small",
+				"options": {}
+			},
+			"credentials": {
+				"openAiApi": {
+					"id": "rkuYTCGaH7Maoaf2",
+					"name": "OpenAI account"
+				}
+			}
+		},
+		{
+			"id": "a038b61a-2c4e-4bb7-b2c0-4e61ec0c7ac3",
+			"name": "Seite vorbereiten",
+			"type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+			"typeVersion": 1.1,
+			"position": [
+				1264,
+				432
+			],
+			"parameters": {
+				"dataType": "json",
+				"jsonMode": "expressionData",
+				"jsonData": "={{ $json.text }}",
+				"textSplittingMode": "custom",
+				"options": {
+					"metadata": {
+						"metadataValues": [
+							{
+								"name": "quelle",
+								"value": "={{ $json.quelle }}"
+							},
+							{
+								"name": "titel",
+								"value": "={{ $json.titel }}"
+							},
+							{
+								"name": "url",
+								"value": "={{ $json.url }}"
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"id": "43fb1bde-aaba-454a-a1c2-827f88148b14",
+			"name": "Text teilen",
+			"type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+			"typeVersion": 1,
+			"position": [
+				1264,
+				640
+			],
+			"parameters": {
+				"chunkSize": 2000,
+				"chunkOverlap": 200,
+				"options": {
+					"splitCode": "markdown"
+				}
+			}
+		},
+		{
+			"id": "240667ae-3a66-4f21-b8e1-df4874284b31",
+			"name": "Fertig",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1472,
+				208
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "return [{ json: { ok: true, chunks: $input.all().length } }];"
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true
+		}
+	]
+}

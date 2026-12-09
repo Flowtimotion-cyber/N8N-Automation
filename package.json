@@ -75,6 +75,8 @@
     "team:datenbank-wahl": "node team/server/datenbank-wahl.mjs",
     "team:bauen-ig-momentaufnahme": "node team/n8n/bauen-ig-momentaufnahme.mjs",
     "test:team:ig-momentaufnahme": "node --test team/test/ig-momentaufnahme.test.mjs",
+    "team:bauen-kurs-wissen": "node team/n8n/bauen-kurs-wissen.mjs",
+    "test:team:kurs-wissen": "node --test team/test/kurs-wissen.test.mjs",
     "team:bauen": "node team/n8n/bauen.mjs",
     "test:team": "node --test team/test/portal-api.test.mjs",
     "test:team:pg": "node --test team/test/portal-api.pg.test.mjs team/test/fehler-meldung.test.mjs",

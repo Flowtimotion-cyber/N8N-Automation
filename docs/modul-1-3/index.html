@@ -686,11 +686,13 @@ window.openAssistant = function () {
   if (t && !(win && win.offsetParent)) t.click();
   if (!t) toast("Der Assistent lädt noch, versuch es gleich noch einmal.");
 };
+// Chat des Setup-Assistenten je nach Datenbank-Variante (docs/team/konfig.js). Ohne konfig.js gilt die bisherige Adresse.
+const KURS_CHAT_HOOK = (function () { try { return teamPortalKonfig().n8n.webhooks.kursChat.url; } catch (e) { return "https://n8n.hm-storage.de/webhook/55498f00-289d-43ca-899e-f23fbf4c0d69/chat"; } })();
 (function loadChat() {
   const css = document.createElement("link"); css.rel = "stylesheet"; css.href = "media/n8n-chat.css"; document.head.appendChild(css);
   const s = document.createElement("script"); s.type = "module";
   s.textContent = "import { createChat } from './media/n8n-chat.js';" +
-    "createChat({ webhookUrl: 'https://n8n.hm-storage.de/webhook/55498f00-289d-43ca-899e-f23fbf4c0d69/chat', mode: 'window', showWelcomeScreen: false, loadPreviousSession: false, metadata: window.__chatMeta," +
+    "createChat({ webhookUrl: " + JSON.stringify(KURS_CHAT_HOOK) + ", mode: 'window', showWelcomeScreen: false, loadPreviousSession: false, metadata: window.__chatMeta," +
     " allowFileUploads: true, allowedFilesMimeTypes: 'image/*', defaultLanguage: 'en'," +
     " initialMessages: ['Hallo! Ich bin dein Setup-Assistent.', 'Frag mich alles zum eigenen Server: Hetzner, Docker, die drei Dateien, den Umzug deiner Workflows oder eine Fehlermeldung aus dem Terminal. Du kannst mir auch Screenshots schicken.', 'Gut zu wissen: Deine Fragen und meine Antworten speichert die Kursleitung mit deinem Namen, um dich zu betreuen und den Kurs zu verbessern. Verarbeitet werden sie von einem KI-Dienst (OpenAI). Schick bitte keine Kundendaten, Passwörter oder Firmeninterna. Löschen kannst du alles jederzeit unter „Datenschutz im Kurs“ auf der Startseite.']," +
     " i18n: { en: { title: 'Setup-Assistent', subtitle: 'Hilfe beim Einrichten, Schritt für Schritt', footer: '', getStarted: 'Neues Gespräch', inputPlaceholder: 'Deine Frage …', closeButtonTooltip: 'Schließen' } } });";

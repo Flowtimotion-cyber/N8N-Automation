@@ -693,3 +693,20 @@ Vorher:
 - [x] **ζ4** Gegenprobe: in `Portal_Einstellungen` `wert` von Hand auf `supabase` → ζ2 und ζ3 wiederholen → Lauf endet grün nach „Gewählte Variante?“
   (keine Ausgabe, keine Sperr-Meldung). Danach `npm run team:datenbank-wahl` → „n8n: supabase → postgre“.
 - [ ] **ζ5** Am nächsten Morgen: in n8n unter [Overview] → [Executions] → „TEAM: Anhänge (Portal, PostgreSQL, S3)“ der Lauf um 03:40 ist grün.
+
+## η. Doku-Suche des Setup-Assistenten mit PostgreSQL (pgvector)
+
+`kurs_wissen` (Suchindex über öffentliche Doku) wird nicht aus Supabase kopiert, sondern in PostgreSQL neu eingelesen
+(`team/n8n/bauen-kurs-wissen.mjs`, Erweiterung pgvector in `portal` und `portal_dev`). Die drei PostgreSQL-Fassungen haben die Weiche.
+Die Supabase-Fassungen mit Weiche werden erst beim Umstieg importiert (sonst verstummt der Chat der veröffentlichten Kursseiten).
+
+- [x] **η1** pgvector installiert (`vector` 0.8.7) und in `portal` und `portal_dev` eingeschaltet.
+- [x] **η2** Importiert und veröffentlicht: „KURS: Doku-Wissen – einen Teil einlesen (PostgreSQL)“ (FXY8L7mGJF3hGAfp),
+  „KURS: Doku-Wissen für den Assistenten einlesen (PostgreSQL)“ (HBLIXUKZ6UcA0SOd), „KURS: Setup-Assistent (Chat mit Screenshots, PostgreSQL)“ (Dwsv77kpwgloqaqR).
+- [x] **η3** „… einlesen (PostgreSQL)“ von Hand gestartet → alle Knoten grün.
+- [x] **η4** Setup-Assistent (PostgreSQL) → [Open chat] → Frage zum Schedule Trigger → Antwort mit „Quelle: https://docs.n8n.io/…“.
+- [x] **η5** Anzahl Abschnitte in `kurs_wissen` (Server): `sudo -u postgres psql -d portal_dev -c "select metadata->>'quelle' as quelle, count(*) from kurs_wissen group by 1 order by 1"`
+  → drei Zeilen `claude-code`, `codex`, `n8n`, zusammen in der Größenordnung wie in Supabase (etwa 18.000).
+  Ergebnis 09.12.2026: claude-code 8946, codex 2858, n8n 8860 (zusammen 20.664; die Doku ist seit dem letzten Supabase-Lauf gewachsen).
+- [x] **η6** Kursseite im Browser (lokal oder nach Veröffentlichung) mit `DATENBANK = 'postgre'`: Chat unten rechts öffnen → Frage stellen → Antwort kommt
+  (Netzwerk-Tab: Anfrage geht an `…/webhook/08ab5663-…/chat`).
