@@ -631,3 +631,40 @@ Vorher:
   (mitglied_id, datum, taetigkeit), „Team-Mitglieder lesen“ die Mitglieder aus portal_dev mit Rolle.
 - [x] **δ3** „Kursgruppen & Dozent“ → Ausgabe: am Tag aus δ1 `dozent` = „Ben Beispiel“, an den anderen Kurstagen „Timo“; `team_ok` = true.
 - [x] **δ4** Notion-Klassenbuch unverändert (die Schreibknoten sind aus).
+
+## ε. Instagram-Momentaufnahme mit Datenbank-Weiche (zeitgesteuert, täglich 23:40; hier nur von Hand gestartet, schreibt)
+
+Live (AocTzMhjKY7hClg3) schrieb die Portal-Tabellen `team_social_kennzahlen` und `team_social_konto_tag` mit zwei festen Supabase-Knoten.
+Die neue Fassung (`npm run team:bauen-ig-momentaufnahme`) schreibt sie über C_DataBase und hat vorne die **Weiche**: Sie läuft nur, wenn
+die Datenbank-Wahl in n8n (Datentabelle `Portal_Einstellungen`, Zeile `DATENBANK`) zu ihrer Variante passt, auch beim Handstart.
+Instagram wird nur gelesen. Die n8n-Tabellen `Momentum_IG_Beitrag_Tag` / `Momentum_IG_Konto_Tag` bekommen die Zeilen von heute
+(Upsert, dieselben Tabellen wie live; ein Testlauf überschreibt nur die Zeilen von heute mit frischen Werten).
+
+Vorher:
+1. `npm run team:datenbank-wahl -- zeigen` → „n8n: postgre   konfig.js: postgre“.
+2. n8n: `team/n8n/out/ig-momentaufnahme.postgre.workflow.json` importieren → „SOCIAL: Instagram Momentaufnahme täglich (Momentum, PostgreSQL)“;
+   prüfen: „Instagram  Momentum“ an „Konto lesen“, „Konto-Insights“, „Beiträge lesen“, „Insights Basis“, „Insights Zusatz“;
+   „Postgres account“ an „Portal: in Datenbank speichern“; „Datenbank-Wahl lesen“ zeigt auf `Portal_Einstellungen`. Speichern, **nicht** Publish
+   (live läuft die Supabase-Fassung ohne Weiche weiter; Umschalten erst nach Absprache mit Timo).
+
+- [x] **ε1** n8n → Workflow → **Execute workflow** → alle Knoten grün; „Gewählte Variante?“ gibt 1 Item weiter; „Portal: Speichern prüfen“
+  zeigt `geschrieben: ["team_social_kennzahlen", "team_social_konto_tag"]`.
+- [x] **ε2** Server (per SSH anmelden), nacheinander:
+  ```
+  psql "host=127.0.0.1 dbname=portal_dev user=portal_test" -c "select media_id, typ, reichweite, aufrufe, stand from team_social_kennzahlen order by veroeffentlicht desc limit 5"
+  psql "host=127.0.0.1 dbname=portal_dev user=portal_test" -c "select datum, follower, beitraege, reichweite_tag from team_social_konto_tag order by datum desc limit 2"
+  ```
+  Erwartet: Befehl 1 zeigt die fünf neuesten Instagram-Beiträge, Spalte `stand` = heutiges Datum. (Fehlt ein Beitrag, hatte er in
+  „Beitrag-Zeilen bauen“ einen Eintrag in `fehler`; solche Beiträge lässt die Momentaufnahme absichtlich aus, wie live.)
+  Befehl 2 zeigt oben eine Zeile mit heutigem `datum`; `follower` = Follower-Zahl auf der Instagram-Seite von @momentumkiakademie,
+  `beitraege` = Anzahl der Beiträge dort.
+- [x] **ε3** Portal (Proxy, `DATENBANK = 'postgre'`, Strg+F5): [Social Media] → oben Knopf [📅 Kalender & Zahlen] (falls nicht schon aktiv) →
+  - Kachelreihe ganz oben, breite Kachel rechts: **Follower** = `follower` aus ε2 (Befehl 2); daneben Beiträge, Reichweite (30 Tage) usw.
+    (statt „Noch keine Instagram-Zahlen im Portal …“).
+  - Weiter unten Karte **„Was wurde wann gepostet“**: Tabelle mit den Beiträgen aus ε2 (Befehl 1); Spalten Reichweite und Aufrufe
+    = `reichweite` / `aufrufe` aus ε2.
+- [x] **ε4** Weiche, andere Variante: in n8n [Overview] → [Data tables] → `Portal_Einstellungen` → `wert` von Hand auf `supabase` →
+  **Execute workflow** → Lauf endet grün nach „Gewählte Variante?“ (keine Ausgabe), „Konto lesen“ läuft **nicht**.
+- [x] **ε5** Weiche, Wahl ungültig: `wert` auf `xyz` → **Execute workflow** → Fehler in „Gewählte Variante?“: „Datenbank-Wahl fehlt oder ist ungültig …“
+  (beim Handstart ohne Fehler-Mail: n8n ruft den Fehler-Workflow nur bei automatischen Läufen auf).
+- [x] **ε6** Zurücksetzen: `npm run team:datenbank-wahl` → „n8n: (keine Wahl) → postgre“ (xyz gilt als keine Wahl); `-- zeigen` → beide postgre.

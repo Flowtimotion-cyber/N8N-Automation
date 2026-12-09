@@ -73,6 +73,8 @@
     "team:bauen-datenbank-wahl": "node team/n8n/bauen-datenbank-wahl.mjs",
     "test:team:datenbank-wahl": "node --test team/test/datenbank-wahl.test.mjs",
     "team:datenbank-wahl": "node team/server/datenbank-wahl.mjs",
+    "team:bauen-ig-momentaufnahme": "node team/n8n/bauen-ig-momentaufnahme.mjs",
+    "test:team:ig-momentaufnahme": "node --test team/test/ig-momentaufnahme.test.mjs",
     "team:bauen": "node team/n8n/bauen.mjs",
     "test:team": "node --test team/test/portal-api.test.mjs",
     "test:team:pg": "node --test team/test/portal-api.pg.test.mjs team/test/fehler-meldung.test.mjs",
