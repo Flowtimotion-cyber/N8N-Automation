@@ -3,6 +3,7 @@
 //   1. Gleichheit mit dem Live-Workflow vom 31.10.2026 (team/n8n/zeiten-freigabe.supabase.vorlage.json): „Übersicht bauen“ läuft in vm
 //      mit denselben zufälligen Portaldaten und Zeiten (auch um Mitternacht und zum Jahreswechsel) wie C_ZeitenFreigabe.uebersicht.
 //   2. Workflow im Simulator: PostgreSQL (PGlite: team_laden) und Supabase (Aufruf rpc/team_laden wie live); WhatsApp bleibt aus.
+//   3. Weiche: nur die gewählte Variante läuft (die andere liest nichts und sendet nichts), fehlende Wahl bricht ab.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
@@ -93,6 +94,9 @@ test('Eingebetteter Code läuft ohne URL und require, n8n-Dateien sind aktuell, 
 
 // ===== Workflow im Simulator =====
 const START = 'Freitags 16 Uhr';
+// Datenbank-Wahl für die Weiche (C_DataBaseKnoten.weiche)
+const WAHL = w => ({ 'Datenbank-Wahl lesen': () => [{ id: 1, schluessel: 'DATENBANK', wert: w }] });
+const ohneWahl = L => L.filter(a => a.knoten !== 'Datenbank-Wahl lesen');
 
 test('Workflow PostgreSQL (PGlite): Übersicht aus team_laden an Timo, nichts offen: keine Nachricht, Datenbankfehler: Abbruch', async t => {
 	let PGlite, pgcrypto;
@@ -107,7 +111,7 @@ test('Workflow PostgreSQL (PGlite): Übersicht aus team_laden an Timo, nichts of
 			('z3', 'm_timo', '2026-12-02', 480, '2026-W49', 'freigegeben'), ('z4', 'm_timo', '2026-12-03', 120, '2026-W49', 'eingereicht'),
 			('z5', 'm_anna', '2099-01-01', 60, '2099-W01', 'offen');`);
 	const wf = workflowLaden(pfad('../n8n/' + VARIANTEN.postgre.gen));
-	const lauf = () => ausfuehren(wf, { start: START, antworten: {}, datenbank: async (sql, params) => (await pg.query(sql, params)).rows });
+	const lauf = () => ausfuehren(wf, { start: START, antworten: WAHL('postgre'), datenbank: async (sql, params) => (await pg.query(sql, params)).rows });
 
 	const r = await lauf();
 	const tg = r.anfragen.filter(a => a.knoten === 'Telegram an Timo (bis WhatsApp läuft)');
@@ -121,7 +125,7 @@ test('Workflow PostgreSQL (PGlite): Übersicht aus team_laden an Timo, nichts of
 	// Alles freigegeben: keine Nachricht
 	await pg.exec(`update team_zeiten set status = 'freigegeben' where kw <> '2099-W01'`);
 	const leer = await lauf();
-	assert.deepEqual(leer.anfragen.map(a => a.knoten), ['Team-Daten laden']);
+	assert.deepEqual(ohneWahl(leer.anfragen).map(a => a.knoten), ['Team-Daten laden']);
 	assert.equal(leer.ende, 'Übersicht bauen');
 
 	// Datenbankfehler: Abbruch mit Meldung
@@ -133,9 +137,24 @@ test('Workflow Supabase: Aufruf rpc/team_laden wie live, echte Datei gesperrt', 
 	const TMP = mkdtempSync(join(tmpdir(), 'zeiten-freigabe-test-'));
 	writeFileSync(join(TMP, 'sb.gen.js'), sdkBauen('supabase', { ungetestetErlauben: true }));
 	const D = { mitglieder: [{ mitglied_id: 'm_timo', name: 'Timo', rolle: 'admin', telefon: '+4917' }], zeiten: [{ zeit_id: 'z1', mitglied_id: 'm_timo', kw: '2026-W01', minuten: 60, status: 'eingereicht' }] };
-	const antworten = { 'Team-Daten laden': () => [D] };
+	const antworten = { ...WAHL('supabase'), 'Team-Daten laden': () => [D] };
 	const r = await ausfuehren(workflowLaden(join(TMP, 'sb.gen.js')), { start: START, antworten });
 	assert.deepEqual(r.anfragen.filter(a => a.methode).map(a => [a.knoten, a.methode, a.url.replace(/^.*\/rest\/v1\//, '')]), [['Team-Daten laden', 'POST', 'rpc/team_laden']]);
 	assert.deepEqual(r.anfragen.filter(a => a.chatId).map(a => a.text), [Z.uebersicht(D).text]);
 	await assert.rejects(ausfuehren(workflowLaden(pfad('../n8n/' + VARIANTEN.supabase.gen)), { start: START, antworten }), /VORLÄUFIG gesperrt/);
+});
+
+test('Weiche: nur die gewählte Variante liest und sendet, fehlende Wahl bricht ab', async () => {
+	const TMP = mkdtempSync(join(tmpdir(), 'zeiten-freigabe-weiche-'));
+	writeFileSync(join(TMP, 'sb.gen.js'), sdkBauen('supabase', { ungetestetErlauben: true }));
+	const nieDatenbank = async () => { throw new Error('Datenbank darf nicht gefragt werden'); };
+	const D = { mitglieder: [{ mitglied_id: 'm_timo', name: 'Timo', rolle: 'admin', telefon: '+4917' }], zeiten: [{ zeit_id: 'z1', mitglied_id: 'm_timo', kw: '2026-W01', minuten: 60, status: 'eingereicht' }] };
+	const daten = { 'Team-Daten laden': () => [D] };
+	for (const [wf, eigene, andere] of [[workflowLaden(join(TMP, 'sb.gen.js')), 'supabase', 'postgre'], [workflowLaden(pfad('../n8n/' + VARIANTEN.postgre.gen)), 'postgre', 'supabase']]) {
+		const still = await ausfuehren(wf, { start: START, antworten: { ...WAHL(andere), ...daten }, datenbank: nieDatenbank });
+		assert.deepEqual(still.anfragen.map(a => a.knoten), ['Datenbank-Wahl lesen'], eigene + ' bei Wahl ' + andere);
+		await assert.rejects(ausfuehren(wf, { start: START, antworten: { 'Datenbank-Wahl lesen': () => [], ...daten }, datenbank: nieDatenbank }), /Datenbank-Wahl fehlt/);
+	}
+	const weiter = await ausfuehren(workflowLaden(join(TMP, 'sb.gen.js')), { start: START, antworten: { ...WAHL('supabase'), ...daten } });
+	assert.deepEqual(weiter.anfragen.slice(0, 2).map(a => a.knoten), ['Datenbank-Wahl lesen', 'Team-Daten laden']);
 });

@@ -831,3 +831,25 @@ Vorher:
   **Execute workflow** → Lauf endet grün nach „Gewählte Variante?“ (keine Ausgabe), „Chatfragen lesen“ läuft **nicht**.
 - [x] **μ4** Weiche, Wahl ungültig: `wert` auf `xyz` → **Execute workflow** → Fehler in „Gewählte Variante?“: „Datenbank-Wahl fehlt oder ist ungültig …“.
 - [x] **μ5** Zurücksetzen: `npm run team:datenbank-wahl` → „n8n: (keine Wahl) → postgre“; `-- zeigen` → beide postgre.
+
+## ν. Datenbank-Weiche in „Arbeitszeiten – Freitag Bitte um Freigabe“ (PostgreSQL-Variante)
+
+Hinter dem Takt „Freitags 16 Uhr“ steht jetzt die Weiche („Datenbank-Wahl lesen“ → „Gewählte Variante?“): Ist die andere Variante gewählt,
+endet der Lauf still, ohne zu lesen oder zu senden. Der Workflow bleibt wie in β **unveröffentlicht**; getestet wird mit **Execute workflow**.
+Gibt es in portal_dev nicht freigegebene Arbeitszeiten, bekommt Timo beim Handstart eine **echte Telegram-Nachricht** (nach β4 ist alles freigegeben).
+
+Vorher:
+1. `npm run team:datenbank-wahl -- zeigen` → „n8n: postgre   konfig.js: postgre“.
+2. n8n: `team/n8n/out/zeiten-freigabe.postgre.workflow.json` importieren und den **bestehenden** Workflow
+   „TEAM: Arbeitszeiten – Freitag Bitte um Freigabe (PostgreSQL)“ ersetzen; Zugänge wie in β „Vorher 1“ prüfen. Danach „…“ → [Settings]
+   (der Import übernimmt die Einstellungen nicht, siehe Hinweis oben): Timezone „Europe/Berlin“, Error Workflow
+   „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“ → [Save]. **Nicht** Publish.
+   (Den Live-Workflow „TEAM: Arbeitszeiten – Freitag Bitte um Freigabe“ nicht anfassen.)
+
+- [x] **ν1** Aufbau: „Freitags 16 Uhr“ → „Datenbank-Wahl lesen“ → „Gewählte Variante?“ → „Daten-Auftrag“ → … (8 Knoten).
+- [x] **ν2** Gewählte Variante: **Execute workflow** → grüner Lauf; „Team-Daten laden“ läuft. Ist alles freigegeben, endet er nach
+  „Übersicht bauen“ ohne Ausgabe (kein Telegram); sonst wie in β2/β3.
+- [x] **ν3** Weiche, andere Variante: in n8n [Overview] → [Data tables] → `Portal_Einstellungen` → `wert` von Hand auf `supabase` →
+  **Execute workflow** → Lauf endet grün nach „Gewählte Variante?“ (keine Ausgabe), „Daten-Auftrag“ läuft **nicht**.
+- [x] **ν4** Weiche, Wahl ungültig: `wert` auf `xyz` → **Execute workflow** → Fehler in „Gewählte Variante?“: „Datenbank-Wahl fehlt oder ist ungültig …“.
+- [x] **ν5** Zurücksetzen: `npm run team:datenbank-wahl` → „n8n: (keine Wahl) → postgre“; `-- zeigen` → beide postgre.
