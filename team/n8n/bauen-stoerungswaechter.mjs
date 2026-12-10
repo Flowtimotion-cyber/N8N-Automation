@@ -3,13 +3,16 @@
 //   postgre:   team/n8n/stoerungswaechter.postgre.workflow.gen.js   (Credential laut docs/team/konfig.js)
 // Start: npm run team:bauen-stoerungswaechter   (schreibt zusätzlich team/n8n/out/stoerungswaechter.<variante>.workflow.json zum Import)
 //
-// Ablauf (täglich 8 Uhr): Chatfragen lesen (n8n-Data-Table Kurs_Chatfragen, wie live) → Störungen erkennen (C_StoerungsWaechter.pruefen,
+// Ablauf (täglich 8 Uhr): Weiche (Datenbank-Wahl lesen → Gewählte Variante?; nur die in docs/team/konfig.js gewählte Variante
+//   läuft weiter, die andere endet still) → Chatfragen lesen (n8n-Data-Table Kurs_Chatfragen, wie live) → Störungen erkennen (C_StoerungsWaechter.pruefen,
 //   Stand in den statischen Daten) → Telegram an Timo → Aufgaben vorbereiten → Aufgabe im Portal anlegen (C_DataBase) → Schreiben prüfen
 // Logik: team/n8n/C_StoerungsWaechter.js. Den Workflow gab es bis 08.12.2026 nur in n8n (aZgKgrnuzjmG9Mjr, live seit 31.10.2026);
 // wörtlich gesichert als team/n8n/stoerungswaechter.supabase.vorlage.json.
 // Neu gegenüber live:
 //   - Von Hand gestartet (Editor) prüft er die Chatfragen der letzten C_StoerungsWaechter.TEST_STUNDEN Stunden und lässt den gemerkten
 //     Stand unberührt (n8n speichert die statischen Daten bei Handstarts ohnehin nicht; live meldete ein Handstart darum nie etwas).
+//   - Weiche: Die nicht gewählte Variante liest nichts und rückt darum auch ihren Stand (letzteId) nicht vor. Wird später zu ihr
+//     zurückgewechselt, prüft ihr erster Lauf alle Fragen seit ihrem letzten eigenen Lauf (auch die, die die andere Variante schon gemeldet hat).
 //   - „Schreiben prüfen“ bricht mit der Meldung der Datenbank ab, so dass der Fehler-Workflow Bescheid gibt (live: Abbruch im HTTP-Knoten).
 // Achtung: Ist die PostgreSQL-Variante veröffentlicht, solange die Supabase-Variante noch läuft, bekommt Timo jede Meldung doppelt
 // (jede Variante merkt sich ihren eigenen Stand). Darum erst beim Umschalten veröffentlichen, bis dahin nur von Hand testen.
@@ -35,8 +38,9 @@ export const EINSTELLUNGEN = { executionOrder: 'v1', availableInMCP: true, timez
 
 // Lage im Editor wie live (neuer Knoten dahinter)
 export const POSITIONEN = {
-	'Täglich 8 Uhr': [0, 0], 'Chatfragen lesen': [224, 0], 'Störungen erkennen': [448, 0], 'Telegram an Timo': [672, 0],
-	'Aufgaben vorbereiten': [896, 0], 'Aufgabe im Portal anlegen': [1120, 0], 'Schreiben prüfen': [1344, 0]
+	'Täglich 8 Uhr': [0, 0], [C_DataBaseKnoten.WEICHE_LESEN]: [224, 0], [C_DataBaseKnoten.WEICHE_PRUEFEN]: [448, 0],
+	'Chatfragen lesen': [672, 0], 'Störungen erkennen': [896, 0], 'Telegram an Timo': [1120, 0],
+	'Aufgaben vorbereiten': [1344, 0], 'Aufgabe im Portal anlegen': [1568, 0], 'Schreiben prüfen': [1792, 0]
 };
 
 const HILFEN = `// ===== Hilfen (team/n8n/bauen-stoerungswaechter.mjs) =====
@@ -54,6 +58,8 @@ export function sdkBauen(kennung, optionen = {}) {
 	const LIB = libFuer(kennung, optionen);
 	const jsQuelle = js => js.startsWith(LIB) ? 'LIB + ' + JSON.stringify(js.slice(LIB.length)) : JSON.stringify(js);
 	const code = (name, js) => `node({ type: 'n8n-nodes-base.code', version: 2, config: { name: ${JSON.stringify(name)}, parameters: { mode: 'runOnceForAllItems', jsCode: ${jsQuelle(LIB + '\n' + js)} } } })`;
+	// Weiche direkt hinter dem Takt (gilt auch beim Handstart): die nicht gewählte Variante liest, meldet und schreibt nichts
+	const weiche = C_DataBaseKnoten.weiche(v.db, ['Täglich 8 Uhr']);
 
 	const JS = {
 		erkennen: `// Neue Fragen im Kurs-Chat auf Störungen und Verbesserungsideen prüfen; der Stand (letzteId) steht in den statischen Daten.
@@ -77,7 +83,7 @@ return [{ json: { geschrieben: A.length } }];`
 	};
 
 	return `// GENERIERT von team/n8n/bauen-stoerungswaechter.mjs (Variante „${kennung}“) – nicht von Hand ändern.
-// ${v.name}. Täglich 8 Uhr: neue Fragen im Kurs-Chat (Data Table Kurs_Chatfragen) auf Störungen und Ideen prüfen,
+// ${v.name}. Täglich 8 Uhr, nur wenn die Datenbank-Wahl „${v.db}“ ist (Weiche): neue Fragen im Kurs-Chat (Data Table Kurs_Chatfragen) auf Störungen und Ideen prüfen,
 // Telegram an Timo, Aufgabe für Claude bzw. Vorschlag im Team-Portal (${v.db === 'supabase' ? 'Supabase' : 'eigenes PostgreSQL'}, C_DataBase).
 // Logik: team/n8n/C_StoerungsWaechter.js.
 import { workflow, node, trigger, expr, newCredential } from '@n8n/workflow-sdk';
@@ -86,6 +92,7 @@ import { workflow, node, trigger, expr, newCredential } from '@n8n/workflow-sdk'
 const LIB = ${JSON.stringify(LIB)};
 
 const takt = trigger({ type: 'n8n-nodes-base.scheduleTrigger', version: 1.3, config: { name: 'Täglich 8 Uhr', parameters: { rule: { interval: [{ field: 'days', triggerAtHour: 8 }] } } } });
+${weiche.kopf}
 const lesen = node({ type: 'n8n-nodes-base.dataTable', version: 1.1, config: { name: 'Chatfragen lesen', alwaysOutputData: true, parameters: { resource: 'row', operation: 'get', dataTableId: { __rl: true, mode: 'id', value: '${C_StoerungsWaechter.CHATFRAGEN}', cachedResultName: 'Kurs_Chatfragen' }, returnAll: true } } });
 const erkennen = ${code('Störungen erkennen', JS.erkennen)};
 const telegram = node({ type: 'n8n-nodes-base.telegram', version: 1.2, config: { name: 'Telegram an Timo', onError: 'continueRegularOutput', parameters: { resource: 'message', operation: 'sendMessage', chatId: '${TELEGRAM_CHAT}', text: expr('{{ $json.text }}'), additionalFields: { appendAttribution: false } }, credentials: { telegramApi: newCredential('Telegram Dialyse') } } });
@@ -94,7 +101,7 @@ const anlegen = ${C_DataBaseKnoten.db(v.db, 'Aufgabe im Portal anlegen', '$json.
 const pruefen = ${code('Schreiben prüfen', JS.pruefen)};
 
 export default workflow('${v.kennung}', '${v.name}')
-	.add(takt).to(lesen).to(erkennen).to(telegram).to(vorbereiten).to(anlegen).to(pruefen);
+	.add(takt).to(${weiche.kette}).to(lesen).to(erkennen).to(telegram).to(vorbereiten).to(anlegen).to(pruefen);
 `;
 }
 

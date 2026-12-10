@@ -4,6 +4,7 @@
 //      in vm mit denselben zufälligen Chatfragen, demselben Stand, derselben Zeit und demselben Zufall wie C_StoerungsWaechter.pruefen.
 //   2. Workflow im Simulator: PostgreSQL (PGlite: team_aufgaben, team_aufgaben_verlauf, team_vorschlaege) und Supabase (Aufrufe);
 //      zeitgesteuert (Stand in den statischen Daten) und von Hand gestartet (letzte TEST_STUNDEN Stunden).
+//   3. Weiche: nur die gewählte Variante läuft (die andere liest, meldet und schreibt nichts, Stand bleibt), fehlende Wahl bricht ab.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
@@ -117,9 +118,12 @@ const CHAT = [
 	{ id: 13, frage: 'Ein Vorschlag: größere Schrift', antwort: 'Gute Idee!', teilnehmer_id: 't_ben', name: 'Ben Beispiel', kurs: 'Modul 1.3', schritt: 'Level 2', zeitpunkt: vorStd(0.5) }
 ];
 
-const simulieren = (wf, { zeilen, statisch, modus = 'production', datenbank, antworten = {} }) => ausfuehren(wf, {
+// Datenbank-Wahl für die Weiche (C_DataBaseKnoten.weiche); Standard: die Variante des Workflows (w)
+const WAHL = w => ({ 'Datenbank-Wahl lesen': () => [{ id: 1, schluessel: 'DATENBANK', wert: w }] });
+const ohneWahl = L => L.filter(a => a.knoten !== 'Datenbank-Wahl lesen');
+const simulieren = (wf, { zeilen, statisch, modus = 'production', datenbank, antworten = {}, w = datenbank ? 'postgre' : 'supabase' }) => ausfuehren(wf, {
 	start: START, datenbank,
-	antworten: { 'Chatfragen lesen': () => zeilen, ...antworten },
+	antworten: { ...WAHL(w), 'Chatfragen lesen': () => zeilen, ...antworten },
 	kontext: { $getWorkflowStaticData: () => statisch, $execution: { mode: modus } }
 });
 
@@ -137,7 +141,7 @@ test('Workflow PostgreSQL (PGlite): erster Lauf nur Startpunkt, dann Aufgabe + V
 	const statisch = {};
 	let r = await simulieren(wf, { zeilen: CHAT.slice(0, 1), statisch, datenbank });
 	assert.deepEqual(statisch, { letzteId: 10 });
-	assert.deepEqual(r.anfragen.filter(a => a.knoten !== 'Chatfragen lesen'), []);
+	assert.deepEqual(ohneWahl(r.anfragen).filter(a => a.knoten !== 'Chatfragen lesen'), []);
 
 	// Zweiter Lauf: Störung von Anna, Idee von Ben
 	r = await simulieren(wf, { zeilen: CHAT, statisch, datenbank });
@@ -157,10 +161,10 @@ test('Workflow PostgreSQL (PGlite): erster Lauf nur Startpunkt, dann Aufgabe + V
 
 	// Dritter Lauf ohne neue Zeilen: nichts
 	r = await simulieren(wf, { zeilen: CHAT, statisch, datenbank });
-	assert.deepEqual(r.anfragen.map(a => a.knoten), ['Chatfragen lesen']);
+	assert.deepEqual(ohneWahl(r.anfragen).map(a => a.knoten), ['Chatfragen lesen']);
 	// Leere Tabelle (alwaysOutputData → ein leeres Item): nichts, Stand bleibt
 	r = await simulieren(wf, { zeilen: [], statisch, datenbank });
-	assert.deepEqual([r.anfragen.map(a => a.knoten), statisch], [['Chatfragen lesen'], { letzteId: 13 }]);
+	assert.deepEqual([ohneWahl(r.anfragen).map(a => a.knoten), statisch], [['Chatfragen lesen'], { letzteId: 13 }]);
 
 	// Handstart: Fragen der letzten 2 Stunden, Stand bleibt unberührt
 	const hand = { letzteId: 13 };
@@ -187,4 +191,20 @@ test('Workflow Supabase: POST je Op wie vorher, echte Datei gesperrt', async () 
 	assert.deepEqual(post.map(([m, u, p, b]) => [m, u, p, ohneIds(b)]), ops.map(o => ['POST', 'https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/' + o.pfad, 'return=minimal', ohneIds(o.body)]));
 	assert.equal(post[1][3].aufgabe_id, aufgabe.aufgabe_id, 'Verlauf gehört zur Aufgabe');
 	await assert.rejects(simulieren(workflowLaden(pfad('../n8n/' + VARIANTEN.supabase.gen)), { zeilen: CHAT, statisch: { letzteId: 10 }, antworten }), /VORLÄUFIG gesperrt/);
+});
+
+test('Weiche: nur die gewählte Variante liest, meldet und schreibt; Stand bleibt; fehlende Wahl bricht ab', async () => {
+	const TMP = mkdtempSync(join(tmpdir(), 'stoerungswaechter-weiche-'));
+	writeFileSync(join(TMP, 'sb.gen.js'), sdkBauen('supabase', { ungetestetErlauben: true }));
+	const nieDatenbank = async () => { throw new Error('Datenbank darf nicht gefragt werden'); };
+	const antworten = { 'Aufgabe im Portal anlegen': () => [{ statusCode: 201, body: '' }] };
+	for (const [wf, eigene, andere] of [[workflowLaden(join(TMP, 'sb.gen.js')), 'supabase', 'postgre'], [workflowLaden(pfad('../n8n/' + VARIANTEN.postgre.gen)), 'postgre', 'supabase']]) {
+		const statisch = { letzteId: 10 };
+		const still = await simulieren(wf, { zeilen: CHAT, statisch, datenbank: nieDatenbank, antworten, w: andere });
+		assert.deepEqual([still.anfragen.map(a => a.knoten), statisch], [['Datenbank-Wahl lesen'], { letzteId: 10 }], eigene + ' bei Wahl ' + andere);
+		await assert.rejects(simulieren(wf, { zeilen: CHAT, statisch, datenbank: nieDatenbank, antworten: { ...antworten, 'Datenbank-Wahl lesen': () => [] } }), /Datenbank-Wahl fehlt/);
+	}
+	const statisch = { letzteId: 13 };
+	const weiter = await simulieren(workflowLaden(join(TMP, 'sb.gen.js')), { zeilen: CHAT, statisch, antworten, w: 'supabase' });
+	assert.deepEqual(weiter.anfragen.map(a => a.knoten), ['Datenbank-Wahl lesen', 'Chatfragen lesen']);
 });

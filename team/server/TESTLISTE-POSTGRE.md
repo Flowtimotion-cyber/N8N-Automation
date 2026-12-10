@@ -806,3 +806,28 @@ Vorher:
   **Execute workflow** → Lauf endet grün nach „Gewählte Variante?“ (keine Ausgabe), „Daten-Auftrag“ läuft **nicht**.
 - [x] **λ4** Weiche, Wahl ungültig: `wert` auf `xyz` → **Execute workflow** → Fehler in „Gewählte Variante?“: „Datenbank-Wahl fehlt oder ist ungültig …“.
 - [x] **λ5** Zurücksetzen: `npm run team:datenbank-wahl` → „n8n: (keine Wahl) → postgre“; `-- zeigen` → beide postgre.
+
+## μ. Datenbank-Weiche im „Störungswächter“ (PostgreSQL-Variante)
+
+Hinter dem Takt „Täglich 8 Uhr“ steht jetzt die Weiche („Datenbank-Wahl lesen“ → „Gewählte Variante?“): Ist die andere Variante gewählt,
+endet der Lauf still, ohne Chatfragen zu lesen, zu melden oder zu schreiben. Der Workflow bleibt wie in α **unveröffentlicht**; getestet
+wird mit **Execute workflow**. Von Hand gestartet prüft er die Chatfragen der letzten 2 Stunden aus der **echten** Tabelle Kurs_Chatfragen:
+Hat dort in dieser Zeit jemand eine Störung oder Idee geschrieben, bekommt Timo ein Telegram und in portal_dev entsteht eine Aufgabe bzw. ein Vorschlag.
+Hinweis: Die nicht gewählte Variante rückt ihren gemerkten Stand nicht vor; wird später zu ihr zurückgewechselt, prüft ihr erster
+zeitgesteuerter Lauf alle Fragen seit ihrem letzten eigenen Lauf.
+
+Vorher:
+1. `npm run team:datenbank-wahl -- zeigen` → „n8n: postgre   konfig.js: postgre“.
+2. n8n: `team/n8n/out/stoerungswaechter.postgre.workflow.json` importieren und den **bestehenden** Workflow
+   „KURS: Störungswächter (Chat → Telegram + Portal-Aufgabe, PostgreSQL)“ ersetzen; Zugänge und Data Table wie in α „Vorher 1“ prüfen.
+   Danach „…“ → [Settings] (der Import übernimmt die Einstellungen nicht, siehe Hinweis oben): Timezone „Europe/Berlin“, Error Workflow
+   „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“ → [Save]. **Nicht** Publish.
+   (Den Live-Workflow „KURS: Störungswächter (Chat → Telegram + Portal-Aufgabe)“ nicht anfassen.)
+
+- [x] **μ1** Aufbau: „Täglich 8 Uhr“ → „Datenbank-Wahl lesen“ → „Gewählte Variante?“ → „Chatfragen lesen“ → … (9 Knoten).
+- [x] **μ2** Gewählte Variante: **Execute workflow** → grüner Lauf; „Chatfragen lesen“ läuft. Ohne neue Störungen/Ideen der letzten 2 Stunden
+  endet er nach „Störungen erkennen“ ohne Ausgabe (kein Telegram); sonst wie in α2–α5 (danach wie α6 aufräumen).
+- [x] **μ3** Weiche, andere Variante: in n8n [Overview] → [Data tables] → `Portal_Einstellungen` → `wert` von Hand auf `supabase` →
+  **Execute workflow** → Lauf endet grün nach „Gewählte Variante?“ (keine Ausgabe), „Chatfragen lesen“ läuft **nicht**.
+- [x] **μ4** Weiche, Wahl ungültig: `wert` auf `xyz` → **Execute workflow** → Fehler in „Gewählte Variante?“: „Datenbank-Wahl fehlt oder ist ungültig …“.
+- [x] **μ5** Zurücksetzen: `npm run team:datenbank-wahl` → „n8n: (keine Wahl) → postgre“; `-- zeigen` → beide postgre.
