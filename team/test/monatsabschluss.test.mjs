@@ -3,6 +3,7 @@
 //   1. Gleichheit mit dem Live-Workflow vom 31.10.2026 (team/n8n/monatsabschluss.supabase.vorlage.json): „Monat prüfen“ läuft in vm mit
 //      denselben zufälligen Portaldaten und Zeiten (Tag 1–12, auch im Januar und um Mitternacht) wie C_Monatsabschluss.pruefen.
 //   2. Workflow im Simulator: PostgreSQL (PGlite: team_laden, team_abrechnung) und Supabase (Aufrufe); WhatsApp bleibt aus.
+//   3. Weiche: nur die gewählte Variante läuft (die andere liest, speichert und sendet nichts), fehlende Wahl bricht ab.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
@@ -92,6 +93,8 @@ test('Eingebetteter Code läuft ohne URL und require, n8n-Dateien sind aktuell, 
 // ===== Workflow im Simulator =====
 const START = 'Täglich 8 Uhr (Tag 1–10)';
 const AM_8_12 = Date.parse('2026-12-08T07:00:00Z');
+// Datenbank-Wahl für die Weiche (C_DataBaseKnoten.weiche)
+const WAHL = w => ({ 'Datenbank-Wahl lesen': () => [{ id: 1, schluessel: 'DATENBANK', wert: w }] });
 
 test('Workflow PostgreSQL (PGlite): Abschluss speichern, Hinweis bei offenen Zeiten, nichts doppelt, nach Tag 10 nichts, Fehler: Abbruch', async t => {
 	let PGlite, pgcrypto;
@@ -108,7 +111,7 @@ test('Workflow PostgreSQL (PGlite): Abschluss speichern, Hinweis bei offenen Zei
 			('z3', 'm_anna', '2026-11-20', 600, '2026-W47', 'freigegeben'), ('z4', 'm_ben', '2026-11-12', 120, '2026-W46', 'eingereicht'),
 			('z5', 'm_ben', '2026-12-01', 60, '2026-W49', 'offen');`);
 	const wf = workflowLaden(pfad('../n8n/' + VARIANTEN.postgre.gen));
-	const lauf = (jetzt = AM_8_12) => ausfuehren(wf, { start: START, antworten: {}, kontext: { Date: festeZeit(jetzt) }, datenbank: async (sql, params) => (await pg.query(sql, params)).rows });
+	const lauf = (jetzt = AM_8_12) => ausfuehren(wf, { start: START, antworten: WAHL('postgre'), kontext: { Date: festeZeit(jetzt) }, datenbank: async (sql, params) => (await pg.query(sql, params)).rows });
 	const telegramm = r => r.anfragen.filter(a => a.knoten === 'Telegram an Timo (bis WhatsApp läuft)');
 	const abrechnung = async () => (await pg.query('select abrechnung_id, soll_min, gearbeitet_min, ausgezahlt_min, konto_vorher_min, konto_nachher_min, eintraege, erstellt_von from team_abrechnung order by 1')).rows;
 	const PORTAL = M.PORTAL + '2026-11';
@@ -143,7 +146,7 @@ test('Workflow PostgreSQL (PGlite): Abschluss speichern, Hinweis bei offenen Zei
 	// Speichern scheitert: Abbruch mit Grund, kein Telegram „Abgeschlossen“
 	await pg.exec(`delete from team_abrechnung where abrechnung_id = 'm_ben_2026-11'; alter table team_abrechnung add constraint test_kaputt check (gearbeitet_min < 0) not valid`);
 	let gesendet = 0;
-	await assert.rejects(ausfuehren(wf, { start: START, antworten: { 'Telegram an Timo (bis WhatsApp läuft)': () => [{ ok: !!++gesendet }] }, kontext: { Date: festeZeit(AM_8_12) },
+	await assert.rejects(ausfuehren(wf, { start: START, antworten: { ...WAHL('postgre'), 'Telegram an Timo (bis WhatsApp läuft)': () => [{ ok: !!++gesendet }] }, kontext: { Date: festeZeit(AM_8_12) },
 		datenbank: async (sql, params) => (await pg.query(sql, params)).rows }), /Abschlüsse speichern \(m_ben_2026-11\): .*test_kaputt/);
 	assert.equal(gesendet, 0);
 });
@@ -155,7 +158,7 @@ test('Workflow Supabase: rpc/team_laden und POST team_abrechnung je Abschluss, e
 		mitglieder: [{ mitglied_id: 'm_a', name: 'A', vertrag_std: 10 }, { mitglied_id: 'm_b', name: 'B', vertrag_std: 5 }],
 		zeiten: [{ zeit_id: 'z1', mitglied_id: 'm_a', datum: '2026-11-02', minuten: 700, status: 'freigegeben' }, { zeit_id: 'z2', mitglied_id: 'm_b', datum: '2026-11-03', minuten: 60, status: 'freigegeben' }]
 	};
-	const antworten = { 'Team-Daten laden': () => [D], 'Abschlüsse speichern': () => [{ statusCode: 201, body: '' }] };
+	const antworten = { ...WAHL('supabase'), 'Team-Daten laden': () => [D], 'Abschlüsse speichern': () => [{ statusCode: 201, body: '' }] };
 	const r = await ausfuehren(workflowLaden(join(TMP, 'sb.gen.js')), { start: START, antworten, kontext: { Date: festeZeit(AM_8_12) } });
 	const e = M.pruefen(D, AM_8_12);
 	assert.deepEqual(r.anfragen.filter(a => a.methode).map(a => [a.knoten, a.methode, a.url.replace(/^.*\/rest\/v1\//, ''), a.methode === 'POST' && a.prefer, a.body && JSON.parse(a.body)]), [
@@ -165,4 +168,20 @@ test('Workflow Supabase: rpc/team_laden und POST team_abrechnung je Abschluss, e
 	]);
 	assert.deepEqual(r.anfragen.filter(a => a.chatId).map(a => a.text), [e.text]);
 	await assert.rejects(ausfuehren(workflowLaden(pfad('../n8n/' + VARIANTEN.supabase.gen)), { start: START, antworten, kontext: { Date: festeZeit(AM_8_12) } }), /VORLÄUFIG gesperrt/);
+});
+
+test('Weiche: nur die gewählte Variante liest, speichert und sendet, fehlende Wahl bricht ab', async () => {
+	const TMP = mkdtempSync(join(tmpdir(), 'monatsabschluss-weiche-'));
+	writeFileSync(join(TMP, 'sb.gen.js'), sdkBauen('supabase', { ungetestetErlauben: true }));
+	const nieDatenbank = async () => { throw new Error('Datenbank darf nicht gefragt werden'); };
+	const D = { mitglieder: [{ mitglied_id: 'm_a', name: 'A', vertrag_std: 10 }], zeiten: [{ zeit_id: 'z1', mitglied_id: 'm_a', datum: '2026-11-02', minuten: 700, status: 'freigegeben' }] };
+	const daten = { 'Team-Daten laden': () => [D], 'Abschlüsse speichern': () => [{ statusCode: 201, body: '' }] };
+	const kontext = { Date: festeZeit(AM_8_12) };
+	for (const [wf, eigene, andere] of [[workflowLaden(join(TMP, 'sb.gen.js')), 'supabase', 'postgre'], [workflowLaden(pfad('../n8n/' + VARIANTEN.postgre.gen)), 'postgre', 'supabase']]) {
+		const still = await ausfuehren(wf, { start: START, antworten: { ...WAHL(andere), ...daten }, kontext, datenbank: nieDatenbank });
+		assert.deepEqual(still.anfragen.map(a => a.knoten), ['Datenbank-Wahl lesen'], eigene + ' bei Wahl ' + andere);
+		await assert.rejects(ausfuehren(wf, { start: START, antworten: { 'Datenbank-Wahl lesen': () => [], ...daten }, kontext, datenbank: nieDatenbank }), /Datenbank-Wahl fehlt/);
+	}
+	const weiter = await ausfuehren(workflowLaden(join(TMP, 'sb.gen.js')), { start: START, antworten: { ...WAHL('supabase'), ...daten }, kontext });
+	assert.deepEqual(weiter.anfragen.slice(0, 2).map(a => a.knoten), ['Datenbank-Wahl lesen', 'Team-Daten laden']);
 });

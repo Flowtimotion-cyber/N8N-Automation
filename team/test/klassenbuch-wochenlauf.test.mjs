@@ -2,6 +2,7 @@
 // „Klassenbuch – Wochenlauf (Produktiv)“). Start: npm run test:team:klassenbuch-wochenlauf
 //   1. Datenbankteil im Simulator mit PGlite: dieselben Zeilen und dieselbe Fehlerform ({ error }) wie vorher die Supabase-Abfragen.
 //   2. Umbau: nur die zwei Supabase-Leseknoten werden ersetzt, alles andere bleibt; Testfassung ohne Zeitplan und ohne Notion-Schreiben.
+//   3. Weiche hinter den Auslösern in allen Fassungen (auch Supabase = Live plus Weiche); im Simulator endet die nicht gewählte Variante still.
 //   Liegt der Live-Workflow lokal vor (team/n8n/out/klassenbuch-wochenlauf.live.json, nicht im Repo), laufen zusätzlich
 //   „Kursgruppen & Dozent“ (Code wie live) mit den PostgreSQL-Zeilen und der Umbau des echten Workflows.
 import { test } from 'node:test';
@@ -9,11 +10,12 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { C_KlassenbuchTeam } from '../n8n/C_KlassenbuchTeam.js';
-import { sdkBauen, umbauen, TEIL, LIVE, ERSETZT, NOTION_SCHREIBEN } from '../n8n/bauen-klassenbuch-wochenlauf.mjs';
+import { sdkBauen, umbauen, mitWeiche, TEIL, LIVE, ERSETZT, NOTION_SCHREIBEN } from '../n8n/bauen-klassenbuch-wochenlauf.mjs';
+import { C_DataBaseKnoten } from '../n8n/C_DataBaseKnoten.mjs';
 import { sdkNachJson } from '../n8n/bauen-testkopien.mjs';
 import { FEHLER_WORKFLOW_PG } from '../n8n/bauen-social-hintergrund.mjs';
 import { schemaText } from '../server/pg-schema.mjs';
-import { workflowLaden, ausfuehren } from './n8n-simulator.mjs';
+import { workflowLaden, ausfuehren, simulierbar } from './n8n-simulator.mjs';
 
 const pfad = rel => new URL(rel, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 const GEN = pfad('../n8n/' + TEIL.gen);
@@ -110,16 +112,36 @@ const ERSATZ = {
 	}
 };
 
+// Weiche: alle Auslöser → Datenbank-Wahl lesen → Gewählte Variante? (Code für kennung) → bisheriges Ziel der Auslöser; alles rechts der
+// Auslöser um zwei Spalten verschoben
+const L_ = C_DataBaseKnoten.WEICHE_LESEN, P_ = C_DataBaseKnoten.WEICHE_PRUEFEN;
+const istAusloeser = x => /\.(scheduleTrigger|manualTrigger)$/.test(x.type);
+const weichePruefen = (alt, neu, kennung) => {
+	const name = n => neu.nodes.find(x => x.name === n);
+	const ausloeser = neu.nodes.filter(istAusloeser);
+	assert.ok(ausloeser.length > 0);
+	for (const t of ausloeser) assert.deepEqual(neu.connections[t.name], { main: [[{ node: L_, type: 'main', index: 0 }]] }, t.name + ' → Weiche');
+	assert.deepEqual(neu.connections[L_], { main: [[{ node: P_, type: 'main', index: 0 }]] });
+	assert.deepEqual(neu.connections[P_], alt.connections[alt.nodes.find(istAusloeser).name], 'Weiche → bisheriges Ziel');
+	assert.equal(name(P_).parameters.jsCode, C_DataBaseKnoten.weicheJs(kennung, ausloeser.map(t => t.name)));
+	const xMax = Math.max(...alt.nodes.filter(istAusloeser).map(t => t.position[0]));
+	for (const k of alt.nodes) {
+		const n = name(k.name);
+		if (n && !ERSETZT.includes(k.name)) assert.deepEqual(n.position, k.position[0] > xMax ? [k.position[0] + 448, k.position[1]] : k.position, k.name + ': Lage');
+	}
+};
+const ohneLage = x => { const c = JSON.parse(JSON.stringify(x)); delete c.disabled; delete c.webhookId; delete c.position; return c; };
+
 const umbauPruefen = (alt, neu, test) => {
 	const name = n => neu.nodes.find(x => x.name === n);
+	weichePruefen(alt, neu, 'postgre');
 	// Unverändert: alle anderen Knoten (bis auf ausgeschaltete Notion-Schreibknoten im Test) und ihre Verbindungen
 	for (const k of alt.nodes.filter(x => !ERSETZT.includes(x.name))) {
 		if (test && k.type === 'n8n-nodes-base.scheduleTrigger') { assert.equal(name(k.name), undefined, 'Test ohne Zeitplan'); continue; }
 		const n = name(k.name);
-		const ohne = x => { const c = JSON.parse(JSON.stringify(x)); delete c.disabled; delete c.webhookId; return c; };
-		assert.deepEqual(ohne(n), ohne(k), k.name + ' unverändert');
+		assert.deepEqual(ohneLage(n), ohneLage(k), k.name + ' unverändert');
 		assert.equal(!!n.disabled, test && NOTION_SCHREIBEN.includes(k.name) ? true : !!k.disabled, k.name + ': ausgeschaltet?');
-		if (k.name !== 'Konfiguration' && alt.connections[k.name]) assert.deepEqual(neu.connections[k.name], alt.connections[k.name], k.name + ': Verbindungen');
+		if (k.name !== 'Konfiguration' && !istAusloeser(k) && alt.connections[k.name]) assert.deepEqual(neu.connections[k.name], alt.connections[k.name], k.name + ': Verbindungen');
 	}
 	// Neu: Konfiguration → Team-Auftrag → beide Leseknoten (Postgres) → Zusammenführen an denselben Eingängen
 	const konf = neu.connections['Konfiguration'].main[0].map(c => c.node);
@@ -133,7 +155,7 @@ const umbauPruefen = (alt, neu, test) => {
 	assert.equal(name('Team-Auftrag').type, 'n8n-nodes-base.code');
 	assert.doesNotMatch(JSON.stringify(neu), /supabase\.co|supabaseApi/);
 	assert.equal(neu.settings.errorWorkflow, FEHLER_WORKFLOW_PG);
-	assert.equal(neu.nodes.length, alt.nodes.length + 1 - (test ? alt.nodes.filter(x => x.type === 'n8n-nodes-base.scheduleTrigger').length : 0));
+	assert.equal(neu.nodes.length, alt.nodes.length + 3 - (test ? alt.nodes.filter(x => x.type === 'n8n-nodes-base.scheduleTrigger').length : 0));
 	assert.equal(neu.name, (test ? 'TEST: ' : '') + alt.name.replace(/\)$/, ', PostgreSQL)'));
 };
 
@@ -147,6 +169,34 @@ test('Umbau: nur die zwei Supabase-Leseknoten ersetzt; Testfassung ohne Zeitplan
 	assert.throws(() => umbauen(anders, teil), /nicht mehr der Supabase-Leseknoten/);
 	anders.nodes = anders.nodes.filter(x => x.name !== 'Kursgruppen anlegen' && x.name !== 'Klassenbuch anlegen');
 	assert.throws(() => umbauen(anders, teil), /Knoten fehlen im Live-Workflow: Klassenbuch anlegen/);
+});
+
+// Supabase-Fassung: Live plus Weiche, sonst nichts
+const supabasePruefen = (alt, neu) => {
+	weichePruefen(alt, neu, 'supabase');
+	assert.equal(neu.nodes.length, alt.nodes.length + 2);
+	for (const k of alt.nodes) assert.deepEqual(ohneLage(neu.nodes.find(x => x.name === k.name)), ohneLage(k), k.name + ' unverändert');
+	for (const [von, aus] of Object.entries(alt.connections)) if (!istAusloeser(alt.nodes.find(x => x.name === von))) assert.deepEqual(neu.connections[von], aus, von);
+	assert.deepEqual([neu.name, neu.settings], [alt.name, alt.settings]);
+};
+
+test('Supabase-Fassung: Live plus Weiche; Weiche im Simulator', async () => {
+	supabasePruefen(ERSATZ, mitWeiche(ERSATZ));
+	// Simulator: nicht gewählte Variante endet still nach der Weiche (Zeitplan und Handstart), fehlende Wahl bricht ab
+	const teil = sdkNachJson(GEN, {});
+	const WAHL = w => ({ [L_]: () => [{ id: 1, schluessel: 'DATENBANK', wert: w }] });
+	for (const [wf, andere] of [[simulierbar(mitWeiche(ERSATZ)), 'postgre'], [simulierbar(umbauen(ERSATZ, teil)), 'supabase']]) {
+		for (const start of ['Freitag 16:30', 'Manuell testen']) {
+			const still = await ausfuehren(wf, { start, antworten: WAHL(andere), datenbank: async () => { throw new Error('Datenbank darf nicht gefragt werden'); } });
+			assert.deepEqual(still.anfragen.map(a => a.knoten), [L_], start + ' bei Wahl ' + andere);
+			assert.equal(still.ende, P_);
+		}
+		await assert.rejects(ausfuehren(wf, { start: 'Freitag 16:30', antworten: { [L_]: () => [] } }), /Datenbank-Wahl fehlt/);
+	}
+});
+
+test('Live-Workflow (nur lokal): Supabase-Fassung = Live plus Weiche', { skip: !LIVE_DA && 'team/n8n/out/klassenbuch-wochenlauf.live.json fehlt' }, () => {
+	supabasePruefen(live(), mitWeiche(live()));
 });
 
 test('Live-Workflow (nur lokal): Umbau des echten Workflows', { skip: !LIVE_DA && 'team/n8n/out/klassenbuch-wochenlauf.live.json fehlt' }, () => {

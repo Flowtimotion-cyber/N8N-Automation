@@ -16,6 +16,23 @@
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
+// n8n-JSON → Struktur, die der Simulator ausführt (wie workflowLaden: knoten mit weiter/faelle)
+export function simulierbar(wf) {
+	const knoten = new Map();
+	const wert = v => typeof v === 'string' && v.startsWith('=') ? { ausdruck: v.slice(1) } : (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, wert(x)])) : v);
+	for (const n of wf.nodes) {
+		const { name, type, typeVersion, parameters, ...rest } = n;
+		knoten.set(name, { name, type, version: typeVersion, config: { name, parameters: wert(parameters), ...rest }, weiter: [], faelle: [] });
+	}
+	for (const [von, c] of Object.entries(wf.connections)) {
+		const n = knoten.get(von);
+		const aus = (c.main || []).map(a => (a || []).map(z => knoten.get(z.node)));
+		if (/\.(if|switch|splitInBatches)$/.test(n.type)) aus.forEach((a, i) => { n.faelle[i] = a[0]; });
+		else n.weiter.push(...(aus[0] || []));
+	}
+	return { name: wf.name, knoten };
+}
+
 export function workflowLaden(datei) {
 	const quelle = readFileSync(datei, 'utf8').replace(/\r\n/g, '\n')
 		.replace(/^import .*from '@n8n\/workflow-sdk';$/m, '')

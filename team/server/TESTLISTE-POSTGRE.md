@@ -853,3 +853,56 @@ Vorher:
   **Execute workflow** → Lauf endet grün nach „Gewählte Variante?“ (keine Ausgabe), „Daten-Auftrag“ läuft **nicht**.
 - [x] **ν4** Weiche, Wahl ungültig: `wert` auf `xyz` → **Execute workflow** → Fehler in „Gewählte Variante?“: „Datenbank-Wahl fehlt oder ist ungültig …“.
 - [x] **ν5** Zurücksetzen: `npm run team:datenbank-wahl` → „n8n: (keine Wahl) → postgre“; `-- zeigen` → beide postgre.
+
+## ξ. Datenbank-Weiche im „Monatsabschluss Arbeitszeit“ (PostgreSQL-Variante)
+
+Hinter dem Takt „Täglich 8 Uhr (Tag 1–10)“ steht jetzt die Weiche („Datenbank-Wahl lesen“ → „Gewählte Variante?“): Ist die andere Variante
+gewählt, endet der Lauf still, ohne zu lesen, zu speichern oder zu senden. Der Workflow bleibt wie in γ **unveröffentlicht**; getestet wird
+mit **Execute workflow**. Am 1.–10. eines Monats prüft der Lauf den Vormonat wirklich: Fehlen noch Freigaben oder ist jemand abzuschließen,
+bekommt Timo eine **echte Telegram-Nachricht** (nach γ7 ist der November für Clara und Dan abgeschlossen → keine Nachricht).
+
+Vorher:
+1. `npm run team:datenbank-wahl -- zeigen` → „n8n: postgre   konfig.js: postgre“.
+2. n8n: `team/n8n/out/monatsabschluss.postgre.workflow.json` importieren und den **bestehenden** Workflow
+   „TEAM: Monatsabschluss Arbeitszeit (PostgreSQL)“ ersetzen; Zugänge wie in γ „Vorher 1“ prüfen. Danach „…“ → [Settings]
+   (der Import übernimmt die Einstellungen nicht, siehe Hinweis oben): Timezone „Europe/Berlin“, Error Workflow
+   „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“ → [Save]. **Nicht** Publish.
+   (Den Live-Workflow „TEAM: Monatsabschluss Arbeitszeit“ nicht anfassen.)
+
+- [x] **ξ1** Aufbau: „Täglich 8 Uhr (Tag 1–10)“ → „Datenbank-Wahl lesen“ → „Gewählte Variante?“ → „Daten-Auftrag“ → … (12 Knoten).
+- [x] **ξ2** Gewählte Variante: **Execute workflow** → grüner Lauf; „Team-Daten laden“ läuft. Ist nichts zu tun (oder nach Tag 10),
+  endet er nach „Monat prüfen“ ohne Ausgabe (kein Telegram); sonst wie in γ3/γ4.
+- [x] **ξ3** Weiche, andere Variante: in n8n [Overview] → [Data tables] → `Portal_Einstellungen` → `wert` von Hand auf `supabase` →
+  **Execute workflow** → Lauf endet grün nach „Gewählte Variante?“ (keine Ausgabe), „Daten-Auftrag“ läuft **nicht**.
+- [x] **ξ4** Weiche, Wahl ungültig: `wert` auf `xyz` → **Execute workflow** → Fehler in „Gewählte Variante?“: „Datenbank-Wahl fehlt oder ist ungültig …“.
+- [x] **ξ5** Zurücksetzen: `npm run team:datenbank-wahl` → „n8n: (keine Wahl) → postgre“; `-- zeigen` → beide postgre.
+
+## ο. Datenbank-Weiche im „Klassenbuch – Wochenlauf“ (Testfassung PostgreSQL)
+
+Hinter den Auslösern („Freitag 16:30“, „Manuell testen“) steht jetzt in allen Fassungen die Weiche („Datenbank-Wahl lesen“ →
+„Gewählte Variante?“) vor „Konfiguration“. `npm run team:bauen-klassenbuch-wochenlauf` baut aus der lokalen Live-Datei jetzt **drei** Dateien:
+die beiden aus δ (beide mit Weiche „postgre“) und neu `…supabase.workflow.json` = Live-Workflow plus Weiche „supabase“ (für das Umschalten
+später; erst dann importieren). Getestet wird wie in δ mit der **Testfassung** (ohne Zeitplan, Notion-Schreibknoten aus).
+
+Vorher:
+1. `npm run team:datenbank-wahl -- zeigen` → „n8n: postgre   konfig.js: postgre“.
+2. n8n: neuen Workflow anlegen, `team/n8n/out/klassenbuch-wochenlauf.postgre-test.workflow.json` importieren und ihn von Hand
+   „TEST: Klassenbuch – Wochenlauf (Produktiv, PostgreSQL)“ nennen (der Import übernimmt den Namen aus der Datei nicht; seit 10.12.2026:
+   L5HbvSu0WixFfie1). Zugänge wie in δ „Vorher 1“ prüfen. Danach „…“ → [Settings]: Timezone „Europe/Berlin“, Error Workflow
+   „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“ → [Save]. **Nicht** Publish. (Den Live-Workflow „Klassenbuch – Wochenlauf (Produktiv)“ nicht anfassen.)
+3. **Pflicht vor jedem Execute:** 23 Knoten, „Klassenbuch aktualisieren“, „Klassenbuch anlegen“ und „Kursgruppen ergänzen“ **ausgegraut**.
+   Sonst nicht starten – die Produktivfassung schreibt ins echte Notion-Klassenbuch.
+
+> **Vorfall 10.12.2026:** Der erste Versuch lief versehentlich mit der **Produktivfassung** im Workflow „Klassenbuch – Wochenlauf (Produktiv,
+> PostgreSQL)“ (ROg3ELB2zHiq8Psr, darin lag am 08.12. bei δ die Testfassung; der Name stammte nicht aus der Datei). Zwei Läufe (210449, 210463)
+> schrieben ins echte Klassenbuch: Zeilen 07.12. und 08.12. angelegt (07.12. mit Dozent „Ben Beispiel“ aus portal_dev – **falsch**),
+> Kursgruppen und Dozent „Timo“ bei 03.12./04.12. ergänzt, Anwesenheit der vier Tage neu geschrieben (gleiche Werte). Korrektur in Notion
+> durch Timo (Kurt hat nur Gastzugang). ROg3 enthält weiter die Produktivfassung (mit Weiche) für das spätere Umschalten: **nicht von Hand starten**.
+
+- [x] **ο1** Aufbau: „Manuell testen“ → „Datenbank-Wahl lesen“ → „Gewählte Variante?“ → „Konfiguration“ → … (23 Knoten).
+- [x] **ο2** Gewählte Variante: **Execute workflow** → alle aktiven Knoten grün wie in δ2; „Kursgruppen & Dozent“ liefert die Kurstage
+  der letzten 7 Tage (Dozent wie in δ3, sofern Bens Eintrag noch im Zeitraum liegt). Notion-Klassenbuch unverändert.
+- [x] **ο3** Weiche, andere Variante: in n8n [Overview] → [Data tables] → `Portal_Einstellungen` → `wert` von Hand auf `supabase` →
+  **Execute workflow** → Lauf endet grün nach „Gewählte Variante?“ (keine Ausgabe), „Konfiguration“ läuft **nicht**.
+- [x] **ο4** Weiche, Wahl ungültig: `wert` auf `xyz` → **Execute workflow** → Fehler in „Gewählte Variante?“: „Datenbank-Wahl fehlt oder ist ungültig …“.
+- [x] **ο5** Zurücksetzen: `npm run team:datenbank-wahl` → „n8n: (keine Wahl) → postgre“; `-- zeigen` → beide postgre.

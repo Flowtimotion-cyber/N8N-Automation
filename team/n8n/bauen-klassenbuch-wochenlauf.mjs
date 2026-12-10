@@ -9,7 +9,11 @@
 //   - lokal:    team/n8n/out/klassenbuch-wochenlauf.live.json (Live-Stand, git-ignoriert) → daraus, falls vorhanden:
 //               team/n8n/out/klassenbuch-wochenlauf.postgre.workflow.json       (für das Umschalten; schreibt ins echte Notion!)
 //               team/n8n/out/klassenbuch-wochenlauf.postgre-test.workflow.json  (zum Testen: ohne Zeitplan, Notion-Schreibknoten ausgeschaltet)
-// Achtung: Die PostgreSQL-Fassung darf nicht neben der Live-Fassung veröffentlicht sein – beide schrieben ins selbe Klassenbuch.
+//               team/n8n/out/klassenbuch-wochenlauf.supabase.workflow.json      (Live-Fassung, nur um die Weiche ergänzt)
+// Alle drei bekommen hinter den Auslösern die Datenbank-Weiche (C_DataBaseKnoten.weicheKnoten): Sie laufen nur, wenn die Datenbank-Wahl
+// in n8n (npm run team:datenbank-wahl) zu ihrer Variante passt, auch beim Handstart; sonst enden sie still.
+// Achtung: Die PostgreSQL-Fassung darf nicht neben der Live-Fassung vom 08.12.2026 (ohne Weiche) veröffentlicht sein – beide schrieben
+// ins selbe Klassenbuch. Mit Weiche in beiden Fassungen läuft immer nur die gewählte.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -21,7 +25,7 @@ const hier = dirname(fileURLToPath(import.meta.url));
 
 export const TEIL = { db: 'postgre', kennung: 'klassenbuch-team-pg', name: 'Klassenbuch – Team-Teil (PostgreSQL)', gen: 'klassenbuch-team.postgre.workflow.gen.js' };
 export const LIVE = join(hier, 'out', 'klassenbuch-wochenlauf.live.json');
-export const AUSGABE = { postgre: 'klassenbuch-wochenlauf.postgre.workflow.json', test: 'klassenbuch-wochenlauf.postgre-test.workflow.json' };
+export const AUSGABE = { postgre: 'klassenbuch-wochenlauf.postgre.workflow.json', test: 'klassenbuch-wochenlauf.postgre-test.workflow.json', supabase: 'klassenbuch-wochenlauf.supabase.workflow.json' };
 // Die ersetzten Knoten (Supabase) und die Knoten, die im Test ausgeschaltet werden (schreiben ins echte Notion)
 export const ERSETZT = ['Team-Zeiten lesen', 'Team-Mitglieder lesen'];
 export const NOTION_SCHREIBEN = ['Klassenbuch aktualisieren', 'Klassenbuch anlegen', 'Kursgruppen ergänzen'];
@@ -55,6 +59,38 @@ export default workflow('${TEIL.kennung}', '${TEIL.name}')
 	.add(konfiguration).to(auftrag).to(zeiten)
 	.add(auftrag).to(mitglieder);
 `;
+}
+
+const AUSLOESER = /\.(scheduleTrigger|manualTrigger)$/;
+const SPALTE = 224;
+
+/**
+ * Datenbank-Weiche hinter den Auslösern einbauen (n8n-JSON, ändert wf): Auslöser → Datenbank-Wahl lesen → Gewählte Variante? → bisheriges
+ * Ziel (alle Auslöser müssen dasselbe Ziel haben). Alles rechts der Auslöser rückt um zwei Spalten nach rechts. kennung: 'supabase' | 'postgre'
+ */
+export function weicheEinbauen(wf, kennung) {
+	const ausloeser = wf.nodes.filter(x => AUSLOESER.test(x.type));
+	if (!ausloeser.length) throw new Error('bauen-klassenbuch-wochenlauf: keine Auslöser');
+	const ziele = new Set(ausloeser.map(t => JSON.stringify((wf.connections[t.name] || { main: [[]] }).main[0])));
+	if (ziele.size !== 1) throw new Error('bauen-klassenbuch-wochenlauf: Auslöser haben verschiedene Ziele');
+	const xMax = Math.max(...ausloeser.map(t => t.position[0]));
+	for (const x of wf.nodes) if (x.position[0] > xMax) x.position = [x.position[0] + 2 * SPALTE, x.position[1]];
+	const y = Math.round(ausloeser.reduce((s, t) => s + t.position[1], 0) / ausloeser.length);
+	const [lesen, pruefen] = C_DataBaseKnoten.weicheKnoten(kennung, ausloeser.map(t => t.name));
+	Object.assign(lesen, { id: randomUUID(), position: [xMax + SPALTE, y] });
+	Object.assign(pruefen, { id: randomUUID(), position: [xMax + 2 * SPALTE, y] });
+	wf.nodes.push(lesen, pruefen);
+	wf.connections[pruefen.name] = { main: [JSON.parse([...ziele][0])] };
+	wf.connections[lesen.name] = { main: [[{ node: pruefen.name, type: 'main', index: 0 }]] };
+	for (const t of ausloeser) wf.connections[t.name] = { main: [[{ node: lesen.name, type: 'main', index: 0 }]] };
+	return wf;
+}
+
+/** Live-Workflow (n8n-JSON) → Supabase-Fassung: unverändert bis auf die Weiche (Name, Einstellungen, Knoten wie live). */
+export function mitWeiche(live) {
+	const wf = JSON.parse(JSON.stringify(live));
+	delete wf.id; delete wf._quelle; delete wf.description;
+	return weicheEinbauen(wf, 'supabase');
 }
 
 /**
@@ -97,7 +133,7 @@ export function umbauen(live, teil, { test = false } = {}) {
 	}
 	// webhookIds der Trigger neu, damit nichts mit dem Live-Workflow kollidiert
 	for (const x of wf.nodes) if (x.webhookId) x.webhookId = randomUUID();
-	return wf;
+	return weicheEinbauen(wf, 'postgre');
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
@@ -111,7 +147,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
 		const teil = sdkNachJson(join(hier, TEIL.gen), {});
 		const live = JSON.parse(readFileSync(LIVE, 'utf8'));
 		for (const [art, datei] of Object.entries(AUSGABE)) {
-			const wf = umbauen(live, teil, { test: art === 'test' });
+			const wf = art === 'supabase' ? mitWeiche(live) : umbauen(live, teil, { test: art === 'test' });
 			writeFileSync(join(hier, 'out', datei), JSON.stringify(wf, null, '\t') + '\n');
 			console.log('geschrieben: team/n8n/out/' + datei + ' (' + wf.nodes.length + ' Knoten, „' + wf.name + '“)');
 		}

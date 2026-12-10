@@ -3,7 +3,8 @@
 //   postgre:   team/n8n/monatsabschluss.postgre.workflow.gen.js   (Credential laut docs/team/konfig.js)
 // Start: npm run team:bauen-monatsabschluss   (schreibt zusätzlich team/n8n/out/monatsabschluss.<variante>.workflow.json zum Import)
 //
-// Ablauf (täglich 8 Uhr, wirkt nur an Tag 1–10): Daten-Auftrag → Team-Daten laden (team_laden) → Monat prüfen → Monate abzuschließen?
+// Ablauf (täglich 8 Uhr, wirkt nur an Tag 1–10): Weiche (Datenbank-Wahl lesen → Gewählte Variante?; nur die in docs/team/konfig.js
+//   gewählte Variante läuft weiter, die andere endet still) → Daten-Auftrag → Team-Daten laden (team_laden) → Monat prüfen → Monate abzuschließen?
 //   ja:   Abschlüsse vorbereiten → Abschlüsse speichern (je Abschluss eine Zeile in team_abrechnung) → Speichern prüfen → Telegram
 //   nein: Telegram (nur Hinweis, was noch freizugeben ist)
 //   → Telegram an Timo (bis WhatsApp läuft) → WhatsApp an Timo (ausgeschaltet wie live)
@@ -13,7 +14,8 @@
 //   - Knoten „Daten-Auftrag“, „Abschlüsse vorbereiten“ und „Speichern prüfen“; gespeichert wird je Abschluss statt als ein Sammel-POST.
 //   - Scheitert das Speichern, bricht der Lauf mit dem Grund ab (Fehler-Workflow meldet es). Live lief er weiter und meldete Timo
 //     „Abgeschlossen“, obwohl nichts gespeichert war. Am nächsten Morgen wird der Abschluss neu versucht (er fehlt ja noch).
-// Achtung: Ist die PostgreSQL-Variante veröffentlicht, solange die Supabase-Variante noch läuft, bekommt Timo an Tag 1–10 zwei Nachrichten.
+// Achtung: Ist die PostgreSQL-Variante veröffentlicht, solange die Supabase-Fassung vom 31.10.2026 (ohne Weiche) noch läuft, bekommt
+// Timo an Tag 1–10 zwei Nachrichten. Die generierten Varianten haben beide die Weiche; von ihnen läuft immer nur die gewählte.
 // Die Supabase-Variante ist bis zum Test gegen Supabase „VORLÄUFIG gesperrt“; live läuft bis dahin die Fassung vom 31.10.2026.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -34,9 +36,10 @@ export const VARIANTEN = {
 export const EINSTELLUNGEN = { executionOrder: 'v1', availableInMCP: true, timezone: 'Europe/Berlin', saveDataErrorExecution: 'all', saveDataSuccessExecution: 'all' };
 
 export const POSITIONEN = {
-	'Täglich 8 Uhr (Tag 1–10)': [0, 80], 'Daten-Auftrag': [224, 80], 'Team-Daten laden': [448, 80], 'Monat prüfen': [672, 80], 'Monate abzuschließen?': [896, 80],
-	'Abschlüsse vorbereiten': [1120, 0], 'Abschlüsse speichern': [1344, 0], 'Speichern prüfen': [1568, 0],
-	'Telegram an Timo (bis WhatsApp läuft)': [1792, 80], 'WhatsApp an Timo': [2016, 80]
+	'Täglich 8 Uhr (Tag 1–10)': [0, 80], [C_DataBaseKnoten.WEICHE_LESEN]: [224, 80], [C_DataBaseKnoten.WEICHE_PRUEFEN]: [448, 80],
+	'Daten-Auftrag': [672, 80], 'Team-Daten laden': [896, 80], 'Monat prüfen': [1120, 80], 'Monate abzuschließen?': [1344, 80],
+	'Abschlüsse vorbereiten': [1568, 0], 'Abschlüsse speichern': [1792, 0], 'Speichern prüfen': [2016, 0],
+	'Telegram an Timo (bis WhatsApp läuft)': [2240, 80], 'WhatsApp an Timo': [2464, 80]
 };
 
 const HILFEN = `// ===== Hilfen (team/n8n/bauen-monatsabschluss.mjs) =====
@@ -54,6 +57,8 @@ export function sdkBauen(kennung, optionen = {}) {
 	const LIB = libFuer(kennung, optionen);
 	const jsQuelle = js => js.startsWith(LIB) ? 'LIB + ' + JSON.stringify(js.slice(LIB.length)) : JSON.stringify(js);
 	const code = (name, js) => `node({ type: 'n8n-nodes-base.code', version: 2, config: { name: ${JSON.stringify(name)}, parameters: { mode: 'runOnceForAllItems', jsCode: ${jsQuelle(LIB + '\n' + js)} } } })`;
+	// Weiche direkt hinter dem Takt (gilt auch beim Handstart): die nicht gewählte Variante liest, speichert und sendet nichts
+	const weiche = C_DataBaseKnoten.weiche(v.db, ['Täglich 8 Uhr (Tag 1–10)']);
 	const mp = feld => 'expr(' + JSON.stringify("{{ $('Monat prüfen').first().json." + feld + ' }}') + ')';
 
 	const JS = {
@@ -77,7 +82,7 @@ return [{ json: { gespeichert: A.length } }];`
 	};
 
 	return `// GENERIERT von team/n8n/bauen-monatsabschluss.mjs (Variante „${kennung}“) – nicht von Hand ändern.
-// ${v.name}. Täglich 8 Uhr an Tag 1–10: Vormonat je Person mit Vertrag abschließen (team_abrechnung), sonst Hinweis an Timo.
+// ${v.name}. Täglich 8 Uhr an Tag 1–10, nur wenn die Datenbank-Wahl „${v.db}“ ist (Weiche): Vormonat je Person mit Vertrag abschließen (team_abrechnung), sonst Hinweis an Timo.
 // Datenbank: ${v.db === 'supabase' ? 'Supabase' : 'eigenes PostgreSQL'} über C_DataBase; Logik: team/n8n/C_Monatsabschluss.js.
 import { workflow, node, trigger, ifElse, expr, newCredential } from '@n8n/workflow-sdk';
 
@@ -85,6 +90,7 @@ import { workflow, node, trigger, ifElse, expr, newCredential } from '@n8n/workf
 const LIB = ${JSON.stringify(LIB)};
 
 const takt = trigger({ type: 'n8n-nodes-base.scheduleTrigger', version: 1.3, config: { name: 'Täglich 8 Uhr (Tag 1–10)', parameters: { rule: { interval: [{ field: 'days', triggerAtHour: 8 }] } } } });
+${weiche.kopf}
 const auftrag = ${code('Daten-Auftrag', JS.auftrag)};
 const laden = ${C_DataBaseKnoten.db(v.db, 'Team-Daten laden', "$('Daten-Auftrag').first().json.db")};
 const pruefen = ${code('Monat prüfen', JS.pruefen)};
@@ -97,7 +103,7 @@ const telegram = node({ type: 'n8n-nodes-base.telegram', version: 1.2, config: {
 const whatsapp = node({ type: 'n8n-nodes-base.whatsApp', version: 1.1, config: { name: 'WhatsApp an Timo', executeOnce: true, onError: 'continueRegularOutput', disabled: true, parameters: { resource: 'message', operation: 'sendTemplate', phoneNumberId: 'HIER_PHONE_NUMBER_ID_EINTRAGEN', recipientPhoneNumber: ${mp('an')}, template: 'monatsabschluss|de', components: { component: [{ type: 'body', bodyParameters: { parameter: [{ type: 'text', text: ${mp('monat')} }, { type: 'text', text: ${mp('kurz')} }] } }] } } } });
 
 export default workflow('${v.kennung}', '${v.name}')
-	.add(takt).to(auftrag).to(laden).to(pruefen).to(abschliessen
+	.add(takt).to(${weiche.kette}).to(auftrag).to(laden).to(pruefen).to(abschliessen
 		.onTrue(vorbereiten.to(speichern).to(speichernPruefen).to(telegram))
 		.onFalse(telegram))
 	.add(telegram).to(whatsapp);
