@@ -3,6 +3,7 @@
 //   1. Gleichheit mit dem Live-Workflow vom 31.10.2026 (team/n8n/wochenstand.supabase.vorlage.json): „Wochenstand bauen“ und
 //      „Kurs-Hinweise vorhanden?“ laufen in vm mit denselben zufälligen Portaldaten und Zeiten (auch Montage) wie C_Wochenstand.
 //   2. Workflow im Simulator: PostgreSQL (PGlite: team_laden, Notiz anlegen und ersetzen) und Supabase (Aufrufe wie live).
+//   3. Weiche: nur die gewählte Variante läuft (die andere liest und schreibt nichts), fehlende Wahl bricht ab.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
@@ -102,6 +103,9 @@ test('Eingebetteter Code läuft ohne URL und require, n8n-Dateien sind aktuell',
 });
 
 // ===== Workflow im Simulator =====
+// Datenbank-Wahl für die Weiche (C_DataBaseKnoten.weiche)
+const WAHL = w => ({ 'Datenbank-Wahl lesen': () => [{ id: 1, schluessel: 'DATENBANK', wert: w }] });
+const ohneWahl = L => L.filter(a => a.knoten !== 'Datenbank-Wahl lesen');
 const istMontag = () => new Date().toLocaleDateString('en-US', { timeZone: 'Europe/Berlin', weekday: 'short' }) === 'Mon';
 
 test('Workflow PostgreSQL (PGlite): Firmenwissen, Startnotizen und Wochenstand anlegen, zweiter Lauf ersetzt', async t => {
@@ -113,7 +117,7 @@ test('Workflow PostgreSQL (PGlite): Firmenwissen, Startnotizen und Wochenstand a
 	await pg.exec(`insert into team_aufgaben (aufgabe_id, titel, status, verantwortlich, erstellt_von, deadline) values ('a_offen', 'Testaufgabe offen', 'Offen', 'agent-claude', 'agent-claude', '2020-01-01');
 		insert into team_vorschlaege (vorschlag_id, titel, text, autor, status, erstellt) values ('v_kurs', '💡 Mehr Beispiele', 'Bitte mehr Beispiele', 'kurs:Lisa', 'neu', now() - interval '60 days');`);
 	const wf = workflowLaden(pfad('../n8n/' + VARIANTEN.postgre.gen));
-	const lauf = () => ausfuehren(wf, { start: 'Montags 7 Uhr', antworten: {}, datenbank: async (sql, params) => (await pg.query(sql, params)).rows });
+	const lauf = () => ausfuehren(wf, { start: 'Montags 7 Uhr', antworten: WAHL('postgre'), datenbank: async (sql, params) => (await pg.query(sql, params)).rows });
 	const notizen = async () => (await pg.query("select notiz_id, titel, inhalt, projekt from team_notizen order by notiz_id")).rows;
 
 	const r1 = await lauf();
@@ -150,14 +154,29 @@ test('Workflow Supabase: Aufrufe wie live (rpc/team_laden, POST, Upsert auf noti
 	const TMP = mkdtempSync(join(tmpdir(), 'wochenstand-test-'));
 	writeFileSync(join(TMP, 'sb.gen.js'), sdkBauen('supabase', { ungetestetErlauben: true }));
 	const D = { projekte: [{ name: 'Firmenwissen' }], notizen: [{ titel: 'Aktuelles' }] };
-	const r = await ausfuehren(workflowLaden(join(TMP, 'sb.gen.js')), { start: 'Montags 7 Uhr', antworten: { 'Team-Daten laden': () => [D], 'In Datenbank schreiben': () => [{}] } });
-	const a = r.anfragen.filter(x => x.knoten !== 'Telegram an Timo').map(x => [x.knoten, x.methode, x.url.replace('https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/', ''), x.prefer || '']);
+	const r = await ausfuehren(workflowLaden(join(TMP, 'sb.gen.js')), { start: 'Montags 7 Uhr', antworten: { ...WAHL('supabase'), 'Team-Daten laden': () => [D], 'In Datenbank schreiben': () => [{}] } });
+	const a = ohneWahl(r.anfragen).filter(x => x.knoten !== 'Telegram an Timo').map(x => [x.knoten, x.methode, x.url.replace('https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/', ''), x.prefer || '']);
 	assert.deepEqual(a, [
 		// Der allgemeine Supabase-Ausführungsknoten schickt immer „Prefer: return=minimal“ (live ohne); bei rpc wirkt das nicht – beim Supabase-Test nachprüfen
 		['Team-Daten laden', 'POST', 'rpc/team_laden', 'return=minimal'],
 		['In Datenbank schreiben', 'POST', 'team_notizen', 'return=minimal'],
 		['In Datenbank schreiben', 'POST', 'team_notizen?on_conflict=notiz_id', 'resolution=merge-duplicates,return=minimal']
 	]);
-	assert.equal(JSON.parse(r.anfragen[1].body).notiz_id, 'n_ueber_momentum');
-	await assert.rejects(ausfuehren(workflowLaden(pfad('../n8n/' + VARIANTEN.supabase.gen)), { start: 'Montags 7 Uhr', antworten: { 'Team-Daten laden': () => [D] } }), /VORLÄUFIG gesperrt/);
+	assert.equal(JSON.parse(ohneWahl(r.anfragen)[1].body).notiz_id, 'n_ueber_momentum');
+	await assert.rejects(ausfuehren(workflowLaden(pfad('../n8n/' + VARIANTEN.supabase.gen)), { start: 'Montags 7 Uhr', antworten: { ...WAHL('supabase'), 'Team-Daten laden': () => [D] } }), /VORLÄUFIG gesperrt/);
+});
+
+test('Weiche: nur die gewählte Variante liest und schreibt, fehlende Wahl bricht ab', async () => {
+	const TMP = mkdtempSync(join(tmpdir(), 'wochenstand-weiche-'));
+	writeFileSync(join(TMP, 'sb.gen.js'), sdkBauen('supabase', { ungetestetErlauben: true }));
+	const nieDatenbank = async () => { throw new Error('Datenbank darf nicht gefragt werden'); };
+	const D = { projekte: [{ name: 'Firmenwissen' }], notizen: [{ titel: 'Aktuelles' }] };
+	const daten = { 'Team-Daten laden': () => [D], 'In Datenbank schreiben': () => [{}] };
+	for (const [wf, eigene, andere] of [[workflowLaden(join(TMP, 'sb.gen.js')), 'supabase', 'postgre'], [workflowLaden(pfad('../n8n/' + VARIANTEN.postgre.gen)), 'postgre', 'supabase']]) {
+		const still = await ausfuehren(wf, { start: 'Montags 7 Uhr', antworten: { ...WAHL(andere), ...daten }, datenbank: nieDatenbank });
+		assert.deepEqual(still.anfragen.map(a => a.knoten), ['Datenbank-Wahl lesen'], eigene + ' bei Wahl ' + andere);
+		await assert.rejects(ausfuehren(wf, { start: 'Montags 7 Uhr', antworten: { 'Datenbank-Wahl lesen': () => [], ...daten }, datenbank: nieDatenbank }), /Datenbank-Wahl fehlt/);
+	}
+	const weiter = await ausfuehren(workflowLaden(join(TMP, 'sb.gen.js')), { start: 'Montags 7 Uhr', antworten: { ...WAHL('supabase'), ...daten } });
+	assert.deepEqual(weiter.anfragen.slice(0, 2).map(a => a.knoten), ['Datenbank-Wahl lesen', 'Team-Daten laden']);
 });

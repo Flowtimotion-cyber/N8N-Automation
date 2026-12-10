@@ -784,3 +784,25 @@ Vorher:
   **Execute workflow** → Lauf endet grün nach „Gewählte Variante?“ (keine Ausgabe), „Abfragen vorbereiten“ läuft **nicht**.
 - [x] **κ4** Weiche, Wahl ungültig: `wert` auf `xyz` → **Execute workflow** → Fehler in „Gewählte Variante?“: „Datenbank-Wahl fehlt oder ist ungültig …“.
 - [x] **κ5** Zurücksetzen: `npm run team:datenbank-wahl` → „n8n: (keine Wahl) → postgre“; `-- zeigen` → beide postgre.
+
+## λ. Datenbank-Weiche in „Wochenstand für den Portal-Assistenten“ (PostgreSQL-Variante)
+
+Hinter dem Takt „Montags 7 Uhr“ steht jetzt die Weiche („Datenbank-Wahl lesen“ → „Gewählte Variante?“): Ist die andere Variante gewählt,
+endet der Lauf still, ohne zu lesen oder zu schreiben. Der Workflow bleibt wie in U **unveröffentlicht**; getestet wird mit **Execute workflow**.
+Heute ist kein Montag: Der Lauf schreibt den Zwischenstand der laufenden Woche und schickt **kein** Telegram.
+
+Vorher:
+1. `npm run team:datenbank-wahl -- zeigen` → „n8n: postgre   konfig.js: postgre“.
+2. n8n: `team/n8n/out/wochenstand.postgre.workflow.json` importieren und den **bestehenden** Workflow
+   „TEAM: Wochenstand für den Portal-Assistenten (PostgreSQL)“ ersetzen; Zugänge wie in U „Vorher 1“ prüfen. Danach „…“ → [Settings]
+   (der Import übernimmt die Einstellungen nicht, siehe Hinweis oben): Timezone „Europe/Berlin“, Error Workflow
+   „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“ → [Save]. **Nicht** Publish.
+   (Den Live-Workflow „TEAM: Wochenstand für den Portal-Assistenten“ nicht anfassen.)
+
+- [x] **λ1** Aufbau: „Montags 7 Uhr“ → „Datenbank-Wahl lesen“ → „Gewählte Variante?“ → „Daten-Auftrag“ → … (10 Knoten).
+- [x] **λ2** Gewählte Variante: **Execute workflow** → grüner Lauf; „Schreiben prüfen“ zeigt `geschrieben` (mindestens 1);
+  Kontrolle wie in U: die Wochenstand-Notiz dieser Woche hat ein neues `geaendert`.
+- [x] **λ3** Weiche, andere Variante: in n8n [Overview] → [Data tables] → `Portal_Einstellungen` → `wert` von Hand auf `supabase` →
+  **Execute workflow** → Lauf endet grün nach „Gewählte Variante?“ (keine Ausgabe), „Daten-Auftrag“ läuft **nicht**.
+- [x] **λ4** Weiche, Wahl ungültig: `wert` auf `xyz` → **Execute workflow** → Fehler in „Gewählte Variante?“: „Datenbank-Wahl fehlt oder ist ungültig …“.
+- [x] **λ5** Zurücksetzen: `npm run team:datenbank-wahl` → „n8n: (keine Wahl) → postgre“; `-- zeigen` → beide postgre.

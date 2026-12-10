@@ -3,7 +3,8 @@
 //   postgre:   → team/n8n/wochenstand.postgre.workflow.gen.js   (Credential laut docs/team/konfig.js)
 // Start: npm run team:bauen-wochenstand   (schreibt zusätzlich team/n8n/out/wochenstand.<variante>.workflow.json zum Import)
 //
-// Ablauf: Montags 7 Uhr → Daten-Auftrag → Team-Daten laden (team_laden) → Wochenstand bauen → In Datenbank schreiben (je Item)
+// Ablauf: Montags 7 Uhr → Weiche (Datenbank-Wahl lesen → Gewählte Variante?; nur die in docs/team/konfig.js gewählte Variante
+//   läuft weiter, die andere endet still) → Daten-Auftrag → Team-Daten laden (team_laden) → Wochenstand bauen → In Datenbank schreiben (je Item)
 //   → Schreiben prüfen → Kurs-Hinweise vorhanden? → Telegram an Timo (nur montags und nur mit Hinweisen aus dem Kurs).
 // Logik: team/n8n/C_Wochenstand.js. Neu gegenüber live (f0AG5NxtwzSyDr2c): Knoten „Daten-Auftrag“ und „Schreiben prüfen“; der Schreibknoten
 // heißt „In Datenbank schreiben“ statt „In Supabase schreiben“, weil er je Variante wechselt.
@@ -26,8 +27,9 @@ export const VARIANTEN = {
 export const EINSTELLUNGEN = { executionOrder: 'v1', availableInMCP: true, timezone: 'Europe/Berlin', saveDataErrorExecution: 'all' };
 
 export const POSITIONEN = {
-	'Montags 7 Uhr': [0, 0], 'Daten-Auftrag': [224, 0], 'Team-Daten laden': [448, 0], 'Wochenstand bauen': [672, 0], 'In Datenbank schreiben': [896, 0],
-	'Schreiben prüfen': [1120, 0], 'Kurs-Hinweise vorhanden?': [1344, 0], 'Telegram an Timo': [1568, 0]
+	'Montags 7 Uhr': [0, 0], [C_DataBaseKnoten.WEICHE_LESEN]: [224, 0], [C_DataBaseKnoten.WEICHE_PRUEFEN]: [448, 0],
+	'Daten-Auftrag': [672, 0], 'Team-Daten laden': [896, 0], 'Wochenstand bauen': [1120, 0], 'In Datenbank schreiben': [1344, 0],
+	'Schreiben prüfen': [1568, 0], 'Kurs-Hinweise vorhanden?': [1792, 0], 'Telegram an Timo': [2016, 0]
 };
 
 // Empfänger der Montags-Nachricht wie live (Timo)
@@ -48,6 +50,8 @@ export function sdkBauen(kennung, optionen = {}) {
 	const LIB = libFuer(kennung, optionen);
 	const jsQuelle = js => js.startsWith(LIB) ? 'LIB + ' + JSON.stringify(js.slice(LIB.length)) : JSON.stringify(js);
 	const code = (name, js) => `node({ type: 'n8n-nodes-base.code', version: 2, config: { name: ${JSON.stringify(name)}, parameters: { mode: 'runOnceForAllItems', jsCode: ${jsQuelle(LIB + '\n' + js)} } } })`;
+	// Weiche direkt hinter dem Takt (gilt auch beim Handstart): die nicht gewählte Variante liest und schreibt nichts
+	const weiche = C_DataBaseKnoten.weiche(v.db, ['Montags 7 Uhr']);
 
 	const JS = {
 		auftrag: `return [{ json: { db: W.datenAuftrag(dataBase) } }];`,
@@ -67,7 +71,7 @@ return t ? [{ json: t }] : [];`
 	};
 
 	return `// GENERIERT von team/n8n/bauen-wochenstand.mjs (Variante „${kennung}“) – nicht von Hand ändern.
-// ${v.name}. Schreibt jeden Montag 7 Uhr den Wochenstand der Vorwoche als Notiz ins Projekt Firmenwissen (Wissen für den Portal-Assistenten);
+// ${v.name}. Nur wenn die Datenbank-Wahl „${v.db}“ ist (Weiche): schreibt jeden Montag 7 Uhr den Wochenstand der Vorwoche als Notiz ins Projekt Firmenwissen (Wissen für den Portal-Assistenten);
 // von Hand gestartet an anderen Tagen: Zwischenstand der laufenden Woche.
 // Datenbank: ${v.db === 'supabase' ? 'Supabase' : 'eigenes PostgreSQL'} über C_DataBase; Logik: team/n8n/C_Wochenstand.js.
 import { workflow, node, trigger, expr, newCredential } from '@n8n/workflow-sdk';
@@ -76,6 +80,7 @@ import { workflow, node, trigger, expr, newCredential } from '@n8n/workflow-sdk'
 const LIB = ${JSON.stringify(LIB)};
 
 const takt = trigger({ type: 'n8n-nodes-base.scheduleTrigger', version: 1.3, config: { name: 'Montags 7 Uhr', parameters: { rule: { interval: [{ field: 'weeks', triggerAtDay: [1], triggerAtHour: 7 }] } } } });
+${weiche.kopf}
 const auftrag = ${code('Daten-Auftrag', JS.auftrag)};
 const laden = ${C_DataBaseKnoten.db(v.db, 'Team-Daten laden', "$('Daten-Auftrag').first().json.db")};
 const bauen = ${code('Wochenstand bauen', JS.bauen)};
@@ -85,7 +90,7 @@ const hinweise = ${code('Kurs-Hinweise vorhanden?', JS.telegram)};
 const telegram = node({ type: 'n8n-nodes-base.telegram', version: 1.2, config: { name: 'Telegram an Timo', onError: 'continueRegularOutput', parameters: { resource: 'message', operation: 'sendMessage', chatId: '${TELEGRAM_CHAT}', text: expr('{{ $json.text }}'), additionalFields: { appendAttribution: false } }, credentials: { telegramApi: newCredential('Telegram Dialyse') } } });
 
 export default workflow('${v.kennung}', '${v.name}')
-	.add(takt).to(auftrag).to(laden).to(bauen).to(schreiben).to(pruefen).to(hinweise).to(telegram);
+	.add(takt).to(${weiche.kette}).to(auftrag).to(laden).to(bauen).to(schreiben).to(pruefen).to(hinweise).to(telegram);
 `;
 }
 
