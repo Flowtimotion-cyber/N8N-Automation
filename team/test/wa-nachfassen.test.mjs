@@ -4,6 +4,7 @@
 //      „Versand auswerten“ und „Hinweis bauen“ laufen in vm mit denselben zufälligen Eingaben wie C_WhatsAppNachfassen.
 //   2. Workflow im Simulator: PostgreSQL (PGlite, alle Fälle: Stufe 1, Stufe 2, Ablehnung, Stufe 3, sensibel, Lead wartet,
 //      Meta lehnt ab) und Supabase (Aufrufe); Meta wird gespielt.
+//   3. Weiche: nur die gewählte Variante läuft (die andere liest nichts und sendet nichts), fehlende Wahl bricht ab.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
@@ -167,6 +168,9 @@ const TESTDATEN = `
 		from kom_konversationen where konversation_id = 'wa:4900000014';
 `;
 
+// Datenbank-Wahl für die Weiche (C_DataBaseKnoten.weiche)
+const WAHL = w => ({ 'Datenbank-Wahl lesen': () => [{ id: 1, schluessel: 'DATENBANK', wert: w }] });
+
 test('Workflow PostgreSQL (PGlite): alle Fälle, zweiter Lauf schickt nichts doppelt', async t => {
 	let PGlite, pgcrypto;
 	try { ({ PGlite } = await import('@electric-sql/pglite')); ({ pgcrypto } = await import('@electric-sql/pglite/contrib/pgcrypto')); }
@@ -177,7 +181,7 @@ test('Workflow PostgreSQL (PGlite): alle Fälle, zweiter Lauf schickt nichts dop
 	const q = async (sql, p) => (await pg.query(sql, p)).rows;
 
 	const wf = workflowLaden(pfad('../n8n/' + VARIANTEN.postgre.gen));
-	const lauf = () => ausfuehren(wf, { start: 'Werktags 10:30', antworten: { 'WhatsApp senden': cloudApi }, datenbank: async (sql, params) => (await pg.query(sql, params)).rows });
+	const lauf = () => ausfuehren(wf, { start: 'Werktags 10:30', antworten: { ...WAHL('postgre'), 'WhatsApp senden': cloudApi }, datenbank: async (sql, params) => (await pg.query(sql, params)).rows });
 	const r = await lauf();
 	const gesendet = r.anfragen.filter(a => a.knoten === 'WhatsApp senden');
 	assert.ok(gesendet.every(a => a.url === 'https://graph.facebook.com/v26.0/' + PNID + '/messages'));
@@ -234,7 +238,7 @@ test('Workflow Supabase: Aufrufe wie vorher (REST), echte Datei gesperrt', async
 	const wf = workflowLaden(join(TMP, 'sb.gen.js'));
 	const SB = 'https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/';
 	const L = new Date(Date.now() - 15 * TAG).toISOString();
-	const r = await ausfuehren(wf, { start: 'Werktags 10:30', antworten: {
+	const r = await ausfuehren(wf, { start: 'Werktags 10:30', antworten: { ...WAHL('supabase'),
 		'Gespräche holen': () => [{ konversation_id: 'wa:1', kontakt_extern: '4901', kontakt_name: 'Lisa', letzte_kunde_am: L }, { konversation_id: 'wa:2', kontakt_extern: '4902', letzte_kunde_am: L }],
 		'Nachrichten holen': () => [{ konversation_id: 'wa:1', richtung: 'aus', text: 'Hallo', zeit: L }, { konversation_id: 'wa:2', richtung: 'ein', text: 'Stop', zeit: L }],
 		'Protokoll holen': () => [],
@@ -256,5 +260,20 @@ test('Workflow Supabase: Aufrufe wie vorher (REST), echte Datei gesperrt', async
 	assert.equal(sperren[0][2].einwilligung, 'widerrufen');
 	// echte Datei: bis zum Test gegen Supabase gesperrt
 	const echt = workflowLaden(pfad('../n8n/' + VARIANTEN.supabase.gen));
-	await assert.rejects(ausfuehren(echt, { start: 'Werktags 10:30', antworten: { 'Gespräche holen': () => [] } }), /VORLÄUFIG gesperrt/);
+	await assert.rejects(ausfuehren(echt, { start: 'Werktags 10:30', antworten: { ...WAHL('supabase'), 'Gespräche holen': () => [] } }), /VORLÄUFIG gesperrt/);
+});
+
+test('Weiche: nur die gewählte Variante liest und sendet, fehlende Wahl bricht ab', async () => {
+	const TMP = mkdtempSync(join(tmpdir(), 'wa-nachfassen-weiche-'));
+	writeFileSync(join(TMP, 'sb.gen.js'), sdkBauen('supabase', { ungetestetErlauben: true }));
+	const nieDatenbank = async () => { throw new Error('Datenbank darf nicht gefragt werden'); };
+	const leer = { 'Gespräche holen': () => [] };
+	for (const [wf, eigene, andere] of [[workflowLaden(join(TMP, 'sb.gen.js')), 'supabase', 'postgre'], [workflowLaden(pfad('../n8n/' + VARIANTEN.postgre.gen)), 'postgre', 'supabase']]) {
+		const still = await ausfuehren(wf, { start: 'Werktags 10:30', antworten: { ...WAHL(andere), ...leer }, datenbank: nieDatenbank });
+		assert.deepEqual(still.anfragen.map(a => a.knoten), ['Datenbank-Wahl lesen'], eigene + ' bei Wahl ' + andere);
+		await assert.rejects(ausfuehren(wf, { start: 'Werktags 10:30', antworten: { 'Datenbank-Wahl lesen': () => [], ...leer }, datenbank: nieDatenbank }), /Datenbank-Wahl fehlt/);
+	}
+	// eigene Variante: es geht weiter bis zur Datenbank
+	const weiter = await ausfuehren(workflowLaden(join(TMP, 'sb.gen.js')), { start: 'Werktags 10:30', antworten: { ...WAHL('supabase'), ...leer, 'Nachrichten holen': () => [], 'Protokoll holen': () => [] } });
+	assert.deepEqual(weiter.anfragen.slice(0, 2).map(a => a.knoten), ['Datenbank-Wahl lesen', 'Gespräche holen']);
 });

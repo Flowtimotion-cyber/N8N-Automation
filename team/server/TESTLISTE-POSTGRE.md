@@ -762,3 +762,25 @@ Vorher:
   **Execute workflow** → Lauf endet grün nach „Gewählte Variante?“ (keine Ausgabe), „Vorlage geprüft?“ läuft **nicht**.
 - [x] **ι4** Weiche, Wahl ungültig: `wert` auf `xyz` → **Execute workflow** → Fehler in „Gewählte Variante?“: „Datenbank-Wahl fehlt oder ist ungültig …“.
 - [x] **ι5** Zurücksetzen: `npm run team:datenbank-wahl` → „n8n: (keine Wahl) → postgre“; `-- zeigen` → beide postgre.
+
+## κ. Datenbank-Weiche in „WhatsApp-Nachfassen“ (PostgreSQL-Variante)
+
+Hinter dem Takt „Werktags 10:30“ steht jetzt die Weiche („Datenbank-Wahl lesen“ → „Gewählte Variante?“): Ist die andere Variante gewählt,
+endet der Lauf still, ohne etwas zu lesen oder zu senden. Der Workflow bleibt wie in Q **unveröffentlicht**; getestet wird mit
+**Execute workflow**. Er sendet **wirklich** über Meta – darum zuerst wie in Q „Vorher 2“ prüfen, dass nur Nummern mit `+490` in Frage kommen.
+
+Vorher:
+1. `npm run team:datenbank-wahl -- zeigen` → „n8n: postgre   konfig.js: postgre“.
+2. n8n: `team/n8n/out/wa-nachfassen.postgre.workflow.json` importieren und den **bestehenden** Workflow
+   „TEAM: WhatsApp-Nachfassen (automatisch, PostgreSQL)“ ersetzen; Zugänge wie in Q „Vorher 3“ prüfen. Danach „…“ → [Settings]
+   (der Import übernimmt die Einstellungen nicht, siehe Hinweis oben): Timezone „Europe/Berlin“, Error Workflow
+   „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“ → [Save]. **Nicht** Publish.
+   (Den Live-Workflow „TEAM: WhatsApp-Nachfassen (automatisch)“ nicht anfassen.)
+
+- [x] **κ1** Aufbau: „Werktags 10:30“ → „Datenbank-Wahl lesen“ → „Gewählte Variante?“ → „Abfragen vorbereiten“ → … (20 Knoten).
+- [x] **κ2** Gewählte Variante: **Execute workflow** → grüner Lauf bis mindestens „Fällige bestimmen“ (welche Fälle dort stehen, hängt vom Alter
+  der Testgespräche ab; Kontrolle wie in Q, gesendet wird höchstens an die `+490`-Testnummern).
+- [x] **κ3** Weiche, andere Variante: in n8n [Overview] → [Data tables] → `Portal_Einstellungen` → `wert` von Hand auf `supabase` →
+  **Execute workflow** → Lauf endet grün nach „Gewählte Variante?“ (keine Ausgabe), „Abfragen vorbereiten“ läuft **nicht**.
+- [x] **κ4** Weiche, Wahl ungültig: `wert` auf `xyz` → **Execute workflow** → Fehler in „Gewählte Variante?“: „Datenbank-Wahl fehlt oder ist ungültig …“.
+- [x] **κ5** Zurücksetzen: `npm run team:datenbank-wahl` → „n8n: (keine Wahl) → postgre“; `-- zeigen` → beide postgre.

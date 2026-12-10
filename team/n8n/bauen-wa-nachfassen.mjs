@@ -3,7 +3,8 @@
 //   postgre:   → team/n8n/wa-nachfassen.postgre.workflow.gen.js   (Credential laut docs/team/konfig.js)
 // Start: npm run team:bauen-wa-nachfassen   (schreibt zusätzlich team/n8n/out/wa-nachfassen.<variante>.workflow.json zum Import)
 //
-// Ablauf werktags 10:30: Abfragen vorbereiten → Gespräche holen → Kandidaten → Nachrichten holen → Protokoll holen → Fällige bestimmen
+// Ablauf werktags 10:30: Weiche (Datenbank-Wahl lesen → Gewählte Variante?; nur die in docs/team/konfig.js gewählte Variante
+//   läuft weiter, die andere endet still) → Abfragen vorbereiten → Gespräche holen → Kandidaten → Nachrichten holen → Protokoll holen → Fällige bestimmen
 //   → Was tun?  senden:    WhatsApp senden (je Lead) → Versand auswerten → Versand speichern (Ausgang + Protokoll) → Versand prüfen
 //               sperren:   Lead sperren (Sperre + Protokoll) → Sperre prüfen
 //               vorschlag: Vertrieb holen → Hinweis bauen → Hinweis in Posteingang (Nachricht + Protokoll) → Hinweis prüfen
@@ -32,11 +33,12 @@ export const VARIANTEN = {
 export const EINSTELLUNGEN = { executionOrder: 'v1', availableInMCP: true, binaryMode: 'separate', timezone: 'Europe/Berlin', saveManualExecutions: true };
 
 export const POSITIONEN = {
-	'Werktags 10:30': [0, 288], 'Abfragen vorbereiten': [224, 288], 'Gespräche holen': [448, 288], 'Kandidaten': [672, 288], 'Nachrichten holen': [896, 288],
-	'Protokoll holen': [1120, 288], 'Fällige bestimmen': [1344, 288], 'Was tun?': [1568, 272],
-	'WhatsApp senden': [1792, 96], 'Versand auswerten': [2016, 96], 'Versand speichern': [2240, 96], 'Versand prüfen': [2464, 96],
-	'Lead sperren': [1792, 288], 'Sperre prüfen': [2016, 288],
-	'Vertrieb holen': [1792, 480], 'Hinweis bauen': [2016, 480], 'Hinweis in Posteingang': [2240, 480], 'Hinweis prüfen': [2464, 480]
+	'Werktags 10:30': [0, 288], [C_DataBaseKnoten.WEICHE_LESEN]: [224, 288], [C_DataBaseKnoten.WEICHE_PRUEFEN]: [448, 288],
+	'Abfragen vorbereiten': [672, 288], 'Gespräche holen': [896, 288], 'Kandidaten': [1120, 288], 'Nachrichten holen': [1344, 288],
+	'Protokoll holen': [1568, 288], 'Fällige bestimmen': [1792, 288], 'Was tun?': [2016, 272],
+	'WhatsApp senden': [2240, 96], 'Versand auswerten': [2464, 96], 'Versand speichern': [2688, 96], 'Versand prüfen': [2912, 96],
+	'Lead sperren': [2240, 288], 'Sperre prüfen': [2464, 288],
+	'Vertrieb holen': [2240, 480], 'Hinweis bauen': [2464, 480], 'Hinweis in Posteingang': [2688, 480], 'Hinweis prüfen': [2912, 480]
 };
 
 const HILFEN = `// ===== Hilfen (team/n8n/bauen-wa-nachfassen.mjs) =====
@@ -58,6 +60,8 @@ export function sdkBauen(kennung, optionen = {}) {
 	const jsQuelle = js => js.startsWith(LIB) ? 'LIB + ' + JSON.stringify(js.slice(LIB.length)) : JSON.stringify(js);
 	const code = (name, js) => `node({ type: 'n8n-nodes-base.code', version: 2, config: { name: ${JSON.stringify(name)}, parameters: { mode: 'runOnceForAllItems', jsCode: ${jsQuelle(LIB + '\n' + js)} } } })`;
 	const db = (name, auftrag, o) => C_DataBaseKnoten.db(v.db, name, auftrag, o);
+	// Weiche direkt hinter dem Takt: die nicht gewählte Variante liest nichts und sendet nichts
+	const weiche = C_DataBaseKnoten.weiche(v.db, ['Werktags 10:30']);
 	const fall = wert => `{ outputKey: '${wert}', conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'strict' }, conditions: [{ leftValue: expr('{{ $json.art }}'), operator: { type: 'string', operation: 'equals' }, rightValue: '${wert}' }], combinator: 'and' } }`;
 
 	const JS = {
@@ -83,7 +87,7 @@ return [{ json: { ok: true, auftraege: n } }];`
 	};
 
 	return `// GENERIERT von team/n8n/bauen-wa-nachfassen.mjs (Variante „${kennung}“) – nicht von Hand ändern.
-// ${v.name}. Werktags 10:30: still gewordene WhatsApp-Leads (Momentum) nachfassen. Stufe 1 nach 14 Tagen, Stufe 2 nach 21 Tagen
+// ${v.name}. Werktags 10:30, nur wenn die Datenbank-Wahl „${v.db}“ ist (Weiche): still gewordene WhatsApp-Leads (Momentum) nachfassen. Stufe 1 nach 14 Tagen, Stufe 2 nach 21 Tagen
 // per Meta-Vorlage, Stufe 3 (70 Tage) nur Hinweis ans Vertriebsteam. Sperre bei Nein/Stop.
 // Datenbank: ${v.db === 'supabase' ? 'Supabase' : 'eigenes PostgreSQL'} über C_DataBase; Logik: team/n8n/C_WhatsAppNachfassen.js.
 import { workflow, node, trigger, switchCase, expr, newCredential } from '@n8n/workflow-sdk';
@@ -92,6 +96,7 @@ import { workflow, node, trigger, switchCase, expr, newCredential } from '@n8n/w
 const LIB = ${JSON.stringify(LIB)};
 
 const takt = trigger({ type: 'n8n-nodes-base.scheduleTrigger', version: 1.2, config: { name: 'Werktags 10:30', parameters: { rule: { interval: [{ field: 'cronExpression', expression: '30 10 * * 1-5' }] } } } });
+${weiche.kopf}
 const vorbereiten = ${code('Abfragen vorbereiten', JS.vorbereiten)};
 const gespraeche = ${db('Gespräche holen', "$('Abfragen vorbereiten').first().json.db.gespraeche")};
 const kandidaten = ${code('Kandidaten', JS.kandidaten)};
@@ -115,7 +120,7 @@ const posteingang = ${db('Hinweis in Posteingang', '$json.db', { jeItem: true })
 const hinweisPruefen = ${code('Hinweis prüfen', JS.hinweisPruefen)};
 
 export default workflow('${v.kennung}', '${v.name}')
-	.add(takt).to(vorbereiten).to(gespraeche).to(kandidaten).to(nachrichten).to(protokoll).to(faellig).to(wasTun
+	.add(takt).to(${weiche.kette}).to(vorbereiten).to(gespraeche).to(kandidaten).to(nachrichten).to(protokoll).to(faellig).to(wasTun
 		.onCase(0, senden.to(versand).to(versandSpeichern).to(versandPruefen))
 		.onCase(1, sperren.to(sperrePruefen))
 		.onCase(2, vertrieb.to(hinweis).to(posteingang).to(hinweisPruefen)));
