@@ -144,15 +144,14 @@ export class C_DataBaseKnoten {
 		];
 	}
 
-	static weicheJs(kennung, ausloeser) {
+	static weicheJs(kennung, ausloeser, { webhook = false } = {}) {
 		const quelle = readFileSync(new URL('./C_DatenbankWahl.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n').replace(/^export /gm, '').trim();
 		return '// ===== C_DatenbankWahl.js =====\n' + quelle + `
 
 // ===== Weiche (team/n8n/C_DataBaseKnoten.mjs, weiche) =====
 // Nur die in docs/team/konfig.js gewählte Variante läuft (npm run team:datenbank-wahl überträgt die Wahl nach n8n).
 const w = C_DatenbankWahl.pruefen($(${JSON.stringify(C_DataBaseKnoten.WEICHE_LESEN)}).all().map(i => i.json), ${JSON.stringify(kennung)});
-if (w.fehler) throw new Error(w.fehler);
-if (!w.weiter) return [];	// andere Variante gewählt: still beenden
+${webhook ? C_DataBaseKnoten.weicheWebhookJs(kennung) : 'if (w.fehler) throw new Error(w.fehler);\nif (!w.weiter) return [];	// andere Variante gewählt: still beenden'}
 const start = ${JSON.stringify(ausloeser)}.find(n => $(n).isExecuted);
 return $(start).all();`;
 	}
@@ -167,6 +166,45 @@ return $(start).all();`;
 			`filters: { conditions: [{ keyName: 'schluessel', condition: 'eq', keyValue: ${JSON.stringify(C_DatenbankWahl.SCHLUESSEL)} }] } } } });\n` +
 			`const ${id}Pruefen = node({ type: 'n8n-nodes-base.code', version: 2, config: { name: ${JSON.stringify(C_DataBaseKnoten.WEICHE_PRUEFEN)}, parameters: { mode: 'runOnceForAllItems', jsCode: ${JSON.stringify(js)} } } });`;
 		return { kopf, kette: id + 'Lesen.to(' + id + 'Pruefen)', lesen: id + 'Lesen' };
+	}
+
+	// ===== Weiche für Webhook-Workflows (Beschluss 10.12.2026) =====
+	// Wie weiche(), aber der Aufrufer bekommt immer eine verständliche Antwort; „Richtige Variante?“ verteilt nach dem Ergebnis
+	// von „Gewählte Variante?“:
+	//   0  nicht gewählte Variante  → „Falsche Variante melden“: HTTP 409 { ok: false, fehler, datenbank: { gewaehlt, variante } }
+	//   1  Wahl fehlt / ungültig    → „Wahl fehlt melden“: HTTP 503 { ok: false, fehler } → „Wahl fehlt: Fehler auslösen“ (Stop and Error,
+	//                                 damit der Fehler-Workflow wie bisher meldet)
+	//   2  gewählte Variante        → weiter mit den Items des Auslösers
+	// Das Portal und die App zeigen `fehler` an (kein konflikt: true, also kein Konflikt-Dialog). Webhook mit responseMode 'responseNode'.
+	//   kennung, ausloeser: wie weiche()
+	// Ergebnis: { kopf, kette(weiter), lesen }: kette('<SDK-Ausdruck>') = Kette ab „Datenbank-Wahl lesen“; der richtige Aufruf läuft mit
+	// den Items des Auslösers in <weiter> (z. B. 'eingang'); geht der Workflow danach weiter, mit .add(eingang).to(…) fortsetzen.
+	static WEICHE_RICHTIG = 'Richtige Variante?';
+	static WEICHE_409 = 'Falsche Variante melden';
+	static WEICHE_503 = 'Wahl fehlt melden';
+	static WEICHE_STOP = 'Wahl fehlt: Fehler auslösen';
+
+	static weicheWebhookJs(kennung) {
+		const NAME = { supabase: 'Supabase', postgre: 'PostgreSQL' };
+		return `// Wahl fehlt oder ist ungültig: HTTP 503 an den Aufrufer, danach Abbruch mit Fehler (Fehler-Workflow)
+if (w.fehler) return [{ json: { weiche: 503, code: 503, intern: w.fehler, antwort: { ok: false, fehler: 'Die Datenbank-Wahl fehlt oder ist ungültig. Bitte den Betreuer des Portals informieren.' } } }];
+// andere Variante gewählt: HTTP 409 (Portal oder App rufen die falsche Adresse auf, z. B. veraltete konfig.js)
+if (!w.weiter) {
+	const NAME = ${JSON.stringify(NAME)};
+	return [{ json: { weiche: 409, code: 409, antwort: { ok: false, fehler: 'Falsche Datenbank-Variante: gewählt ist ' + NAME[w.gewaehlt] + ', diese Adresse gehört zu ' + NAME[${JSON.stringify(kennung)}] + '. Bitte die Seite neu laden.', datenbank: { gewaehlt: w.gewaehlt, variante: ${JSON.stringify(kennung)} } } } }];
+}`;
+	}
+
+	static webhookWeiche(kennung, ausloeser, { id = 'weiche' } = {}) {
+		const w = C_DataBaseKnoten.weiche(kennung, ausloeser, { id });
+		const js = C_DataBaseKnoten.weicheJs(kennung, ausloeser, { webhook: true });
+		const kopf = w.kopf.replace(JSON.stringify(C_DataBaseKnoten.weicheJs(kennung, ausloeser)), JSON.stringify(js)) + '\n' +
+			`const ${id}Richtig = switchCase({ version: 3.2, config: { name: ${JSON.stringify(C_DataBaseKnoten.WEICHE_RICHTIG)}, parameters: { mode: 'expression', numberOutputs: 3, output: expr('{{ $json.weiche === 409 ? 0 : $json.weiche === 503 ? 1 : 2 }}') } } });\n` +
+			`const ${id}409 = node({ type: 'n8n-nodes-base.respondToWebhook', version: 1.5, config: { name: ${JSON.stringify(C_DataBaseKnoten.WEICHE_409)}, parameters: { respondWith: 'json', responseBody: expr('{{ JSON.stringify($json.antwort) }}'), options: { responseCode: 409 } } } });\n` +
+			`const ${id}503 = node({ type: 'n8n-nodes-base.respondToWebhook', version: 1.5, config: { name: ${JSON.stringify(C_DataBaseKnoten.WEICHE_503)}, parameters: { respondWith: 'json', responseBody: expr('{{ JSON.stringify($json.antwort) }}'), options: { responseCode: 503 } } } });\n` +
+			`const ${id}Stop = node({ type: 'n8n-nodes-base.stopAndError', version: 1, config: { name: ${JSON.stringify(C_DataBaseKnoten.WEICHE_STOP)}, parameters: { errorMessage: expr('{{ $json.intern }}') } } });`;
+		if (!kopf.includes(JSON.stringify(js))) throw new Error('C_DataBaseKnoten.webhookWeiche: Code der Weiche nicht ersetzt');
+		return { kopf, kette: weiter => `${w.kette}.to(${id}Richtig.onCase(0, ${id}409).onCase(1, ${id}503.to(${id}Stop)).onCase(2, ${weiter}))`, lesen: w.lesen };
 	}
 
 	// Ist die ID der Datentabelle für die Weiche schon eingetragen? (für Hinweise beim Bauen)

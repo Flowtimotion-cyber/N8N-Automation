@@ -906,3 +906,33 @@ Vorher:
   **Execute workflow** → Lauf endet grün nach „Gewählte Variante?“ (keine Ausgabe), „Konfiguration“ läuft **nicht**.
 - [x] **ο4** Weiche, Wahl ungültig: `wert` auf `xyz` → **Execute workflow** → Fehler in „Gewählte Variante?“: „Datenbank-Wahl fehlt oder ist ungültig …“.
 - [x] **ο5** Zurücksetzen: `npm run team:datenbank-wahl` → „n8n: (keine Wahl) → postgre“; `-- zeigen` → beide postgre.
+
+## π. Datenbank-Weiche (409) in „Webseiten-Statistik“ (Pilot für die Webhook-Workflows)
+
+Beschluss 10.12.2026: Webhook-Workflows in zwei Varianten bekommen hinter dem Webhook die Weiche „Datenbank-Wahl lesen“ →
+„Gewählte Variante?“ → „Richtige Variante?“. Ruft jemand die Adresse der **nicht gewählten** Variante auf (z. B. veraltete konfig.js im
+Browser-Zwischenspeicher, Team-App), antwortet sie mit **HTTP 409** und `{ ok: false, fehler: "Falsche Datenbank-Variante: …", datenbank:
+{ gewaehlt, variante } }` („Falsche Variante melden“); dahinter läuft nichts. Fehlt die Wahl oder ist sie ungültig, antwortet sie mit
+**HTTP 503** und „Die Datenbank-Wahl fehlt oder ist ungültig. Bitte den Betreuer des Portals informieren.“ („Wahl fehlt melden“) und bricht
+danach mit Fehler ab („Wahl fehlt: Fehler auslösen“), damit der Fehler-Workflow meldet.
+(Erster Durchlauf 10.12. mit Abbruch ohne Antwort: π1–π3, π5 ok; π4 zeigte nur „…gerade nicht erreichbar“ → 503-Zweig ergänzt, π neu.)
+Pilot ist „TEAM: Webseiten-Statistik (Portal, PostgreSQL)“ (Webhook team-web-pg, **veröffentlicht**, das Portal nutzt ihn).
+
+Vorher:
+1. `npm run team:datenbank-wahl -- zeigen` → „n8n: postgre   konfig.js: postgre“.
+2. n8n: `team/n8n/out/web-statistik.postgre.workflow.json` importieren und den **bestehenden** Workflow
+   „TEAM: Webseiten-Statistik (Portal, PostgreSQL)“ ersetzen; Zugänge prüfen (Postgres account). Danach „…“ → [Settings]
+   (der Import übernimmt die Einstellungen nicht): Error Workflow „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“ → [Save] → **Publish**
+   (er war schon veröffentlicht; ohne Publish läuft die alte Fassung weiter).
+   (Den Live-Workflow „TEAM: Webseiten-Statistik (Portal)“ nicht anfassen.)
+
+- [x] **π1** Aufbau: „Web-API“ → „Datenbank-Wahl lesen“ → „Gewählte Variante?“ → „Richtige Variante?“ mit drei Ausgängen:
+  „Falsche Variante melden“ / „Wahl fehlt melden“ → „Wahl fehlt: Fehler auslösen“ / „Eingang“ → … (15 Knoten).
+- [x] **π2** Gewählte Variante: Portal (TesterProxy) → [Übersicht] → [Dashboard] → [Webseiten] → Statistik erscheint wie bisher.
+- [x] **π3** Weiche, andere Variante: in n8n [Overview] → [Data tables] → `Portal_Einstellungen` → `wert` von Hand auf `supabase` →
+  im Portal [Webseiten] neu öffnen → Fehlermeldung „Falsche Datenbank-Variante: gewählt ist Supabase, diese Adresse gehört zu PostgreSQL.
+  Bitte die Seite neu laden.“; in n8n [Executions] endet der Lauf grün in „Falsche Variante melden“, „Eingang“ läuft **nicht**.
+- [x] **π4** Weiche, Wahl ungültig: `wert` auf `xyz` → [Webseiten] neu öffnen → Portal zeigt „Die Datenbank-Wahl fehlt oder ist ungültig.
+  Bitte den Betreuer des Portals informieren.“; in n8n [Executions] Fehler in „Wahl fehlt: Fehler auslösen“: „Datenbank-Wahl fehlt oder ist
+  ungültig …“, und „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“ hat gleich danach einen Lauf.
+- [x] **π5** Zurücksetzen: `npm run team:datenbank-wahl` → „n8n: (keine Wahl) → postgre“; `-- zeigen` → beide postgre; [Webseiten] wieder wie π2.

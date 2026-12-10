@@ -29,10 +29,11 @@ export const VARIANTEN = {
 // Einstellungen wie live
 export const EINSTELLUNGEN = { executionOrder: 'v1', availableInMCP: true };
 
-// Lage im Editor wie live
+// Lage im Editor wie live, davor die Weiche (Datenbank-Wahl, 409 bei falscher Variante)
 export const POSITIONEN = {
-	'Web-API': [0, 96], 'Eingang': [224, 96], 'Mitglied prüfen': [448, 96], 'Zugang prüfen': [672, 96], 'Erlaubt?': [896, 96],
-	'Fehler senden': [1120, 0], 'Statistik lesen': [1120, 192], 'Antwort bauen': [1344, 192], 'Antwort senden': [1568, 192]
+	'Web-API': [0, 96], 'Datenbank-Wahl lesen': [224, 96], 'Gewählte Variante?': [448, 96], 'Richtige Variante?': [672, 96], 'Falsche Variante melden': [896, -192], 'Wahl fehlt melden': [896, -48], 'Wahl fehlt: Fehler auslösen': [1120, -48],
+	'Eingang': [896, 96], 'Mitglied prüfen': [1120, 96], 'Zugang prüfen': [1344, 96], 'Erlaubt?': [1568, 96],
+	'Fehler senden': [1792, 0], 'Statistik lesen': [1792, 192], 'Antwort bauen': [2016, 192], 'Antwort senden': [2240, 192]
 };
 
 const HILFEN = `// ===== Hilfen (team/n8n/bauen-web-statistik.mjs) =====
@@ -48,6 +49,7 @@ export const libFuer = (kennung, { ungetestetErlauben = false } = {}) =>
 export function sdkBauen(kennung, optionen = {}) {
 	const v = variante(kennung);
 	const LIB = libFuer(kennung, optionen);
+	const weiche = C_DataBaseKnoten.webhookWeiche(v.db, ['Web-API']);
 	const jsQuelle = js => js.startsWith(LIB) ? 'LIB + ' + JSON.stringify(js.slice(LIB.length)) : JSON.stringify(js);
 	const code = (name, js) => `node({ type: 'n8n-nodes-base.code', version: 2, config: { name: ${JSON.stringify(name)}, parameters: { mode: 'runOnceForAllItems', jsCode: ${jsQuelle(LIB + '\n' + js)} } } })`;
 	const antwortKnoten = name => `node({ type: 'n8n-nodes-base.respondToWebhook', version: 1.5, config: { name: ${JSON.stringify(name)}, parameters: { respondWith: 'json', responseBody: expr('{{ JSON.stringify($json.antwort) }}'), options: { responseCode: expr('{{ $json.code }}') } } } })`;
@@ -68,6 +70,7 @@ return [{ json: W.antwort($('Statistik lesen').all().map(i => i.json)) }];`
 	return `// GENERIERT von team/n8n/bauen-web-statistik.mjs (Variante „${kennung}“) – nicht von Hand ändern.
 // ${v.name}. Webhook ${v.webhook}, aufgerufen vom Team-Portal (Übersicht → Unterreiter „Webseiten“).
 // Eingabe: { token }. Zugriff: jedes Mitglied, das nicht gesperrt ist.
+// Weiche: nur die gewählte Datenbank-Variante antwortet, die andere mit HTTP 409 (C_DataBaseKnoten.webhookWeiche).
 // Ablauf: Mitglied prüfen (${v.db === 'supabase' ? 'Supabase' : 'eigenes PostgreSQL'}, C_DataBase) → n8n-Data-Table Web_Statistik lesen → JSON-Antwort.
 // Nur lesen. Logik: team/n8n/C_WebStatistik.js.
 import { workflow, node, trigger, switchCase, expr } from '@n8n/workflow-sdk';
@@ -76,6 +79,7 @@ import { workflow, node, trigger, switchCase, expr } from '@n8n/workflow-sdk';
 const LIB = ${JSON.stringify(LIB)};
 
 const api = trigger({ type: 'n8n-nodes-base.webhook', version: 2.1, config: { name: 'Web-API', parameters: { httpMethod: 'POST', path: '${v.webhook}', responseMode: 'responseNode', options: { allowedOrigins: '${ORIGIN}' } } } });
+${weiche.kopf}
 const eingang = ${code('Eingang', JS.eingang)};
 const mitglied = ${C_DataBaseKnoten.db(v.db, 'Mitglied prüfen', "$('Eingang').first().json.db")};
 const zugang = ${code('Zugang prüfen', JS.zugang)};
@@ -86,7 +90,8 @@ const antwortBauen = ${code('Antwort bauen', JS.antwort)};
 const antwort = ${antwortKnoten('Antwort senden')};
 
 export default workflow('${v.webhook}', '${v.name}')
-	.add(api).to(eingang).to(mitglied).to(zugang)
+	.add(api).to(${weiche.kette('eingang')})
+	.add(eingang).to(mitglied).to(zugang)
 	.to(erlaubt
 		.onCase(0, fehler)
 		.onCase(1, lesen.to(antwortBauen).to(antwort)));

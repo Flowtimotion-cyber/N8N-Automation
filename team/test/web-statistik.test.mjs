@@ -3,6 +3,7 @@
 //   1. Gleichheit mit dem Live-Workflow vom 31.10.2026 (team/n8n/web-statistik.supabase.vorlage.json): „Eingang“, „Zugang prüfen“ und
 //      „Antwort bauen“ laufen in vm mit denselben zufälligen Eingaben, Mitgliedern und Tabellenzeilen wie C_WebStatistik.
 //   2. Workflow im Simulator: PostgreSQL (PGlite: Mitglied aus team_mitglieder) und Supabase (Aufrufe); die Data Table wird gespielt.
+//   3. Weiche: Aufruf der nicht gewählten Variante → HTTP 409, fehlende Wahl bricht ab.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
@@ -13,6 +14,7 @@ import { C_WebStatistik } from '../n8n/C_WebStatistik.js';
 import { sdkBauen, VARIANTEN } from '../n8n/bauen-web-statistik.mjs';
 import { schemaText } from '../server/pg-schema.mjs';
 import { workflowLaden, ausfuehren } from './n8n-simulator.mjs';
+import { WAHL, webhookWeichePruefen } from './weiche-hilfen.mjs';
 
 const W = C_WebStatistik;
 const pfad = rel => new URL(rel, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
@@ -85,7 +87,8 @@ const ZEILEN = [
 	{ schluessel: 'momentum:listen', seite: 'momentum', art: 'listen', daten: JSON.stringify({ besucher: 71, aufrufe: 160, absprung: 40, dauer_s: 80, quellen: [['google', 30]], seiten: [['/', 100]] }), stand: '2026-12-08T06:00:00Z' },
 	{ schluessel: 'hermetik:gsc_tag:2026-12-05', seite: 'hermetik', art: 'gsc_tag', datum: '2026-12-05', klicks: 2, impressionen: 55, position: 9.4, stand: '2026-12-07T06:00:00Z' }
 ];
-const tabelle = (merk = []) => ({ 'Statistik lesen': a => { merk.push(a); return ZEILEN; } });
+const tabelle = (merk = []) => ({ ...WAHL(WAHL_JETZT), 'Statistik lesen': a => { merk.push(a); return ZEILEN; } });
+let WAHL_JETZT = 'postgre';
 
 test('Workflow PostgreSQL (PGlite): Mitglied aus der Datenbank, Zugang, Statistik aus der Data Table, Datenbankfehler', async t => {
 	let PGlite, pgcrypto;
@@ -113,7 +116,7 @@ test('Workflow PostgreSQL (PGlite): Mitglied aus der Datenbank, Zugang, Statisti
 	// Test-Zugang aus dem Editor (wie live): nur im Modus test und nur mit daten._test
 	assert.deepEqual([(await fragen({ token: 'x', daten: { _test: true } }, tabelle(), 'test')).code, (await fragen({ token: 'x', daten: { _test: true } })).code], [200, 401]);
 	// leere Tabelle: ein leeres Item (alwaysOutputData) → keine Seiten
-	const leer = await fragen({ token: ANNA }, { 'Statistik lesen': () => [] });
+	const leer = await fragen({ token: ANNA }, { ...WAHL('postgre'), 'Statistik lesen': () => [] });
 	assert.deepEqual([leer.code, leer.antwort], [200, { ok: true, seiten: {}, stand: '' }]);
 	// Datenbank nicht da: verständliche Meldung statt „Zugang ungültig“, Tabelle nicht gelesen
 	await pg.exec('alter table team_mitglieder rename to team_mitglieder_weg');
@@ -127,10 +130,16 @@ test('Workflow PostgreSQL (PGlite): Mitglied aus der Datenbank, Zugang, Statisti
 test('Workflow Supabase: Aufrufe wie vorher (team_mitglieder per token), echte Datei gesperrt', async () => {
 	const TMP = mkdtempSync(join(tmpdir(), 'web-statistik-test-'));
 	writeFileSync(join(TMP, 'sb.gen.js'), sdkBauen('supabase', { ungetestetErlauben: true }));
+	WAHL_JETZT = 'supabase';
 	const antworten = { 'Mitglied prüfen': () => [{ mitglied_id: 'm_timo', rolle: 'admin', status: 'aktiv' }], ...tabelle() };
+	WAHL_JETZT = 'postgre';
 	const r = await ausfuehren(workflowLaden(join(TMP, 'sb.gen.js')), { body: { token: ANNA }, antworten, kontext: { $execution: { mode: 'webhook' } } });
 	const m = r.anfragen.find(a => a.knoten === 'Mitglied prüfen');
 	assert.deepEqual([m.methode, m.url], ['GET', 'https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_mitglieder?select=mitglied_id,rolle,status&token=eq.' + ANNA]);
 	assert.deepEqual([r.code, r.antwort], [200, W.antwort(ZEILEN).antwort]);
 	await assert.rejects(ausfuehren(workflowLaden(pfad('../n8n/' + VARIANTEN.supabase.gen)), { body: { token: ANNA }, antworten, kontext: { $execution: { mode: 'webhook' } } }), /VORLÄUFIG gesperrt/);
+});
+
+test('Weiche: Aufruf der nicht gewählten Variante bekommt 409, fehlende Wahl bricht ab', async () => {
+	await webhookWeichePruefen(sdkBauen, { body: { token: ANNA }, antworten: { 'Mitglied prüfen': () => [{ mitglied_id: 'm_timo', rolle: 'admin', status: 'aktiv' }], 'Statistik lesen': () => ZEILEN }, kontext: { $execution: { mode: 'webhook' } } }, { name: 'web-statistik-weiche' });
 });

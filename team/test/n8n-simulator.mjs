@@ -306,6 +306,11 @@ export async function ausfuehren(wf, { body, antworten = {}, kontext = {}, daten
 			const a = { code: Number(auswerten(p.options.responseCode, eingabe)), antwort: p.respondWith === 'text' ? String(roh) : JSON.parse(roh) };
 			if (!antwort) antwort = a;
 			aus = eingabe;
+		} else if (n.type === 'n8n-nodes-base.stopAndError') {
+			// wie n8n: Lauf bricht mit der Meldung ab; eine schon gesendete Antwort hängt am Fehler (code, antwort)
+			const e = new Error(String(auswerten(p.errorMessage, eingabe)));
+			if (antwort) Object.assign(e, antwort);
+			throw e;
 		} else {
 			throw new Error('Simulator kennt Knotentyp ' + n.type + ' nicht');
 		}
