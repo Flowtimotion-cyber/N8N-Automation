@@ -3,6 +3,7 @@
 //   1. Gleichheit mit dem Live-Workflow vom 23.11.2026 (team/n8n/wa-team.supabase.vorlage.json): „Aufteilen“ und „Ergebnis bauen“
 //      laufen in vm mit denselben zufälligen Eingaben wie C_WhatsAppTeam.
 //   2. Workflow im Simulator: PostgreSQL (PGlite, Einträge vom echten Trigger kom_aufgabe_zugewiesen) und Supabase; Meta wird gespielt.
+//   3. Weiche: nur die gewählte Variante läuft (die andere fragt weder Meta noch die Datenbank), fehlende Wahl bricht ab.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
@@ -68,6 +69,9 @@ test('Eingebetteter Code läuft ohne URL und require, n8n-Dateien sind aktuell',
 // ===== Workflow im Simulator =====
 const vorlageFrei = () => [{ data: [{ name: 'neue_aufgabe', status: 'APPROVED', language: 'de' }] }];
 // Gespielte Cloud API (kom_norm_tel macht aus +49 0… die Nummer 49…, ohne die führende 0): Nummer …0002 wird abgelehnt, alle anderen angenommen
+// Datenbank-Wahl für die Weiche (C_DataBaseKnoten.weiche)
+const WAHL = w => ({ 'Datenbank-Wahl lesen': () => [{ id: 1, schluessel: 'DATENBANK', wert: w }] });
+const ohneWahl = L => L.filter(a => a.knoten !== 'Datenbank-Wahl lesen');
 const cloudApi = r => JSON.parse(r.body).to.endsWith('0002') ? [{ statusCode: 400, error: { code: 131026, message: 'Message undeliverable' } }] : [{ messages: [{ id: 'wamid.x' }] }];
 
 test('Workflow PostgreSQL (PGlite): Aufgabe zuweisen → Trigger → Vorlage senden → Ergebnis in der Warteschlange', async t => {
@@ -92,10 +96,10 @@ test('Workflow PostgreSQL (PGlite): Aufgabe zuweisen → Trigger → Vorlage sen
 	assert.deepEqual((await q()).map(z => [z.aufgabe_id, z.status]), [['a_1', 'offen'], ['a_2', 'offen'], ['a_3', 'offen']], 'Trigger legt Einträge an');
 
 	const wf = workflowLaden(pfad('../n8n/' + VARIANTEN.postgre.gen));
-	const lauf = (antworten = {}) => ausfuehren(wf, { start: 'Jede Minute', antworten: { 'Vorlage geprüft?': vorlageFrei, 'Vorlage senden': cloudApi, ...antworten }, datenbank: async (sql, params) => (await pg.query(sql, params)).rows });
+	const lauf = (antworten = {}) => ausfuehren(wf, { start: 'Jede Minute', antworten: { ...WAHL('postgre'), 'Vorlage geprüft?': vorlageFrei, 'Vorlage senden': cloudApi, ...antworten }, datenbank: async (sql, params) => (await pg.query(sql, params)).rows });
 	const r = await lauf();
 	const gesendet = r.anfragen.filter(a => a.knoten === 'Vorlage senden').map(a => JSON.parse(a.body));
-	assert.equal(r.anfragen[0].url, 'https://graph.facebook.com/v26.0/' + WABA + '/message_templates?name=neue_aufgabe&fields=name,status,language');
+	assert.equal(ohneWahl(r.anfragen)[0].url, 'https://graph.facebook.com/v26.0/' + WABA + '/message_templates?name=neue_aufgabe&fields=name,status,language');
 	assert.deepEqual(gesendet.map(b => [b.to, b.template.name, b.template.components[0].parameters.map(p => p.text)]),
 		[['49000000001', 'neue_aufgabe', ['Ben', 'Anna', 'Angebot schreiben']], ['49000000002', 'neue_aufgabe', ['Bea', 'Anna', 'Rückruf']]]);
 	assert.deepEqual((await q()).map(z => [z.aufgabe_id, z.status, z.versuche]), [['a_1', 'gesendet', 1], ['a_2', 'offen', 1], ['a_3', 'uebersprungen', 0]]);
@@ -112,7 +116,7 @@ test('Workflow PostgreSQL (PGlite): Aufgabe zuweisen → Trigger → Vorlage sen
 	// Vorlage nicht freigegeben: Datenbank wird gar nicht gefragt
 	await pg.exec("insert into team_aufgaben (aufgabe_id, titel, bearbeiter, erstellt_von) values ('a_4', 'Noch eine', '{m_ben}', 'm_anna')");
 	const r5 = await lauf({ 'Vorlage geprüft?': () => [{ data: [{ name: 'neue_aufgabe', status: 'PENDING' }] }] });
-	assert.deepEqual(r5.anfragen.map(a => a.knoten), ['Vorlage geprüft?']);
+	assert.deepEqual(ohneWahl(r5.anfragen).map(a => a.knoten), ['Vorlage geprüft?']);
 	assert.equal((await q()).at(-1).status, 'offen');
 });
 
@@ -122,7 +126,7 @@ test('Workflow Supabase: Aufrufe wie vorher (rpc), echte Datei gesperrt', async 
 	const wf = workflowLaden(join(TMP, 'sb.gen.js'));
 	const SB = 'https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/';
 	const liste = [{ id: 11, art: 'chat_erwaehnung', aufgabe_id: null, titel: 'Bitte ansehen', an_name: 'Ben', wa: '4900000001', von_name: 'Anna' }, { id: 12, art: 'neue_aufgabe', titel: 'X', an_name: 'Bea', wa: '4900000002', von_name: 'Anna' }];
-	const r = await ausfuehren(wf, { start: 'Jede Minute', antworten: { 'Vorlage geprüft?': vorlageFrei, 'Warteschlange holen': () => [{ liste }], 'Vorlage senden': cloudApi, 'Ergebnis melden': () => [{ id: 1, status: 'gesendet' }] } });
+	const r = await ausfuehren(wf, { start: 'Jede Minute', antworten: { ...WAHL('supabase'), 'Vorlage geprüft?': vorlageFrei, 'Warteschlange holen': () => [{ liste }], 'Vorlage senden': cloudApi, 'Ergebnis melden': () => [{ id: 1, status: 'gesendet' }] } });
 	const holen = r.anfragen.find(a => a.knoten === 'Warteschlange holen');
 	assert.deepEqual([holen.methode, holen.url, JSON.parse(holen.body)], ['POST', SB + 'rpc/kom_benachrichtigungen_holen', {}]);
 	assert.equal(JSON.parse(r.anfragen.find(a => a.knoten === 'Vorlage senden').body).template.name, 'chat_erwaehnung');
@@ -132,5 +136,18 @@ test('Workflow Supabase: Aufrufe wie vorher (rpc), echte Datei gesperrt', async 
 		[SB + 'rpc/kom_benachrichtigung_ergebnis', { p_id: 12, p_ok: false, p_fehler: '131026 Message undeliverable' }]]);
 	// echte Datei: bis zum Test gegen Supabase gesperrt (Lauf bricht ab, der Fehler-Workflow meldet es)
 	const echt = workflowLaden(pfad('../n8n/' + VARIANTEN.supabase.gen));
-	await assert.rejects(ausfuehren(echt, { start: 'Jede Minute', antworten: { 'Vorlage geprüft?': vorlageFrei, 'Warteschlange holen': () => [{ liste }] } }), /VORLÄUFIG gesperrt/);
+	await assert.rejects(ausfuehren(echt, { start: 'Jede Minute', antworten: { ...WAHL('supabase'), 'Vorlage geprüft?': vorlageFrei, 'Warteschlange holen': () => [{ liste }] } }), /VORLÄUFIG gesperrt/);
+});
+
+test('Weiche: nur die gewählte Variante fragt Meta und die Datenbank, fehlende Wahl bricht ab', async () => {
+	const TMP = mkdtempSync(join(tmpdir(), 'wa-team-weiche-'));
+	writeFileSync(join(TMP, 'sb.gen.js'), sdkBauen('supabase', { ungetestetErlauben: true }));
+	const nieDatenbank = async () => { throw new Error('Datenbank darf nicht gefragt werden'); };
+	for (const [wf, eigene, andere] of [[workflowLaden(join(TMP, 'sb.gen.js')), 'supabase', 'postgre'], [workflowLaden(pfad('../n8n/' + VARIANTEN.postgre.gen)), 'postgre', 'supabase']]) {
+		const still = await ausfuehren(wf, { start: 'Jede Minute', antworten: { ...WAHL(andere), 'Vorlage geprüft?': vorlageFrei }, datenbank: nieDatenbank });
+		assert.deepEqual(still.anfragen.map(a => a.knoten), ['Datenbank-Wahl lesen'], eigene + ' bei Wahl ' + andere);
+		await assert.rejects(ausfuehren(wf, { start: 'Jede Minute', antworten: { 'Datenbank-Wahl lesen': () => [], 'Vorlage geprüft?': vorlageFrei }, datenbank: nieDatenbank }), /Datenbank-Wahl fehlt/);
+		const weiter = await ausfuehren(wf, { start: 'Jede Minute', antworten: { ...WAHL(eigene), 'Vorlage geprüft?': () => [{ data: [] }] }, datenbank: nieDatenbank });
+		assert.deepEqual(weiter.anfragen.map(a => a.knoten), ['Datenbank-Wahl lesen', 'Vorlage geprüft?'], eigene + ' bei Wahl ' + eigene);
+	}
 });

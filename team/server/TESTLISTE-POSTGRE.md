@@ -738,3 +738,27 @@ Befund bei ζ5: Die PostgreSQL-Varianten (und „KURS: Doku-Wissen für den Assi
 - [ ] **θ3** Am 11.12.: in n8n [Overview] → [Executions] → „TEAM: Anhänge (Portal, PostgreSQL, S3)“ startet um **03:40** (nicht 09:40) und ist grün.
 - [ ] **θ4** Offen, nach und nach beim nächsten Neuimport: die übrigen Portal-Workflows ohne Zeitplan (Zeitzone betrifft dort nur
   Datumsausdrücke wie `$now`) ebenfalls auf „Europe/Berlin“ stellen.
+
+## ι. Datenbank-Weiche in „WhatsApp an Team bei neuer Aufgabe“ (PostgreSQL-Variante)
+
+Hinter dem Takt „Jede Minute“ steht jetzt die Weiche („Datenbank-Wahl lesen“ → „Gewählte Variante?“), noch **vor** der Abfrage bei Meta:
+Ist die andere Variante gewählt, endet der Lauf still, ohne Meta oder die Datenbank zu fragen. Der Workflow bleibt wie nach N5
+**unveröffentlicht**; getestet wird mit **Execute workflow** (die Weiche gilt auch beim Handstart). Er sendet **wirklich** über Meta –
+darum zuerst wie in N „Vorher 1“ prüfen, dass in portal_dev nur Ben mit `+490000000003` eine WhatsApp-Einwilligung hat.
+
+Vorher:
+1. `npm run team:datenbank-wahl -- zeigen` → „n8n: postgre   konfig.js: postgre“.
+2. n8n: `team/n8n/out/wa-team.postgre.workflow.json` importieren und den **bestehenden** Workflow
+   „KOM: WhatsApp an Team bei neuer Aufgabe (PostgreSQL)“ ersetzen; Zugänge wie in N „Vorher 2“ prüfen. Danach „…“ → [Settings]
+   (der Import übernimmt die Einstellungen nicht, siehe Hinweis oben): Timezone „Europe/Berlin“, Error Workflow
+   „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“, „Save successful production executions“ → „Do not save“ → [Save]. **Nicht** Publish.
+   (Den Live-Workflow „KOM: WhatsApp an Team bei neuer Aufgabe“ nicht anfassen.)
+
+- [x] **ι1** Aufbau: „Jede Minute“ → „Datenbank-Wahl lesen“ → „Gewählte Variante?“ → „Vorlage geprüft?“ → … (11 Knoten).
+- [x] **ι2** Gewählte Variante: **Execute workflow** → alle Knoten bis „Vorlage freigegeben?“ grün; gibt es offene Einträge
+  (Kontrolle wie in N), stehen sie danach auf `gesendet` bzw. `uebersprungen`, sonst endet der Lauf nach „Warteschlange holen“/„Aufteilen“ ohne Fehler.
+  Ergebnis 10.12.2026: grün bis einschließlich „Aufteilen“ (keine offenen Einträge, nichts gesendet).
+- [x] **ι3** Weiche, andere Variante: in n8n [Overview] → [Data tables] → `Portal_Einstellungen` → `wert` von Hand auf `supabase` →
+  **Execute workflow** → Lauf endet grün nach „Gewählte Variante?“ (keine Ausgabe), „Vorlage geprüft?“ läuft **nicht**.
+- [x] **ι4** Weiche, Wahl ungültig: `wert` auf `xyz` → **Execute workflow** → Fehler in „Gewählte Variante?“: „Datenbank-Wahl fehlt oder ist ungültig …“.
+- [x] **ι5** Zurücksetzen: `npm run team:datenbank-wahl` → „n8n: (keine Wahl) → postgre“; `-- zeigen` → beide postgre.
