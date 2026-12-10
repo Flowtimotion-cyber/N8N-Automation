@@ -192,7 +192,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
 	mkdirSync(join(hier, 'out'), { recursive: true });
 	for (const [kennung, v] of Object.entries(VARIANTEN)) {
 		writeFileSync(join(hier, v.gen), sdkBauen(kennung));
-		const wf = sdkNachJson(join(hier, v.gen), { executionOrder: 'v1', availableInMCP: true, errorWorkflow: FEHLER_WORKFLOW });
+		const wf = sdkNachJson(join(hier, v.gen), { executionOrder: 'v1', availableInMCP: true, timezone: 'Europe/Berlin', errorWorkflow: FEHLER_WORKFLOW });
 		if (v.webhookId) wf.nodes.find(n => n.type === 'n8n-nodes-base.webhook').webhookId = v.webhookId;
 		writeFileSync(join(hier, 'out', v.json), JSON.stringify(wf, null, '\t') + '\n');
 		const offen = [C_DataBaseKnoten.datenbank(v.db).klasse, C_DataBaseKnoten.speicherVariante(v.speicher).klasse].filter(k => C_DataBaseKnoten.ungetestet(k));

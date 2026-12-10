@@ -4,6 +4,15 @@ Zum Abhaken. Geprüft wird das Portal über den TesterProxy mit `DATENBANK = 'po
 (Datenbank `portal_dev`, Credential „Postgres account“). Bei einem Fehler: Uhrzeit, Register und die Meldung notieren
 und in n8n die Ausführung des betroffenen Workflows ansehen (ID reicht, den Rest lese ich per MCP).
 
+> **Wichtig beim Import in n8n (Befund 10.12.2026):** Der Import über die Oberfläche („Import from File…“, Einfügen per Strg+V)
+> übernimmt nur Knoten und Verbindungen, **nicht die Workflow-Einstellungen** aus der JSON-Datei – auch nicht in einen neuen, leeren
+> Workflow. Nach jedem Import darum im Workflow „…“ → [Settings] von Hand setzen und [Save]:
+> - **Timezone: Europe/Berlin** – sonst gilt der n8n-Standard „America/New_York“ und ein Zeitplan läuft 6 Stunden zu spät
+>   (der Anhänge-Lauf „03:40“ startete um 09:40);
+> - **Error Workflow** (PostgreSQL-Varianten: „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“, siehe A6).
+>
+> Die Generatoren schreiben beides in `settings` der JSON-Datei; wirksam wird das nur beim Import über die n8n-API.
+
 ## A. Vorbereitung
 
 - [x] **A1 Server:** `storage.objects` in `portal_dev` entfernen (war im Vorspann bis heute angelegt; mit ihr schlägt jedes Senden mit Datei fehl):
@@ -692,7 +701,7 @@ Vorher:
 - [x] **ζ3** Veröffentlicher: **Execute workflow** → ebenso Fehler „VORLÄUFIG gesperrt …“ hinter „Gewählte Variante?“; es wird **nichts** gepostet.
 - [x] **ζ4** Gegenprobe: in `Portal_Einstellungen` `wert` von Hand auf `supabase` → ζ2 und ζ3 wiederholen → Lauf endet grün nach „Gewählte Variante?“
   (keine Ausgabe, keine Sperr-Meldung). Danach `npm run team:datenbank-wahl` → „n8n: supabase → postgre“.
-- [ ] **ζ5** Am nächsten Morgen: in n8n unter [Overview] → [Executions] → „TEAM: Anhänge (Portal, PostgreSQL, S3)“ der Lauf um 03:40 ist grün.
+- [x] **ζ5** Am nächsten Morgen: in n8n unter [Overview] → [Executions] → „TEAM: Anhänge (Portal, PostgreSQL, S3)“ der Lauf um 03:40 ist grün.
 
 ## η. Doku-Suche des Setup-Assistenten mit PostgreSQL (pgvector)
 
@@ -710,3 +719,22 @@ Die Supabase-Fassungen mit Weiche werden erst beim Umstieg importiert (sonst ver
   Ergebnis 09.12.2026: claude-code 8946, codex 2858, n8n 8860 (zusammen 20.664; die Doku ist seit dem letzten Supabase-Lauf gewachsen).
 - [x] **η6** Kursseite im Browser (lokal oder nach Veröffentlichung) mit `DATENBANK = 'postgre'`: Chat unten rechts öffnen → Frage stellen → Antwort kommt
   (Netzwerk-Tab: Anfrage geht an `…/webhook/08ab5663-…/chat`).
+
+## θ. Zeitzone der Workflows mit Zeitplan (Europe/Berlin)
+
+Befund bei ζ5: Die PostgreSQL-Varianten (und „KURS: Doku-Wissen für den Assistenten einlesen“) standen auf der Standard-Zeitzone
+„America/New_York“, weil der Import über die Oberfläche die Einstellungen nicht übernimmt (siehe Hinweis oben). Die Generatoren
+`bauen-chat-anhaenge.mjs`, `bauen-wa-team.mjs` und `bauen-kurs-wissen.mjs` setzen `timezone` jetzt ebenfalls (die übrigen taten es schon).
+
+- [x] **θ1** In n8n „…“ → [Settings] → Timezone „Europe/Berlin“ → [Save] bei den 14 Portal-Workflows mit Zeitplan:
+  TEAM: Anhänge (Portal, PostgreSQL, S3) · SOCIAL: Freigabe-Erinnerung täglich (Momentum, PostgreSQL) ·
+  KURS: Doku-Wissen für den Assistenten einlesen · KURS: Doku-Wissen für den Assistenten einlesen (PostgreSQL) ·
+  KURS: Störungswächter (Chat → Telegram + Portal-Aufgabe, PostgreSQL) · SOCIAL: Instagram Momentaufnahme täglich (Momentum, PostgreSQL) ·
+  TEAM: Wochenstand für den Portal-Assistenten (PostgreSQL) · TEAM: Monatsabschluss Arbeitszeit (PostgreSQL) ·
+  TEAM: WhatsApp-Nachfassen (automatisch, PostgreSQL) · TEAM: Arbeitszeiten – Freitag Bitte um Freigabe (PostgreSQL) ·
+  SOCIAL: Veröffentlicher Instagram (Momentum, PostgreSQL) · KOM: WhatsApp an Team bei neuer Aufgabe (PostgreSQL) ·
+  KOM: WhatsApp an Team bei neuer Aufgabe · TEAM: Vorschlag-Hinweis (Telegram)
+- [x] **θ2** Per n8n-API nachgelesen (10.12.2026): alle 14 auf „Europe/Berlin“.
+- [ ] **θ3** Am 11.12.: in n8n [Overview] → [Executions] → „TEAM: Anhänge (Portal, PostgreSQL, S3)“ startet um **03:40** (nicht 09:40) und ist grün.
+- [ ] **θ4** Offen, nach und nach beim nächsten Neuimport: die übrigen Portal-Workflows ohne Zeitplan (Zeitzone betrifft dort nur
+  Datumsausdrücke wie `$now`) ebenfalls auf „Europe/Berlin“ stellen.

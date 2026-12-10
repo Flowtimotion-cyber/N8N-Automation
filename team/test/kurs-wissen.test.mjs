@@ -42,11 +42,11 @@ for (const werk of Object.keys(WORKFLOWS)) for (const kennung of VARIANTEN) {
 	});
 }
 
-test('Supabase-Varianten: Vorlage plus Weiche, sonst unverändert', () => {
+test('Supabase-Varianten: Vorlage plus Weiche und Zeitzone, sonst unverändert', () => {
 	for (const werk of Object.keys(WORKFLOWS)) {
 		const v = vorlage(werk), wf = bauen(werk, 'supabase');
 		assert.equal(wf.name, v.name);
-		assert.deepEqual(wf.settings, v.settings);
+		assert.deepEqual(wf.settings, { ...v.settings, timezone: 'Europe/Berlin' });
 		const ohneWeiche = wf.nodes.filter(n => n.name !== LESEN && n.name !== PRUEFEN);
 		assert.equal(ohneWeiche.length, v.nodes.length);
 		for (const n of v.nodes) {
@@ -65,6 +65,7 @@ test('PostgreSQL-Varianten: pgvector, kein Supabase, eigene Adresse', () => {
 		const wf = bauen(werk, 'postgre');
 		assert.match(wf.name, /PostgreSQL\)$/);
 		assert.equal(wf.settings.errorWorkflow, FEHLER_WORKFLOW_PG);
+		assert.equal(wf.settings.timezone, 'Europe/Berlin');
 		for (const n of wf.nodes) {
 			assert.ok(!(n.credentials && n.credentials.supabaseApi), 'Supabase-Knoten: ' + n.name);
 			assert.ok(!/supabase/i.test(n.type), 'Supabase-Knotentyp: ' + n.name);

@@ -28,7 +28,7 @@ export const VARIANTEN = {
 };
 
 // Einstellungen wie live: erfolgreiche Läufe nicht speichern (sonst jede Minute ein Eintrag)
-export const EINSTELLUNGEN = { executionOrder: 'v1', availableInMCP: true, saveDataSuccessExecution: 'none' };
+export const EINSTELLUNGEN = { executionOrder: 'v1', availableInMCP: true, timezone: 'Europe/Berlin', saveDataSuccessExecution: 'none' };
 
 export const POSITIONEN = {
 	'Jede Minute': [0, 0], 'Vorlage geprüft?': [224, 0], 'Vorlage freigegeben?': [448, 0], 'Holen vorbereiten': [672, 0], 'Warteschlange holen': [896, 0],

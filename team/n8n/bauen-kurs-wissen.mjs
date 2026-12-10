@@ -120,7 +120,7 @@ export function bauen(werk, kennung) {
 	if (!WORKFLOWS[werk]) throw new Error('bauen-kurs-wissen: unbekannt „' + werk + '“');
 	if (!VARIANTEN.includes(kennung)) throw new Error('bauen-kurs-wissen: unbekannte Variante „' + kennung + '“');
 	const v = vorlage(werk);
-	const wf = { name: v.name, nodes: JSON.parse(JSON.stringify(v.nodes)), connections: JSON.parse(JSON.stringify(v.connections)), settings: { ...v.settings } };
+	const wf = { name: v.name, nodes: JSON.parse(JSON.stringify(v.nodes)), connections: JSON.parse(JSON.stringify(v.connections)), settings: { ...v.settings, timezone: 'Europe/Berlin' } };	// Zeitplan nach deutscher Zeit (die Live-Vorlage hat keine Zeitzone → n8n-Standard New York)
 	if (kennung === 'postgre') {
 		wf.name = wf.name.replace(/\)$/, ', PostgreSQL)').replace(/^([^(]*[^)])$/, '$1 (PostgreSQL)');
 		wf.settings.errorWorkflow = FEHLER_WORKFLOW_PG;
