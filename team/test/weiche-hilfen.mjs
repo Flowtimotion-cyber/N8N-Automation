@@ -8,12 +8,15 @@ import { workflowLaden, ausfuehren } from './n8n-simulator.mjs';
 // Antwort der Datentabelle Portal_Einstellungen: gewählte Variante w (zusatz: Namenszusatz einer zweiten Weiche, z. B. ' (API)')
 export const WAHL = (w, zusatz = '') => ({ ['Datenbank-Wahl lesen' + zusatz]: () => [{ id: 1, schluessel: 'DATENBANK', wert: w }] });
 
-// ausfuehren mit gewählter eigener Variante: ergänzt die Antwort von „Datenbank-Wahl lesen“ (und „… (API)“), wenn der Test keine
+// Namenszusätze der Weichen, die es in Workflows gibt (zweite Weiche bzw. eine je Auslöser)
+export const ZUSAETZE = ['', ' (API)', ' (GET)', ' (POST)'];
+
+// ausfuehren mit gewählter eigener Variante: ergänzt die Antwort von „Datenbank-Wahl lesen“ (und „… (API)“ usw.), wenn der Test keine
 // eigene gibt. Die Variante kommt aus dem Workflow-Namen (PostgreSQL im Namen → postgre, sonst supabase).
 // Die Anfragen der Weiche fehlen in r.anfragen (die Tests zählen die Anfragen des eigentlichen Ablaufs).
 export const mitWahl = ausfuehren => async (wf, o = {}) => {
 	const eigene = /PostgreSQL/.test(wf.name || '') ? 'postgre' : 'supabase';
-	const r = await ausfuehren(wf, { ...o, antworten: { ...WAHL(eigene), ...WAHL(eigene, ' (API)'), ...(o.antworten || {}) } });
+	const r = await ausfuehren(wf, { ...o, antworten: { ...Object.assign({}, ...ZUSAETZE.map(z => WAHL(eigene, z))), ...(o.antworten || {}) } });
 	return { ...r, anfragen: r.anfragen.filter(x => !/^Datenbank-Wahl lesen/.test(x.knoten)) };
 };
 

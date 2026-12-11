@@ -219,17 +219,20 @@ if (!w.weiter) {
 	// Webhook-Weiche als n8n-JSON in einen fertigen Workflow einbauen (für Generatoren, die auf Workflow-JSON arbeiten, z. B. die
 	// Portal-API v2 aus team/n8n/bauen.mjs). Der Auslöser führt danach in die Weiche, deren Ausgang 2 zu seinen bisherigen Zielen;
 	// alle Knoten rechts vom Auslöser rücken 3 Spalten weiter. IDs fest aus Variante und Name (gleicher Bau → gleiche Datei).
-	static webhookWeicheEinbauen(wf, kennung, ausloeser, { spalte = 224 } = {}) {
-		const N = C_DataBaseKnoten.weicheNamen();
+	//   zusatz:      Namenszusatz der Weichen-Knoten, z. B. ' (GET)' für eine zweite Weiche (zweiter Auslöser im selben Workflow)
+	//   verschieben: false, wenn die Spalten schon frei sind (zweite Weiche bei gleicher Lage des zweiten Auslösers)
+	static webhookWeicheEinbauen(wf, kennung, ausloeser, { spalte = 224, zusatz = '', verschieben = true } = {}) {
+		const N = C_DataBaseKnoten.weicheNamen(zusatz);
 		const t = wf.nodes.find(n => n.name === ausloeser);
 		if (!t) throw new Error('C_DataBaseKnoten.webhookWeicheEinbauen: Auslöser „' + ausloeser + '“ fehlt');
 		if (t.parameters.responseMode !== 'responseNode') throw new Error('C_DataBaseKnoten.webhookWeicheEinbauen: „' + ausloeser + '“ braucht responseMode responseNode');
 		for (const name of Object.values(N)) if (wf.nodes.some(n => n.name === name)) throw new Error('C_DataBaseKnoten.webhookWeicheEinbauen: „' + name + '“ gibt es schon');
 		const id = name => { const h = createHash('sha256').update('weiche:' + kennung + ':' + wf.name + ':' + name).digest('hex'); return h.slice(0, 8) + '-' + h.slice(8, 12) + '-4' + h.slice(13, 16) + '-a' + h.slice(17, 20) + '-' + h.slice(20, 32); };
 		const [x0, y] = t.position;
-		for (const n of wf.nodes) if (n.position && n.position[0] > x0) n.position = [n.position[0] + 3 * spalte, n.position[1]];
+		if (verschieben) for (const n of wf.nodes) if (n.position && n.position[0] > x0) n.position = [n.position[0] + 3 * spalte, n.position[1]];
 		const [lesen, pruefen] = C_DataBaseKnoten.weicheKnoten(kennung, [ausloeser]);
-		pruefen.parameters.jsCode = C_DataBaseKnoten.weicheJs(kennung, [ausloeser], { webhook: true });
+		lesen.name = N.lesen; pruefen.name = N.pruefen;
+		pruefen.parameters.jsCode = C_DataBaseKnoten.weicheJs(kennung, [ausloeser], { webhook: true, zusatz });
 		const antwort = (name, code) => ({ name, type: 'n8n-nodes-base.respondToWebhook', typeVersion: 1.5,
 			parameters: { respondWith: 'json', responseBody: '={{ JSON.stringify($json.antwort) }}', options: { responseCode: code } } });
 		const neu = [
@@ -245,6 +248,25 @@ if (!w.weiter) {
 		Object.assign(wf.connections, {
 			[N.lesen]: { main: [v(N.pruefen)] }, [N.pruefen]: { main: [v(N.richtig)] },
 			[N.richtig]: { main: [v(N.f409), v(N.f503), ziele] }, [N.f503]: { main: [v(N.stop)] }
+		});
+		return wf;
+	}
+
+	// Live-Workflow (n8n-JSON) → Fassung mit Webhook-Weiche unter einer neuen Adresse (Gruppe D, 11.12.2026: die feste Adresse
+	// übernimmt der Verteiler, team/n8n/bauen-verteiler.mjs). Sonst bleibt alles wie live (Knoten, Zugänge, Einstellungen).
+	//   live:          n8n-JSON des Live-Workflows (nodes, connections, settings, name)
+	//   pfad:          neue Webhook-Adresse aller Auslöser, z. B. 'wa-eingang-sb'
+	//   ausloeser:     [{ name, zusatz, webhookId }] – je Auslöser eine Weiche (zusatz bei mehreren, z. B. ' (GET)'); alle Auslöser in derselben Spalte
+	//   einstellungen: ergänzt bzw. ersetzt settings (z. B. timezone)
+	static liveMitWebhookWeiche(live, kennung, { pfad, ausloeser, einstellungen = {} }) {
+		const wf = JSON.parse(JSON.stringify({ name: live.name, nodes: live.nodes, connections: live.connections, settings: Object.assign({}, live.settings, einstellungen) }));
+		const T = ausloeser.map(a => wf.nodes.find(n => n.name === a.name));
+		if (T.some(t => !t)) throw new Error('C_DataBaseKnoten.liveMitWebhookWeiche: Auslöser fehlt');
+		if (new Set(T.map(t => t.position[0])).size !== 1) throw new Error('C_DataBaseKnoten.liveMitWebhookWeiche: Auslöser stehen nicht in einer Spalte');
+		ausloeser.forEach((a, i) => {
+			T[i].parameters.path = pfad;
+			if (a.webhookId) T[i].webhookId = a.webhookId;
+			C_DataBaseKnoten.webhookWeicheEinbauen(wf, kennung, a.name, { zusatz: a.zusatz || '', verschieben: i === 0 });
 		});
 		return wf;
 	}

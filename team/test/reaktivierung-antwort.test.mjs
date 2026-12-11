@@ -10,9 +10,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import vm from 'node:vm';
 import { C_ReaktivierungAntwort } from '../n8n/C_ReaktivierungAntwort.js';
-import { sdkBauen, VARIANTEN, PLATZHALTER } from '../n8n/bauen-reaktivierung-antwort.mjs';
+import { sdkBauen, VARIANTEN, PLATZHALTER, AUSLOESER, supabaseAusLive } from '../n8n/bauen-reaktivierung-antwort.mjs';
 import { schemaText } from '../server/pg-schema.mjs';
-import { workflowLaden, ausfuehren } from './n8n-simulator.mjs';
+import { workflowLaden, simulierbar, ausfuehren as ausfuehrenOhneWahl } from './n8n-simulator.mjs';
+import { mitWahl, webhookWeichePruefen, WAHL } from './weiche-hilfen.mjs';
+
+// Weiche: die eigene Variante ist gewählt, wenn der Test nichts anderes angibt
+const ausfuehren = mitWahl(ausfuehrenOhneWahl);
 
 const R = C_ReaktivierungAntwort;
 const pfad = rel => new URL(rel, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
@@ -159,4 +163,24 @@ test('Workflow Supabase: Aufrufe wie vorher, echte Datei gesperrt', async () => 
 	const echtMit = workflowLaden(join(TMP, 'echt.gen.js'));
 	await assert.rejects(ausfuehren(echtMit, { body: ANRUF, headers: { 'x-reakt-secret': SECRET }, kontext: { $getWorkflowStaticData: () => ({}) },
 		antworten: { 'Agenten-Token holen': () => [{ mitglied_id: 'agent-claude', token: 'tok-sb' }] } }), /VORLÄUFIG gesperrt/);
+});
+
+// ===== Gruppe D (11.12.2026): Weiche, Supabase-Fassung aus dem Live-Workflow unter …-sb =====
+test('Weiche: nicht gewählte Variante 409, fehlende Wahl 503 und Abbruch', async () => {
+	await webhookWeichePruefen(sdkBauen, { body: ANRUF, headers: { 'x-reakt-secret': 'falsch' }, kontext: { $getWorkflowStaticData: () => ({}) } }, { name: 'reakt-weiche' });
+});
+
+test('Supabase-Fassung zum Import: Live-Workflow mit Adresse …-sb und Weiche, sonst unverändert (geprüft an der geschwärzten Sicherung)', async () => {
+	const live = JSON.parse(readFileSync(pfad('../../n8n-sicherung/sJO0sRp9EZLpKtSV.json'), 'utf8'));
+	const wf = supabaseAusLive(live);
+	assert.equal(wf.name, live.name);
+	assert.equal(wf.nodes.length, live.nodes.length + 6);
+	assert.equal(wf.settings.errorWorkflow, live.settings.errorWorkflow);
+	const t = wf.nodes.find(n => n.name === AUSLOESER);
+	assert.deepEqual([t.parameters.path, t.webhookId], ['vertrieb-reaktivierung-antwort-sb', VARIANTEN.supabase.webhookId]);
+	assert.deepEqual(wf.connections['Richtige Variante?'].main[2], live.connections[AUSLOESER].main[0]);
+	for (const n of live.nodes.filter(x => x.name !== AUSLOESER)) assert.deepEqual({ ...wf.nodes.find(x => x.name === n.name), position: 0 }, { ...n, position: 0 }, n.name);
+	const sim = simulierbar(wf);
+	const r = await ausfuehrenOhneWahl(sim, { body: ANRUF, headers: { 'x-reakt-secret': 'x' }, antworten: WAHL('postgre') });
+	assert.deepEqual([r.code, r.antwort.datenbank], [409, { gewaehlt: 'postgre', variante: 'supabase' }]);
 });

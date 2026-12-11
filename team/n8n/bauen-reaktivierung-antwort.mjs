@@ -10,7 +10,13 @@
 // Secret: In den *.gen.js steht nur der Platzhalter __REAKT_WEBHOOK_SECRET__ (Repo). In die Importdatei der PostgreSQL-Variante
 // (team/n8n/out/, nicht im Repo) setzt dieser Generator das TEST-Secret aus team/server/reakt-test.hide.json (entsteht zufällig beim
 // ersten Bau, nie im Repo; Testaufrufe: node team/server/reakt-test.mjs). Das echte Secret steht nur in n8n und in GoHighLevel.
-// Die Supabase-Variante ist bis zum Test gegen Supabase „VORLÄUFIG gesperrt“; live läuft bis dahin die Fassung vom 01.12.2026.
+// Die Supabase-Variante aus dem SDK ist bis zum Test gegen Supabase „VORLÄUFIG gesperrt“.
+//
+// Gruppe D (11.12.2026): Die feste Adresse vertrieb-reaktivierung-antwort (in GoHighLevel eingetragen) gehört jetzt dem Verteiler
+// (team/n8n/bauen-verteiler.mjs); er reicht jeden Aufruf an …-sb oder …-pg weiter, je nach Datenbank-Wahl. Beide Varianten haben
+// hinter dem Webhook die Webhook-Weiche (409 nicht gewählte Variante, 503 Wahl fehlt). Importiert wird für Supabase der Live-Workflow
+// sJO0sRp9EZLpKtSV mit Adresse vertrieb-reaktivierung-antwort-sb und Weiche. Weil er das echte Secret enthält, liegt er nur lokal:
+// team/n8n/out/reaktivierung-antwort.live.json (git-ignoriert, über die n8n-API gelesen); fehlt die Datei, entsteht keine Supabase-Importdatei.
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -26,12 +32,22 @@ export const PLATZHALTER = '__REAKT_WEBHOOK_SECRET__';
 export const TEST_SECRET_DATEI = join(hier, '..', 'server', 'reakt-test.hide.json');
 
 export const VARIANTEN = {
-	supabase: { db: 'supabase', name: 'VERTRIEB: Reaktivierung Antwort → Portal-Aufgabe', kennung: 'vertrieb-reaktivierung-antwort', webhook: 'vertrieb-reaktivierung-antwort', portalApi: KONFIG.n8n.portalApis.supabase.url, gen: 'reaktivierung-antwort.workflow.gen.js', json: 'reaktivierung-antwort.supabase.workflow.json', fehlerWorkflow: FEHLER_WORKFLOW },
-	postgre:  { db: 'postgre',  name: 'VERTRIEB: Reaktivierung Antwort → Portal-Aufgabe (PostgreSQL)', kennung: 'vertrieb-reaktivierung-antwort-pg', webhook: 'vertrieb-reaktivierung-antwort-pg', portalApi: KONFIG.n8n.portalApis.postgre.url, gen: 'reaktivierung-antwort.postgre.workflow.gen.js', json: 'reaktivierung-antwort.postgre.workflow.json', fehlerWorkflow: FEHLER_WORKFLOW_PG }
+	// webhookId bis 11.12.2026 (Adresse vertrieb-reaktivierung-antwort): 2d145f8b-0404-4aad-b59d-bc3246a7fb7c
+	supabase: { db: 'supabase', name: 'VERTRIEB: Reaktivierung Antwort → Portal-Aufgabe', kennung: 'vertrieb-reaktivierung-antwort', webhook: 'vertrieb-reaktivierung-antwort-sb', webhookId: '6b196233-630b-4d19-b8bf-b114bdc6b094', portalApi: KONFIG.n8n.portalApis.supabase.url, gen: 'reaktivierung-antwort.workflow.gen.js', json: 'reaktivierung-antwort.supabase.workflow.json', fehlerWorkflow: FEHLER_WORKFLOW },
+	postgre:  { db: 'postgre',  name: 'VERTRIEB: Reaktivierung Antwort → Portal-Aufgabe (PostgreSQL)', kennung: 'vertrieb-reaktivierung-antwort-pg', webhook: 'vertrieb-reaktivierung-antwort-pg', webhookId: 'ab33ebf5-f972-4752-a957-5d6401502352', portalApi: KONFIG.n8n.portalApis.postgre.url, gen: 'reaktivierung-antwort.postgre.workflow.gen.js', json: 'reaktivierung-antwort.postgre.workflow.json', fehlerWorkflow: FEHLER_WORKFLOW_PG }
 };
 
 // Einstellungen wie live: nur Fehlerläufe speichern (im Body können E-Mail und Telefon stehen)
 export const EINSTELLUNGEN = { executionOrder: 'v1', availableInMCP: true, timezone: 'Europe/Berlin', saveDataSuccessExecution: 'none', saveDataErrorExecution: 'all' };
+
+export const AUSLOESER = 'Reaktivierung-Antwort';
+export const LIVE = join(hier, 'out', 'reaktivierung-antwort.live.json');
+
+/** Supabase-Fassung zum Import: Live-Workflow (mit echtem Secret, nur lokal) mit Adresse …-sb und Weiche. */
+export function supabaseAusLive(live) {
+	const v = VARIANTEN.supabase;
+	return C_DataBaseKnoten.liveMitWebhookWeiche(live, 'supabase', { pfad: v.webhook, ausloeser: [{ name: AUSLOESER, webhookId: v.webhookId }], einstellungen: { timezone: 'Europe/Berlin' } });
+}
 
 export const POSITIONEN = {
 	'Reaktivierung-Antwort': [0, 80], 'Eingang prüfen': [224, 80], 'Aufgabe anlegen?': [448, 80], 'Agenten-Token holen': [672, 0], 'Token lesen': [896, 0],
@@ -60,6 +76,7 @@ export function testSecret() {
 
 export function sdkBauen(kennung, optionen = {}) {
 	const v = variante(kennung);
+	const weiche = C_DataBaseKnoten.webhookWeiche(v.db, [AUSLOESER]);
 	const LIB = libFuer(kennung, optionen);
 	const jsQuelle = js => js.startsWith(LIB) ? 'LIB + ' + JSON.stringify(js.slice(LIB.length)) : JSON.stringify(js);
 	const code = (name, js) => `node({ type: 'n8n-nodes-base.code', version: 2, config: { name: ${JSON.stringify(name)}, parameters: { mode: 'runOnceForAllItems', jsCode: ${jsQuelle(LIB + '\n' + js)} } } })`;
@@ -92,11 +109,12 @@ const tokenHolen = ${C_DataBaseKnoten.db(v.db, 'Agenten-Token holen', "$('Eingan
 const tokenLesen = ${code('Token lesen', JS.token)};
 const aufgabe = node({ type: 'n8n-nodes-base.httpRequest', version: 4.5, config: { name: 'Aufgabe anlegen (Portal-API v2)', executeOnce: true, parameters: { method: 'POST', url: '${v.portalApi}', sendHeaders: true, headerParameters: { parameters: [{ name: 'Content-Type', value: 'application/json' }, { name: 'User-Agent', value: 'momentum-agent/1' }] }, sendBody: true, contentType: 'raw', rawContentType: 'application/json', body: expr("{{ JSON.stringify({ token: $json.token || '', aktion: 'aufgabe_speichern', daten: $('Eingang prüfen').first().json.daten }) }}"), options: { timeout: 90000, response: { response: { fullResponse: true, neverError: true } } } } } });
 const ergebnis = ${code('Ergebnis auswerten', JS.ergebnis)};
+${weiche.kopf}
 const antwort = node({ type: 'n8n-nodes-base.respondToWebhook', version: 1.5, config: { name: 'Antwort senden', parameters: { respondWith: 'json', responseBody: expr('{{ JSON.stringify($json.antwort) }}'), options: { responseCode: expr('{{ $json.code }}') } } } });
 
 export default workflow('${v.kennung}', '${v.name}')
-	.add(api).to(eingang)
-	.to(anlegen
+	.add(api).to(${weiche.kette('eingang')})
+	.add(eingang).to(anlegen
 		.onTrue(tokenHolen.to(tokenLesen).to(aufgabe).to(ergebnis).to(antwort))
 		.onFalse(antwort));
 `;
@@ -108,12 +126,22 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
 	for (const [kennung, v] of Object.entries(VARIANTEN)) {
 		writeFileSync(join(hier, v.gen), sdkBauen(kennung));
 		const wf = sdkNachJson(join(hier, v.gen), Object.assign({}, EINSTELLUNGEN, { errorWorkflow: v.fehlerWorkflow }));
-		for (const n of wf.nodes) if (POSITIONEN[n.name]) n.position = POSITIONEN[n.name];
+		const LAGE = C_DataBaseKnoten.webhookWeicheLage(POSITIONEN, [AUSLOESER]);
+		for (const n of wf.nodes) if (LAGE[n.name]) n.position = LAGE[n.name];
+		wf.nodes.find(n => n.name === AUSLOESER).webhookId = v.webhookId;
 		// Nur die Importdatei der PostgreSQL-Variante bekommt das TEST-Secret (out/ ist nicht im Repo)
 		if (kennung === 'postgre') {
 			const secret = testSecret();
 			const knoten = wf.nodes.find(n => n.name === 'Eingang prüfen');
 			knoten.parameters.jsCode = knoten.parameters.jsCode.replace("'" + PLATZHALTER + "'", "'" + secret + "'");
+		}
+		if (kennung === 'supabase') {
+			// Import: Live-Workflow mit neuer Adresse und Weiche (der SDK-Bau bleibt bis zum Test gegen Supabase gesperrt)
+			if (!existsSync(LIVE)) { console.log('⚠ team/n8n/out/reaktivierung-antwort.live.json fehlt: keine Supabase-Importdatei (Live-Workflow sJO0sRp9EZLpKtSV über die n8n-API sichern)'); continue; }
+			const sb = supabaseAusLive(JSON.parse(readFileSync(LIVE, 'utf8')));
+			writeFileSync(join(hier, 'out', v.json), JSON.stringify(sb, null, '\t') + '\n');
+			console.log('geschrieben: team/n8n/' + v.gen + ' (SDK, VORLÄUFIG gesperrt) und team/n8n/out/' + v.json + ' (Live + Weiche, Adresse ' + v.webhook + ', mit echtem Secret, ' + sb.nodes.length + ' Knoten)');
+			continue;
 		}
 		writeFileSync(join(hier, 'out', v.json), JSON.stringify(wf, null, '\t') + '\n');
 		const offen = C_DataBaseKnoten.ungetestet(C_DataBaseKnoten.datenbank(v.db).klasse);

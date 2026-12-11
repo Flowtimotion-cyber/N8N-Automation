@@ -16,6 +16,7 @@ import { VARIANTEN as VARIANTEN_A } from '../n8n/bauen-wa-eingang.mjs';
 import { PNID } from '../n8n/bauen-wa-inbox.mjs';
 import { schemaText } from '../server/pg-schema.mjs';
 import { workflowLaden, ausfuehren } from './n8n-simulator.mjs';
+import { mitWahl } from './weiche-hilfen.mjs';
 
 const pfad = rel => new URL(rel, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 const TMP = mkdtempSync(join(tmpdir(), 'wa-antwort-test-'));
@@ -145,7 +146,7 @@ test('PostgreSQL (PGlite): Nachricht über A und B – Begrüßung, KI-Antwort, 
 	// A mit signierter Nachricht, dann B mit dem, was A weitergibt
 	const durch = async (body, antworten = {}) => {
 		const roh = JSON.stringify(body);
-		const a = await ausfuehren(A, { start: 'WA Eingang (POST)', headers: { 'x-hub-signature-256': 'sha256=' + createHmac('sha256', SECRET).update(roh).digest('hex') },
+		const a = await mitWahl(ausfuehren)(A, { start: 'WA Eingang (POST)', headers: { 'x-hub-signature-256': 'sha256=' + createHmac('sha256', SECRET).update(roh).digest('hex') },
 			binaer: { data: { data: Buffer.from(roh).toString('base64') } }, body, datenbank });
 		assert.equal(a.code, 200);
 		const start = a.anfragen.find(x => x.knoten === 'Workflow B starten');

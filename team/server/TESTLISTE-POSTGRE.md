@@ -1005,3 +1005,72 @@ Vorher:
   importieren und „TEAM: Anhänge (Portal, PostgreSQL, S3)“ ersetzen; Zugänge (Postgres account, S3) prüfen, Error Workflow und Timezone
   „Europe/Berlin“ setzen → [Save] → Publish. Portal neu laden (Strg+F5) → [Chat] → Büroklammer → eine `.md`-Datei anhängen und senden →
   sie erscheint als Datei-Karte 📃; [Öffnen] zeigt den Text (auf Umlaute achten), der Download ⬇ behält den Namen mit `.md`. Eine `.html`-Datei wird weiter abgelehnt.
+
+## σ. Gruppe D: Verteiler für die festen Adressen (Meta: wa-eingang, GoHighLevel: vertrieb-reaktivierung-antwort)
+
+Meta und GoHighLevel kennen nur je eine Adresse und lesen `konfig.js` nicht. Diese feste Adresse übernimmt jetzt ein **Verteiler**:
+Er liest die Datenbank-Wahl und reicht den Aufruf unverändert (Body byte-genau, Signatur bzw. Secret im Kopf) an `<adresse>-sb`
+(Supabase) oder `<adresse>-pg` (PostgreSQL) weiter und gibt deren Antwort zurück. Fehlt die Wahl: 503 und Fehler-Workflow.
+Die bisherigen Live-Workflows ziehen dafür auf `…-sb` um (Inhalt unverändert, nur Adresse neu und Webhook-Weiche davor);
+die PostgreSQL-Varianten bekommen ebenfalls die Webhook-Weiche (409/503, falls jemand sie direkt aufruft).
+
+- **A-SB** = „KOM: WhatsApp Eingang (Workflow A)“ (`ogODRRnEHNP5yg4B`, bisher live auf wa-eingang) → `wa-eingang-sb`
+- **A-PG** = „KOM: WhatsApp Eingang (Workflow A, PostgreSQL)“ (`TfFxiZXSZfmBae5E`) → `wa-eingang-pg`
+- **R-SB** = „VERTRIEB: Reaktivierung Antwort → Portal-Aufgabe“ (`sJO0sRp9EZLpKtSV`, bisher live) → `vertrieb-reaktivierung-antwort-sb`
+- **R-PG** = „VERTRIEB: Reaktivierung Antwort → Portal-Aufgabe (PostgreSQL)“ (`odvLIVFqw94fcCMu`) → `vertrieb-reaktivierung-antwort-pg`
+- **V-WA** = „KOM: WhatsApp Eingang – Verteiler (Meta)“ (neu) → `wa-eingang`
+- **V-R** = „VERTRIEB: Reaktivierung Antwort – Verteiler (GoHighLevel)“ (neu) → `vertrieb-reaktivierung-antwort`
+
+**Wichtig – echte Aufrufe bei Wahl postgre:** A-PG prüft die Meta-Signatur mit dem App-Secret aus portal_dev (dort steht nur das
+TEST-Secret), R-PG das GoHighLevel-Secret aus seinem Code (nur TEST-Secret). Echte Nachrichten von Meta und Aufrufe von GoHighLevel
+bekommen deshalb bei Wahl postgre **401**. Bei Wahl supabase scheitern sie an der Supabase-Sperre (wie schon seit 01.12.).
+Echte Aufrufe kommen erst an, wenn die echten Secrets in der PostgreSQL-Variante stehen (eigener Schritt, mit Timo). Steht das echte
+App-Secret dort, antwortet B-PG echten Kunden über Meta.
+
+Einspielen (Reihenfolge wichtig: die feste Adresse muss frei sein, bevor ein Verteiler sie bekommt; dazwischen nimmt sie niemand an).
+Nach jedem Import „…“ → [Settings]: **Error Workflow** wie angegeben, **Timezone** „Europe/Berlin“, **Save successful production
+executions** „Do not save“ (Nachrichteninhalte, Telefonnummern) → [Save] → **Publish**:
+
+| # | Datei aus `team/n8n/out/` | ersetzt bzw. neu | Knoten | Error Workflow |
+|---|---|---|---|---|
+| 1 | wa-eingang.postgre.workflow.json | ersetzt A-PG | 34 | PORTAL: Fehlermeldung (PostgreSQL-Entwicklung) |
+| 2 | reaktivierung-antwort.postgre.workflow.json | ersetzt R-PG | 14 | PORTAL: Fehlermeldung (PostgreSQL-Entwicklung) |
+| 3 | wa-eingang.supabase.workflow.json | ersetzt A-SB | 32 | ⚠️ Überwacher – Fehler-Benachrichtigung |
+| 4 | verteiler-wa-eingang.workflow.json | **neu** V-WA | 14 | ⚠️ Überwacher – Fehler-Benachrichtigung |
+| 5 | reaktivierung-antwort.supabase.workflow.json (enthält das echte Secret, nur lokal) | ersetzt R-SB | 13 | ⚠️ Überwacher – Fehler-Benachrichtigung |
+| 6 | verteiler-reaktivierung-antwort.workflow.json | **neu** V-R | 11 | ⚠️ Überwacher – Fehler-Benachrichtigung |
+
+Zugänge prüfen: A-PG/R-PG „Postgres account“; A-SB/R-SB „Supabase account“ (wie bisher). Die Verteiler brauchen keinen Zugang.
+Zwischen 3 und 4 sowie zwischen 5 und 6 nimmt niemand die feste Adresse an (kurze Lücke, beschlossen 11.12.2026).
+
+- [x] **σ1** Aufbau (prüft Claude per n8n-API): alle sechs veröffentlicht, Knotenzahl und Adressen wie oben, Einstellungen gesetzt.
+  Befund 11.12.: alle sechs veröffentlicht, Adressen und Verbindungen wie gebaut, je Workflow +1 Knoten (eigener Notizzettel mit der
+  Adresse). Error Workflow und Zeitzone überall richtig. **„Save successful production executions: Do not save“ fehlt** bei V-WA, V-R,
+  A-PG und R-PG (erfolgreiche Läufe werden mit Inhalt gespeichert) → in σ2a nachholen.
+- [x] **σ2** (erst nach σ2a bestanden) WhatsApp über den Verteiler, Wahl postgre (`npm run team:datenbank-wahl -- zeigen` → beide postgre):
+  `node team/server/wa-test.mjs verify --verteiler` → „HTTP 200 12345“ und „HTTP 403“;
+  `node team/server/wa-test.mjs senden 490000000001 "Hallo über den Verteiler" --verteiler` → „HTTP 200 EVENT_RECEIVED“, die Nachricht steht
+  im Portal unter [WhatsApp]; `node team/server/wa-test.mjs falsch 490000000001 "x" --verteiler` → „HTTP 401 invalid signature“.
+  In n8n [Executions]: je Aufruf ein Lauf von V-WA (Fehlerläufe nur bei Fehlern sichtbar) und A-PG.
+  Befund 11.12.: Statuscodes richtig (200/403, 200, 401), aber **der Antworttext fehlte** („HTTP 200“ ohne „12345“). Meta braucht den
+  Text bei der Verifizierung. Ursache: n8n legt die Antwort bei Antwortformat „Text“ unter `data` ab (nicht `body`), „12345“ dabei
+  als Zahl. `C_Verteiler.antwort` liest jetzt `data` (Zahl/JSON wird wieder Text), Simulator und Tests angepasst.
+- [x] **σ2a** Verteiler neu einspielen: V-WA und V-R in n8n öffnen → Unpublish → löschen (gibt die feste Adresse frei), dann
+  `verteiler-wa-eingang.workflow.json` und `verteiler-reaktivierung-antwort.workflow.json` neu importieren, Einstellungen wie oben
+  (Error Workflow, Timezone, Save successful production executions „Do not save“) → [Save] → Publish. Bei A-PG und R-PG nur
+  [Settings] → Save successful production executions „Do not save“ → [Save]. Danach σ2 wiederholen: `verify --verteiler` →
+  „HTTP 200 12345“; `senden … --verteiler` → „HTTP 200“ mit Antworttext; `reakt-test.mjs … --verteiler` → 200 mit `aufgabe_id`.
+  Befund 11.12.: V-WA (`FaY2rJzzDTRrw67q`) und V-R (`qx1OlqpQLObURTfE`) neu, mit neuem Code und allen Einstellungen;
+  `verify --verteiler` → „HTTP 200 12345“/403, `senden … --verteiler` → „HTTP 200 EVENT_RECEIVED“. Bei R-PG fehlt „Do not save“ noch.
+- [x] **σ3** Karsten-Brücke über den Verteiler: `node team/server/reakt-test.mjs Testlead "Test GmbH" reakt_2026-12_s1 TEST_R3 --verteiler`
+  → „HTTP 200“ mit `aufgabe_id`, im Portal eine Aufgabe für „Karsten (Test)“; `node team/server/reakt-test.mjs falsch --verteiler` → „HTTP 401“.
+  Befund 11.12.: 200 und 401 (Antworttext siehe σ2a). Nach σ2a: 200 {"ok":true,"uebersprungen":"doppelt"} (Lead war schon angelegt),
+  der Antworttext kommt also durch. R-PG „Do not save“ nachgezogen.
+- [x] **σ4** Weichen in den Varianten: `node team/server/wa-test.mjs verify` (direkt an wa-eingang-pg) → 200. [Data tables] →
+  `Portal_Einstellungen` → `wert` auf `supabase` → `node team/server/wa-test.mjs verify` (direkt) → **409**;
+  `node team/server/wa-test.mjs verify --verteiler` → geht jetzt an A-SB (Supabase gesperrt: Fehler, kein 200; in n8n läuft A-SB).
+  Befund 11.12.: 200, 409, über den Verteiler 500. Lauf 212363 von A-SB: Weiche ließ durch, „Verify-Token prüfen“ scheitert an
+  der Supabase-Sperre (402); V-WA gibt den 500 weiter und meldet den Fehler (Lauf 212362) – wie erwartet.
+- [x] **σ5** Wahl ungültig: `wert` auf `xyz` → `node team/server/wa-test.mjs verify --verteiler` → **503**, in n8n Fehler in V-WA
+  „Wahl fehlt: Fehler auslösen“, danach läuft „⚠️ Überwacher – Fehler-Benachrichtigung“.
+- [x] **σ6** Zurücksetzen: `npm run team:datenbank-wahl` → postgre; `node team/server/wa-test.mjs verify --verteiler` → 200 12345. Befund 11.12.: 200, Text fehlte (σ2a).

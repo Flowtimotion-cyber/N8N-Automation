@@ -12,10 +12,14 @@ import { join } from 'node:path';
 import { createHmac } from 'node:crypto';
 import vm from 'node:vm';
 import { C_WhatsAppEingang } from '../n8n/C_WhatsAppEingang.js';
-import { sdkBauen, VARIANTEN } from '../n8n/bauen-wa-eingang.mjs';
+import { sdkBauen, VARIANTEN, AUSLOESER, LIVE as LIVE_DATEI, supabaseAusLive } from '../n8n/bauen-wa-eingang.mjs';
 import { PNID } from '../n8n/bauen-wa-inbox.mjs';
 import { schemaText } from '../server/pg-schema.mjs';
-import { workflowLaden, ausfuehren } from './n8n-simulator.mjs';
+import { workflowLaden, simulierbar, ausfuehren as ausfuehrenOhneWahl } from './n8n-simulator.mjs';
+import { mitWahl, webhookWeichePruefen, WAHL } from './weiche-hilfen.mjs';
+
+// Weiche: die eigene Variante ist gewählt, wenn der Test nichts anderes angibt
+const ausfuehren = mitWahl(ausfuehrenOhneWahl);
 
 const { normalisiere, e164, inhalt, quelle } = C_WhatsAppEingang;
 const pfad = rel => new URL(rel, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
@@ -245,4 +249,43 @@ test('Workflow Supabase: dieselben Funktionsaufrufe wie live, echte Datei gesper
 	// echte Datei: bis zum Test gegen Supabase gesperrt
 	const echt = workflowLaden(pfad('../n8n/' + VARIANTEN.supabase.gen));
 	await assert.rejects(post(echt, body, { rest: { antworten } }), /VORLÄUFIG gesperrt/);
+});
+
+// ===== Gruppe D (11.12.2026): Weiche je Auslöser, Supabase-Fassung aus dem Live-Workflow unter wa-eingang-sb =====
+test('Weiche (POST und GET): nicht gewählte Variante 409, fehlende Wahl 503 und Abbruch', async () => {
+	const roh = JSON.stringify(webhook({ messages: [] }));
+	await webhookWeichePruefen(sdkBauen, { start: 'WA Eingang (POST)', headers: { 'x-hub-signature-256': signieren(roh) }, binaer: { data: { mimeType: 'application/json', data: Buffer.from(roh).toString('base64') } }, body: JSON.parse(roh), antworten: { 'Signatur prüfen': () => [{ ok: false }] } }, { name: 'wa-eingang-post', zusatz: ' (POST)' });
+	await webhookWeichePruefen(sdkBauen, { start: 'WA Verifizierung (GET)', query: { 'hub.mode': 'subscribe', 'hub.verify_token': 'x', 'hub.challenge': '1' }, antworten: { 'Verify-Token prüfen': () => [{ ok: false }] } }, { name: 'wa-eingang-get', zusatz: ' (GET)' });
+});
+
+test('Supabase-Fassung zum Import: Live-Workflow mit Adresse wa-eingang-sb und zwei Weichen, sonst unverändert', async () => {
+	const live = JSON.parse(readFileSync(LIVE_DATEI, 'utf8'));
+	const wf = supabaseAusLive(live);
+	const out = JSON.parse(readFileSync(pfad('../n8n/out/' + VARIANTEN.supabase.json), 'utf8').replace(/^\uFEFF/, ''));
+	assert.deepEqual(out, JSON.parse(JSON.stringify(wf)), 'out/' + VARIANTEN.supabase.json + ' neu bauen: npm run team:bauen-wa-eingang');
+	assert.equal(wf.name, live.name);
+	assert.equal(wf.nodes.length, live.nodes.length + 12);
+	assert.equal(wf.settings.timezone, 'Europe/Berlin');
+	assert.equal(wf.settings.errorWorkflow, live.settings.errorWorkflow);
+	for (const a of AUSLOESER) {
+		const t = wf.nodes.find(n => n.name === a.name);
+		assert.equal(t.parameters.path, 'wa-eingang-sb');
+		assert.ok(![VARIANTEN.postgre.webhookIds.get, VARIANTEN.postgre.webhookIds.post, 'cd5a3b19-8bd9-4f86-bc04-74b29a0bfb6a', '3c4b1d5c-17be-40c9-bc72-1bfbb5a062bb'].includes(t.webhookId), 'eigene webhookId');
+		assert.deepEqual(wf.connections[a.name].main, [[{ node: 'Datenbank-Wahl lesen' + a.zusatz, type: 'main', index: 0 }]]);
+		assert.deepEqual(wf.connections['Richtige Variante?' + a.zusatz].main[2], live.connections[a.name].main[0], a.name + ': Ausgang 2 wie bisher');
+	}
+	// alle übrigen Knoten wörtlich wie live (Zugänge, Parameter)
+	for (const n of live.nodes) {
+		const m = wf.nodes.find(x => x.name === n.name);
+		const ohne = x => { const { position, parameters, ...rest } = x; return { ...rest, parameters: { ...parameters, path: undefined } }; };
+		assert.deepEqual(ohne({ ...m, webhookId: undefined }), ohne({ ...n, webhookId: undefined }), n.name);
+	}
+	// im Simulator: Wahl postgre → 409 ohne Datenbank, Wahl supabase → weiter zur Prüfung des Verify-Tokens
+	const sim = simulierbar(wf);
+	const q = { 'hub.mode': 'subscribe', 'hub.verify_token': 'x', 'hub.challenge': '1' };
+	let r = await ausfuehrenOhneWahl(sim, { start: 'WA Verifizierung (GET)', query: q, antworten: WAHL('postgre', ' (GET)') });
+	assert.equal(r.code, 409);
+	let gefragt = false;
+	r = await ausfuehrenOhneWahl(sim, { start: 'WA Verifizierung (GET)', query: q, antworten: { ...WAHL('supabase', ' (GET)'), 'Verify-Token prüfen': () => { gefragt = true; return [{ statusCode: 200, ok: false }]; } } }).catch(e => e);
+	assert.ok(gefragt, 'gewählte Variante prüft das Verify-Token');
 });

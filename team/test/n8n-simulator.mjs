@@ -144,6 +144,9 @@ export async function ausfuehren(wf, { body, antworten = {}, kontext = {}, daten
 				if (p.sendBody) anfrage.body = auswerten(p.jsonBody !== undefined ? p.jsonBody : p.body, eingabe, i);	// body: Rohtext (contentType raw)
 				const prefer = ((p.headerParameters && p.headerParameters.parameters) || []).find(h => h.name === 'Prefer');
 				if (prefer) anfrage.prefer = auswerten(prefer.value, eingabe, i);
+				// Kopfzeilen als JSON (specifyHeaders json) und Binär-Body (contentType binaryData) festhalten (Verteiler)
+				if (p.sendHeaders && p.specifyHeaders === 'json') anfrage.kopf = JSON.parse(auswerten(p.jsonHeaders, eingabe, i));
+				if (p.sendBody && p.contentType === 'binaryData') anfrage.binaer = ((eingabe[i] && eingabe[i].binary) || {})[p.inputDataFieldName || 'data'] || null;
 				anfragen.push(anfrage);
 				const liste = f(anfrage);
 				// Fehlerausgang (onError: continueErrorOutput): Testantwort [{ $fehler: 'Text' }] geht an Ausgang 1
@@ -151,6 +154,10 @@ export async function ausfuehren(wf, { body, antworten = {}, kontext = {}, daten
 					(fehlerAus = fehlerAus || []).push({ json: { error: { message: String(liste[0].$fehler) } }, pairedItem: { item: i } });
 					continue;
 				}
+				// onError continueRegularOutput: Testantwort [{ $fehler: 'Text' }] wird wie in n8n zu { error } am normalen Ausgang (Ziel nicht erreichbar)
+				if (n.config.onError === 'continueRegularOutput' && liste[0] && liste[0].$fehler) { aus.push({ json: { error: { message: String(liste[0].$fehler) } }, pairedItem: { item: i } }); continue; }
+				// Rohantwort mit Kopfzeilen: Testantwort [{ statusCode, $roh: 'Text', $kopf: { … } }] (Verteiler)
+				if (voll && liste[0] && liste[0].$roh !== undefined) { aus.push({ json: { statusCode: Number(liste[0].statusCode), data: liste[0].$roh, headers: liste[0].$kopf || {} } }); continue; }
 				if (voll) {
 					const erstes = liste[0];
 					if (erstes && erstes.statusCode !== undefined) {
@@ -304,6 +311,8 @@ export async function ausfuehren(wf, { body, antworten = {}, kontext = {}, daten
 		} else if (n.type === 'n8n-nodes-base.respondToWebhook') {
 			const roh = auswerten(p.responseBody, eingabe);
 			const a = { code: Number(auswerten(p.options.responseCode, eingabe)), antwort: p.respondWith === 'text' ? String(roh) : JSON.parse(roh) };
+			const kopf = p.options.responseHeaders && p.options.responseHeaders.entries;
+			if (kopf) a.kopf = Object.fromEntries(kopf.map(k => [k.name, auswerten(k.value, eingabe)]));
 			if (!antwort) antwort = a;
 			aus = eingabe;
 		} else if (n.type === 'n8n-nodes-base.stopAndError') {
@@ -325,5 +334,5 @@ export async function ausfuehren(wf, { body, antworten = {}, kontext = {}, daten
 	};
 	for (const z of trigger.weiter) await laufen(z, ausgaben[trigger.name]);
 	if (!antwort && !start) throw new Error('Workflow endet ohne Antwort');
-	return { anfragen, code: antwort ? antwort.code : null, antwort: antwort ? antwort.antwort : null, ausgaben, ende: letzter };
+	return { anfragen, code: antwort ? antwort.code : null, antwort: antwort ? antwort.antwort : null, kopf: antwort ? antwort.kopf : undefined, ausgaben, ende: letzter };
 }

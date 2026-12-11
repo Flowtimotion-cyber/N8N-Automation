@@ -1,7 +1,13 @@
 // Baut die n8n-SDK-Dateien für „KOM: WhatsApp Eingang (Workflow A)“, eine je Datenbank-Variante (bis 04.12.2026 kommunikation/n8n/bauen.mjs):
-//   supabase:  Webhook wa-eingang     → team/n8n/wa-eingang.workflow.gen.js
+//   supabase:  Webhook wa-eingang-sb  → team/n8n/wa-eingang.workflow.gen.js
 //   postgre:   Webhook wa-eingang-pg  → team/n8n/wa-eingang.postgre.workflow.gen.js   (Credential laut docs/team/konfig.js)
 // Start: npm run team:bauen-wa-eingang   (schreibt zusätzlich team/n8n/out/wa-eingang.<variante>.workflow.json zum Import)
+//
+// Gruppe D (11.12.2026): Die feste Adresse wa-eingang, die bei Meta eingetragen ist, gehört jetzt dem Verteiler
+// (team/n8n/bauen-verteiler.mjs). Er reicht jeden Aufruf unverändert an wa-eingang-sb oder wa-eingang-pg weiter, je nach Datenbank-Wahl.
+// Beide Varianten haben hinter jedem Auslöser eine Webhook-Weiche („… (GET)“, „… (POST)“): Aufruf der nicht gewählten Variante → 409,
+// Wahl fehlt → 503 und Abbruch. Importiert wird für Supabase NICHT der Bau aus dem SDK (VORLÄUFIG gesperrt), sondern der Live-Workflow
+// ogODRRnEHNP5yg4B (Sicherung n8n-sicherung/ogODRRnEHNP5yg4B.json) mit neuer Adresse wa-eingang-sb und den beiden Weichen.
 //
 // GET  (Meta richtet den Webhook ein): Verify vorbereiten → Verify-Token prüfen (kom_wa_verify_ok) → Token auswerten → Token und Modus ok?
 //      → Challenge zurück (200) bzw. 403 Verifizierung
@@ -11,10 +17,10 @@
 //        Status:    Status speichern (kom_status, je Status) → Status geprüft
 //      ungültige Signatur → 401 Signatur
 // Fehler der Datenbank brechen den Lauf ab (der Fehler-Workflow meldet sie), wie in der Fassung vom 27.10.2026.
-// Die Supabase-Variante ist bis zum Test gegen Supabase „VORLÄUFIG gesperrt“; live läuft bis dahin ogODRRnEHNP5yg4B (Referenz
-// team/n8n/wa-eingang.supabase.vorlage.json). Die PostgreSQL-Variante bekommt keine echten Meta-Aufrufe (Meta zeigt weiter auf
-// wa-eingang); getestet wird sie mit signierten Testnachrichten (team/test/wa-testnachricht.mjs, TEST-App-Secret in portal_dev).
-import { mkdirSync, writeFileSync } from 'node:fs';
+// Die Supabase-Variante aus dem SDK ist bis zum Test gegen Supabase „VORLÄUFIG gesperrt“ (Referenz team/n8n/wa-eingang.supabase.vorlage.json).
+// Die PostgreSQL-Variante prüft die Signatur mit dem App-Secret aus ihrer Datenbank (portal_dev: TEST-App-Secret, Testnachrichten mit
+// team/server/wa-test.mjs); echte Meta-Aufrufe kommen erst an, wenn dort das echte App-Secret steht.
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { C_DataBaseKnoten } from './C_DataBaseKnoten.mjs';
@@ -27,14 +33,27 @@ const hier = dirname(fileURLToPath(import.meta.url));
 
 // workflowB: Workflow „KOM: WhatsApp Antwort (Workflow B)“ der Variante (ID in n8n). Für postgre nach dem Import von B eintragen.
 export const VARIANTEN = {
-	supabase: { db: 'supabase', name: 'KOM: WhatsApp Eingang (Workflow A)', webhook: 'wa-eingang', gen: 'wa-eingang.workflow.gen.js', json: 'wa-eingang.supabase.workflow.json',
-		webhookIds: { get: 'cd5a3b19-8bd9-4f86-bc04-74b29a0bfb6a', post: '3c4b1d5c-17be-40c9-bc72-1bfbb5a062bb' }, workflowB: 'DVGX3cltu2qbqLJE', fehlerWorkflow: FEHLER_WORKFLOW },
+	// webhookIds bis 11.12.2026 (Adresse wa-eingang): cd5a3b19-8bd9-4f86-bc04-74b29a0bfb6a / 3c4b1d5c-17be-40c9-bc72-1bfbb5a062bb
+	supabase: { db: 'supabase', name: 'KOM: WhatsApp Eingang (Workflow A)', webhook: 'wa-eingang-sb', gen: 'wa-eingang.workflow.gen.js', json: 'wa-eingang.supabase.workflow.json',
+		webhookIds: { get: '9367c118-3620-4c25-b790-417479fd86ff', post: 'cf3817e4-c2b4-483e-b515-c8ba9121e791' }, workflowB: 'DVGX3cltu2qbqLJE', fehlerWorkflow: FEHLER_WORKFLOW },
 	postgre:  { db: 'postgre',  name: 'KOM: WhatsApp Eingang (Workflow A, PostgreSQL)', webhook: 'wa-eingang-pg', gen: 'wa-eingang.postgre.workflow.gen.js', json: 'wa-eingang.postgre.workflow.json',
 		webhookIds: { get: '5b1e7c20-3f4a-4d86-9a0b-c2e8f6d41a93', post: 'e9a40d6c-1b7f-4c35-8e2a-7d05f3b9c618' }, workflowB: 'atNrfXEKXtqFeCnB', fehlerWorkflow: FEHLER_WORKFLOW_PG }
 };
 
 // Einstellungen wie live: erfolgreiche Läufe nicht speichern (Nachrichteninhalte), Fehlerläufe ganz, höchstens 60 s
-export const EINSTELLUNGEN = { executionOrder: 'v1', availableInMCP: true, saveManualExecutions: true, saveDataErrorExecution: 'all', saveDataSuccessExecution: 'none', executionTimeout: 60 };
+export const EINSTELLUNGEN = { executionOrder: 'v1', availableInMCP: true, timezone: 'Europe/Berlin', saveManualExecutions: true, saveDataErrorExecution: 'all', saveDataSuccessExecution: 'none', executionTimeout: 60 };
+
+// Auslöser und Namenszusatz ihrer Weiche
+export const AUSLOESER = [{ name: 'WA Verifizierung (GET)', zusatz: ' (GET)', id: 'wg' }, { name: 'WA Eingang (POST)', zusatz: ' (POST)', id: 'wp' }];
+// Live-Workflow (ohne Geheimnisse, deshalb im Repo) → Supabase-Fassung zum Import
+export const LIVE = join(hier, '..', '..', 'n8n-sicherung', 'ogODRRnEHNP5yg4B.json');
+
+/** Supabase-Fassung zum Import: Live-Workflow mit Adresse wa-eingang-sb und Weiche hinter beiden Auslösern. */
+export function supabaseAusLive(live = JSON.parse(readFileSync(LIVE, 'utf8'))) {
+	const v = VARIANTEN.supabase;
+	return C_DataBaseKnoten.liveMitWebhookWeiche(live, 'supabase', { pfad: v.webhook, einstellungen: { timezone: 'Europe/Berlin' },
+		ausloeser: AUSLOESER.map((a, i) => ({ name: a.name, zusatz: a.zusatz, webhookId: i ? v.webhookIds.post : v.webhookIds.get })) });
+}
 
 // Lage im Editor (wie live, neue Knoten dazwischen)
 export const POSITIONEN = {
@@ -60,6 +79,7 @@ export const libFuer = (kennung, { ungetestetErlauben = false } = {}) =>
 
 export function sdkBauen(kennung, optionen = {}) {
 	const v = variante(kennung);
+	const [wg, wp] = AUSLOESER.map(a => C_DataBaseKnoten.webhookWeiche(v.db, [a.name], { id: a.id, zusatz: a.zusatz }));
 	const LIB = libFuer(kennung, optionen);
 	const jsQuelle = js => js.startsWith(LIB) ? 'LIB + ' + JSON.stringify(js.slice(LIB.length)) : JSON.stringify(js);
 	const code = (name, js, mitLib = true) => `node({ type: 'n8n-nodes-base.code', version: 2, config: { name: ${JSON.stringify(name)}, parameters: { mode: 'runOnceForAllItems', jsCode: ${jsQuelle((mitLib ? LIB + '\n' : '') + js)} } } })`;
@@ -150,9 +170,15 @@ const workflowB = node({ type: 'n8n-nodes-base.executeWorkflow', version: 1.3, c
 const statusSpeichern = ${db('Status speichern (kom_status)', '$json.db', { jeItem: true })};
 const statusGeprueft = ${code('Status geprüft', JS.status)};
 
+// ---------- Datenbank-Weiche je Auslöser (409 nicht gewählte Variante, 503 Wahl fehlt) ----------
+${wg.kopf}
+${wp.kopf}
+
 export default workflow('kom-${v.webhook}', '${v.name}')
-	.add(verifizierung).to(verifyVorb).to(tokenPruefen).to(tokenAuswerten).to(tokenOk.onTrue(challenge).onFalse(verboten))
-	.add(eingang).to(einstellungen).to(rohdaten).to(signaturPruefen).to(signaturAuswerten)
+	.add(verifizierung).to(${wg.kette('verifyVorb')})
+	.add(verifyVorb).to(tokenPruefen).to(tokenAuswerten).to(tokenOk.onTrue(challenge).onFalse(verboten))
+	.add(eingang).to(${wp.kette('einstellungen')})
+	.add(einstellungen).to(rohdaten).to(signaturPruefen).to(signaturAuswerten)
 	.to(signaturOk
 		.onTrue(ok200.to(normalisieren).to(art
 			.onCase(0, speichern.to(neu).to(workflowB))
@@ -164,15 +190,22 @@ export default workflow('kom-${v.webhook}', '${v.name}')
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
 	const { sdkNachJson } = await import('./bauen-testkopien.mjs');
 	mkdirSync(join(hier, 'out'), { recursive: true });
+	// Lage: beide Auslöser stehen in Spalte 0, eine Verschiebung um 3 Spalten reicht für beide Weichen
+	const LAGE = Object.assign({}, ...AUSLOESER.map(a => C_DataBaseKnoten.webhookWeicheLage(POSITIONEN, [a.name], { zusatz: a.zusatz })));
 	for (const [kennung, v] of Object.entries(VARIANTEN)) {
 		writeFileSync(join(hier, v.gen), sdkBauen(kennung));
+		if (kennung === 'supabase') {
+			// Import: Live-Workflow mit neuer Adresse und Weichen (der SDK-Bau bleibt bis zum Test gegen Supabase gesperrt)
+			const wf = supabaseAusLive();
+			writeFileSync(join(hier, 'out', v.json), JSON.stringify(wf, null, '\t') + '\n');
+			console.log('geschrieben: team/n8n/' + v.gen + ' (SDK, VORLÄUFIG gesperrt) und team/n8n/out/' + v.json + ' (Live + Weichen, Adresse ' + v.webhook + ', ' + wf.nodes.length + ' Knoten)');
+			continue;
+		}
 		const wf = sdkNachJson(join(hier, v.gen), Object.assign({}, EINSTELLUNGEN, { errorWorkflow: v.fehlerWorkflow }));
-		for (const n of wf.nodes) if (POSITIONEN[n.name]) n.position = POSITIONEN[n.name];
+		for (const n of wf.nodes) if (LAGE[n.name]) n.position = LAGE[n.name];
 		wf.nodes.find(n => n.name === 'WA Verifizierung (GET)').webhookId = v.webhookIds.get;
 		wf.nodes.find(n => n.name === 'WA Eingang (POST)').webhookId = v.webhookIds.post;
 		writeFileSync(join(hier, 'out', v.json), JSON.stringify(wf, null, '\t') + '\n');
-		const offen = C_DataBaseKnoten.ungetestet(C_DataBaseKnoten.datenbank(v.db).klasse);
-		console.log('geschrieben: team/n8n/' + v.gen + ' und team/n8n/out/' + v.json + ' (' + wf.nodes.length + ' Knoten)' +
-			(offen && v.db === 'supabase' ? '  ⚠ VORLÄUFIG gesperrt bis zum Test gegen Supabase' : '') + (v.workflowB ? '' : '  ⚠ ID von Workflow B fehlt noch'));
+		console.log('geschrieben: team/n8n/' + v.gen + ' und team/n8n/out/' + v.json + ' (' + wf.nodes.length + ' Knoten)' + (v.workflowB ? '' : '  ⚠ ID von Workflow B fehlt noch'));
 	}
 }

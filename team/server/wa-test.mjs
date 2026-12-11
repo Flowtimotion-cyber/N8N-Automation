@@ -9,7 +9,9 @@
 //   node team/server/wa-test.mjs senden <nummer> <text> [name] [wamid] → Kundennachricht (Nummer nur Ziffern, z. B. 490000000001; wamid zum Doppeltschicken)
 //   node team/server/wa-test.mjs status <wamid> <status>      → Statusmeldung (sent, delivered, read, failed)
 //   node team/server/wa-test.mjs falsch <nummer> <text>       → Nachricht mit falscher Signatur (erwartet: 401)
-// NICHT gegen den Live-Eingang wa-eingang richten.
+//   … --verteiler                                           → statt an wa-eingang-pg an die feste Adresse wa-eingang (Verteiler, Gruppe D):
+//        bei Wahl postgre landet die Nachricht in wa-eingang-pg; bei Wahl supabase geht sie an wa-eingang-sb (TEST-Signatur → 401,
+//        solange Supabase gesperrt ist: Fehler 500 aus der Signaturprüfung)
 // Git Bash unter Windows macht aus "/kunde" einen Pfad: dort vorher export MSYS_NO_PATHCONV=1 (PowerShell braucht das nicht).
 import { createHmac, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -20,7 +22,8 @@ import { WABA } from '../n8n/bauen-wa-team.mjs';
 import { C_WhatsAppWissen } from '../n8n/C_WhatsAppWissen.js';
 
 const hier = dirname(fileURLToPath(import.meta.url));
-const ZIEL = 'https://n8n.hm-storage.de/webhook/wa-eingang-pg';
+const VERTEILER = process.argv.includes('--verteiler');
+const ZIEL = 'https://n8n.hm-storage.de/webhook/' + (VERTEILER ? 'wa-eingang' : 'wa-eingang-pg');
 const DATEI = join(hier, 'wa-test.hide.json');
 
 function zugang() {
@@ -44,7 +47,8 @@ async function post(body, signaturOk = true) {
 	console.log('HTTP', r.status, (await r.text()).slice(0, 200));
 }
 
-const [befehl, ...a] = process.argv.slice(2);
+const [befehl, ...a] = process.argv.slice(2).filter(x => x !== '--verteiler');
+if (VERTEILER) console.log('über den Verteiler:', ZIEL);
 if (befehl === 'sql') {
 	const z = zugang();
 	// Prompt und Wissen so zugeschnitten wie im Workflow „KOM: Bot-Wissen laden“ (ohne Hinweise für Menschen und ohne Quellen)
@@ -72,6 +76,6 @@ select schluessel, length(wert) as zeichen from kom_einstellungen where schluess
 } else if (befehl === 'status' && a[0] && a[1]) {
 	await post(webhook({ statuses: [{ id: a[0], status: a[1], timestamp: String(Math.floor(Date.now() / 1000)), recipient_id: '490000000001' }] }));
 } else {
-	console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').filter(z => z.startsWith('//')).slice(0, 12).join('\n'));
+	console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').filter(z => z.startsWith('//')).slice(0, 14).join('\n'));
 	process.exitCode = 1;
 }

@@ -4,12 +4,15 @@
 //
 //   node team/server/reakt-test.mjs <vorname> <betrieb> <tags> <kontakt_id>        Aufruf wie GoHighLevel (Felder unter customData)
 //   node team/server/reakt-test.mjs falsch                                          Aufruf mit falschem Secret (erwartet 401)
+//   … --verteiler     an die feste Adresse vertrieb-reaktivierung-antwort (Verteiler, Gruppe D) statt an …-pg
 // Beispiel: node team/server/reakt-test.mjs Testlead "Test GmbH" reakt_2026-12_s1 TEST_R1
 import { readFileSync } from 'node:fs';
 import { TEST_SECRET_DATEI, VARIANTEN } from '../n8n/bauen-reaktivierung-antwort.mjs';
 
-const ZIEL = 'https://n8n.hm-storage.de/webhook/' + VARIANTEN.postgre.webhook;
-const [art, ...rest] = process.argv.slice(2);
+const VERTEILER = process.argv.includes('--verteiler');
+const ZIEL = 'https://n8n.hm-storage.de/webhook/' + (VERTEILER ? 'vertrieb-reaktivierung-antwort' : VARIANTEN.postgre.webhook);
+const [art, ...rest] = process.argv.slice(2).filter(x => x !== '--verteiler');
+if (VERTEILER) console.log('über den Verteiler:', ZIEL);
 if (!art) {
 	console.log('Aufruf: node team/server/reakt-test.mjs <vorname> <betrieb> <tags> <kontakt_id>   |   node team/server/reakt-test.mjs falsch');
 	process.exit(1);
