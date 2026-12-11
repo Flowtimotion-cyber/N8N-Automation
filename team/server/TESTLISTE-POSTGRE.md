@@ -1074,3 +1074,32 @@ Zwischen 3 und 4 sowie zwischen 5 und 6 nimmt niemand die feste Adresse an (kurz
 - [x] **σ5** Wahl ungültig: `wert` auf `xyz` → `node team/server/wa-test.mjs verify --verteiler` → **503**, in n8n Fehler in V-WA
   „Wahl fehlt: Fehler auslösen“, danach läuft „⚠️ Überwacher – Fehler-Benachrichtigung“.
 - [x] **σ6** Zurücksetzen: `npm run team:datenbank-wahl` → postgre; `node team/server/wa-test.mjs verify --verteiler` → 200 12345. Befund 11.12.: 200, Text fehlte (σ2a).
+
+## τ. Karsten-Brücke: Secret über Portal_Einstellungen wählen (GoHighLevel)
+
+R-PG („VERTRIEB: Reaktivierung Antwort → Portal-Aufgabe (PostgreSQL)“, `odvLIVFqw94fcCMu`) enthält jetzt alle Secrets aus
+`team/server/reakt-test.hide.json` mit ihrem Namen: **secret** = TEST-Secret, **secret1** = echtes Secret aus GoHighLevel.
+Welches gilt, steht in der n8n-Datentabelle `Portal_Einstellungen`, Zeile **GHL_SECRET** (`wert` = Name). Fehlt die Zeile oder ist
+der Name unbekannt: HTTP 503, danach „Secret-Wahl fehlt: Fehler auslösen“ (Fehler-Workflow). Neu: Knoten „Secret-Wahl lesen“
+(hinter der Weiche), „Secret-Wahl fehlt?“ und „Secret-Wahl fehlt: Fehler auslösen“. R-SB bleibt unverändert (Live-Fassung, echtes Secret).
+
+**Achtung:** Bei `DATENBANK` = postgre und `GHL_SECRET` = secret1 legen echte Aufrufe aus GoHighLevel Aufgaben in der
+PostgreSQL-Variante an (portal_dev, für „Karsten (Test)“). Nach τ3 deshalb wieder auf secret stellen (τ5), bis Timo umschaltet.
+
+Einspielen:
+1. [Data tables] → `Portal_Einstellungen` → neue Zeile: `schluessel` = `GHL_SECRET`, `wert` = `secret`.
+2. `team/n8n/out/reaktivierung-antwort.postgre.workflow.json` importieren (ersetzt R-PG, 17 Knoten). [Settings]: Error Workflow
+   „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“, Timezone „Europe/Berlin“, Save successful production executions „Do not save“
+   → [Save] → Publish. Zugang „Postgres account“ prüfen.
+
+- [x] **τ1** Aufbau (prüft Claude per n8n-API): R-PG veröffentlicht, 17 Knoten, Secrets secret und secret1 eingebaut, Einstellungen.
+  Befund 11.12.: veröffentlicht, 17 Knoten + eigener Notizzettel, beide Secrets gleich reakt-test.hide.json, Einstellungen vollständig.
+- [x] **τ2** Wahl secret: `node team/server/reakt-test.mjs Testlead "Test GmbH" reakt_2026-12_s1 TEST_T1 --verteiler` → 200 mit
+  `aufgabe_id`; `node team/server/reakt-test.mjs Testlead "Test GmbH" reakt_2026-12_s1 TEST_T2 --verteiler --secret secret1` → 401.
+- [x] **τ3** `wert` auf `secret1`: `… TEST_T3 --verteiler --secret secret1` → 200 mit `aufgabe_id` (Aufgabe für „Karsten (Test)“);
+  `… TEST_T4 --verteiler` (TEST-Secret) → 401.
+- [x] **τ4** `wert` auf `xyz`: `… TEST_T5 --verteiler` → 503 „Die Secret-Wahl fehlt oder ist ungültig …“, in n8n Fehlerlauf von R-PG
+  („Secret-Wahl fehlt: Fehler auslösen“), danach meldet „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“.
+  Befund 11.12.: 503; R-PG Lauf 212695 „Secret-Wahl: „xyz“ ist kein eingebautes Secret.“ Der Verteiler V-R meldet den 503 als
+  5xx ebenfalls (Lauf 212694, Überwacher): zwei Meldungen für einen Fehler, so gebaut (Gruppe D).
+- [x] **τ5** Zurück: `wert` auf `secret`; `… TEST_T6 --verteiler` → 200.

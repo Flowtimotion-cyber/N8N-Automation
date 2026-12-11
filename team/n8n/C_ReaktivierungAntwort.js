@@ -9,6 +9,7 @@
 // Getestet: team/test/reaktivierung-antwort.test.mjs
 //
 // Ablauf:
+//   0. secretWahl(zeilen, secrets)                 → welches Secret gilt: Name aus Portal_Einstellungen (Zeile GHL_SECRET, 11.12.2026)
 //   1. eingang(webhook, secret, jetzt, speicher)  → { aktion: 'anlegen', daten } oder { aktion: 'fehler', code, antwort }
 //   2. tokenAuftrag(dataBase)                      → Token des Agenten agent-claude lesen (so steht kein Token im Workflow)
 //   3. HTTP „Aufgabe anlegen (Portal-API v2)“      → aufgabe_speichern mit dem Token
@@ -19,6 +20,23 @@ export class C_ReaktivierungAntwort {
 	static AGENT = 'agent-claude';
 	static GHL = 'https://ki.crm-assistent.com/v2/location/jwwcFqEXSvRwjVTJSSaM';
 	static DOPPELT_MS = 12 * 3600000;    // dieselbe Kontakt-ID innerhalb von 12 Stunden nur einmal
+	static SECRET_WAHL = 'GHL_SECRET';   // Zeile in der n8n-Datentabelle Portal_Einstellungen; wert = Name des gültigen Secrets
+
+	/**
+	 * Secret-Wahl: Welches der eingebauten Secrets gilt, steht als Name (z. B. „secret“ = TEST, „secret1“) in Portal_Einstellungen,
+	 * Zeile GHL_SECRET; so lässt sich ohne neuen Import umschalten. zeilen: gelesene Zeilen der Datentabelle; secrets: { name: secret }
+	 * (vom Generator eingesetzt; Platzhalter „__…“ = nicht eingerichtet).
+	 * Ergebnis: { name, secret } oder { fehler } (Wahl fehlt, Name unbekannt oder kein Secret eingesetzt).
+	 */
+	static secretWahl(zeilen, secrets) {
+		const R = C_ReaktivierungAntwort;
+		const z = (zeilen || []).find(x => x && x.schluessel === R.SECRET_WAHL);
+		const name = z ? String(z.wert || '').trim() : '';
+		if (!name) return { fehler: 'Secret-Wahl fehlt: in Portal_Einstellungen die Zeile ' + R.SECRET_WAHL + ' mit dem Namen des Secrets eintragen.' };
+		const s = secrets && typeof secrets === 'object' && Object.prototype.hasOwnProperty.call(secrets, name) ? secrets[name] : '';
+		if (typeof s !== 'string' || !s || s.indexOf('__') === 0) return { fehler: 'Secret-Wahl: „' + name.slice(0, 40) + '“ ist kein eingebautes Secret.' };
+		return { name: name, secret: s };
+	}
 
 	// Mailadressen und Telefonnummern werden entfernt, falls sie in einem Feld landen
 	static saeubern(s, n) {

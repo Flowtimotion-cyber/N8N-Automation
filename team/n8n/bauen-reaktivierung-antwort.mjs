@@ -3,13 +3,16 @@
 //   postgre:   → team/n8n/reaktivierung-antwort.postgre.workflow.gen.js   Webhook vertrieb-reaktivierung-antwort-pg, Portal-API team-api-v2-pg
 // Start: npm run team:bauen-reaktivierung-antwort   (schreibt zusätzlich team/n8n/out/reaktivierung-antwort.<variante>.workflow.json zum Import)
 //
-// Ablauf: Reaktivierung-Antwort (Webhook) → Eingang prüfen → Aufgabe anlegen?  ja: Agenten-Token holen → Token lesen
-//   → Aufgabe anlegen (Portal-API v2) → Ergebnis auswerten → Antwort senden;  nein: Antwort senden (401 Secret, 200 gesperrt/doppelt).
+// Ablauf: Reaktivierung-Antwort (Webhook) → [Webhook-Weiche] → Secret-Wahl lesen → Eingang prüfen → Aufgabe anlegen?
+//   ja: Agenten-Token holen → Token lesen → Aufgabe anlegen (Portal-API v2) → Ergebnis auswerten → Antwort senden;
+//   nein: Antwort senden (401 Secret, 200 gesperrt/doppelt, 503 Secret-Wahl fehlt) → Secret-Wahl fehlt? → ja: Stop and Error.
 // Logik: team/n8n/C_ReaktivierungAntwort.js. Neu gegenüber live (sJO0sRp9EZLpKtSV): Knoten „Token lesen“ (das Token kommt über C_DataBase).
 //
-// Secret: In den *.gen.js steht nur der Platzhalter __REAKT_WEBHOOK_SECRET__ (Repo). In die Importdatei der PostgreSQL-Variante
-// (team/n8n/out/, nicht im Repo) setzt dieser Generator das TEST-Secret aus team/server/reakt-test.hide.json (entsteht zufällig beim
-// ersten Bau, nie im Repo; Testaufrufe: node team/server/reakt-test.mjs). Das echte Secret steht nur in n8n und in GoHighLevel.
+// Secrets (11.12.2026): In den *.gen.js steht nur der Platzhalter __REAKT_SECRETS__ (Repo). In die Importdatei der PostgreSQL-Variante
+// (team/n8n/out/, nicht im Repo) setzt dieser Generator alle Secrets aus team/server/reakt-test.hide.json ein, mit ihrem Namen:
+// „secret“ = TEST-Secret (entsteht zufällig beim ersten Bau), „secret1“ = das echte Secret aus GoHighLevel (von Hand eingetragen),
+// weitere „secret2“ … möglich. Welches gilt, steht in der n8n-Datentabelle Portal_Einstellungen, Zeile GHL_SECRET (wert = Name);
+// fehlt die Zeile oder ist der Name unbekannt: 503 und Fehler-Workflow. Testaufrufe: node team/server/reakt-test.mjs [--secret <name>].
 // Die Supabase-Variante aus dem SDK ist bis zum Test gegen Supabase „VORLÄUFIG gesperrt“.
 //
 // Gruppe D (11.12.2026): Die feste Adresse vertrieb-reaktivierung-antwort (in GoHighLevel eingetragen) gehört jetzt dem Verteiler
@@ -23,12 +26,15 @@ import { dirname, join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { runInNewContext } from 'node:vm';
 import { C_DataBaseKnoten } from './C_DataBaseKnoten.mjs';
+import { C_DatenbankWahl } from './C_DatenbankWahl.js';
+import { C_ReaktivierungAntwort } from './C_ReaktivierungAntwort.js';
 import { FEHLER_WORKFLOW } from './bauen-rpc.mjs';
 import { FEHLER_WORKFLOW_PG } from './bauen-social-hintergrund.mjs';
 
 const hier = dirname(fileURLToPath(import.meta.url));
 const KONFIG = runInNewContext(readFileSync(new URL('../../docs/team/konfig.js', import.meta.url), 'utf8') + '\n;teamPortalKonfig()');
-export const PLATZHALTER = '__REAKT_WEBHOOK_SECRET__';
+export const PLATZHALTER = '__REAKT_SECRETS__';
+export const SECRET_WAHL_LESEN = 'Secret-Wahl lesen';
 export const TEST_SECRET_DATEI = join(hier, '..', 'server', 'reakt-test.hide.json');
 
 export const VARIANTEN = {
@@ -50,8 +56,9 @@ export function supabaseAusLive(live) {
 }
 
 export const POSITIONEN = {
-	'Reaktivierung-Antwort': [0, 80], 'Eingang prüfen': [224, 80], 'Aufgabe anlegen?': [448, 80], 'Agenten-Token holen': [672, 0], 'Token lesen': [896, 0],
-	'Aufgabe anlegen (Portal-API v2)': [1120, 0], 'Ergebnis auswerten': [1344, 0], 'Antwort senden': [1568, 80]
+	'Reaktivierung-Antwort': [0, 80], 'Secret-Wahl lesen': [224, 80], 'Eingang prüfen': [448, 80], 'Aufgabe anlegen?': [672, 80], 'Agenten-Token holen': [896, 0],
+	'Token lesen': [1120, 0], 'Aufgabe anlegen (Portal-API v2)': [1344, 0], 'Ergebnis auswerten': [1568, 0], 'Antwort senden': [1792, 80],
+	'Secret-Wahl fehlt?': [2016, 80], 'Secret-Wahl fehlt: Fehler auslösen': [2240, 0]
 };
 
 const HILFEN = `// ===== Hilfen (team/n8n/bauen-reaktivierung-antwort.mjs) =====
@@ -64,6 +71,13 @@ const variante = kennung => {
 };
 export const libFuer = (kennung, { ungetestetErlauben = false } = {}) =>
 	C_DataBaseKnoten.lib({ db: variante(kennung).db, klassen: ['C_ReaktivierungAntwort'], hilfen: HILFEN, ungetestetErlauben });
+
+/** Alle Secrets aus reakt-test.hide.json mit Namen secret, secret1, secret2 … (legt die Datei mit dem TEST-Secret beim ersten Aufruf an). */
+export function secrets() {
+	testSecret();
+	const j = JSON.parse(readFileSync(TEST_SECRET_DATEI, 'utf8'));
+	return Object.fromEntries(Object.entries(j).filter(([k, v]) => /^secret\d*$/.test(k) && typeof v === 'string' && v));
+}
 
 /** TEST-Secret für die PostgreSQL-Variante (legt die Datei beim ersten Aufruf an). */
 export function testSecret() {
@@ -82,9 +96,12 @@ export function sdkBauen(kennung, optionen = {}) {
 	const code = (name, js) => `node({ type: 'n8n-nodes-base.code', version: 2, config: { name: ${JSON.stringify(name)}, parameters: { mode: 'runOnceForAllItems', jsCode: ${jsQuelle(LIB + '\n' + js)} } } })`;
 
 	const JS = {
-		// Das Secret steht nur hier (Platzhalter im Repo, in n8n von Hand bzw. für den Test vom Generator ersetzt)
-		eingang: `const SECRET = '${PLATZHALTER}';
-const e = R.eingang($('Reaktivierung-Antwort').first().json, SECRET, Date.now(), $getWorkflowStaticData('global'));
+		// Die Secrets stehen nur hier ({ name: secret }; Platzhalter im Repo, in die Importdatei setzt sie der Generator ein).
+		// Welches gilt, sagt Portal_Einstellungen (Zeile GHL_SECRET); fehlt die Wahl: 503, danach Abbruch (Fehler-Workflow).
+		eingang: `const SECRETS = '${PLATZHALTER}';
+const wahl = R.secretWahl($('${SECRET_WAHL_LESEN}').all().map(i => i.json), SECRETS);
+if (wahl.fehler) return [{ json: { aktion: 'fehler', code: 503, intern: wahl.fehler, antwort: { ok: false, fehler: 'Die Secret-Wahl fehlt oder ist ungültig. Bitte den Betreuer des Portals informieren.' } } }];
+const e = R.eingang($('Reaktivierung-Antwort').first().json, wahl.secret, Date.now(), $getWorkflowStaticData('global'));
 return [{ json: e.aktion === 'anlegen' ? { ...e, db: R.tokenAuftrag(dataBase) } : e }];`,
 		// Fehler der Datenbank brechen den Lauf ab (Fehler-Workflow meldet es; der Aufrufer bekommt eine Fehlerantwort von n8n)
 		token: `const r = E('Agenten-Token holen', $('Eingang prüfen').first().json.db);
@@ -103,6 +120,8 @@ import { workflow, node, trigger, ifElse, expr, newCredential } from '@n8n/workf
 const LIB = ${JSON.stringify(LIB)};
 
 const api = trigger({ type: 'n8n-nodes-base.webhook', version: 2.1, config: { name: 'Reaktivierung-Antwort', parameters: { httpMethod: 'POST', path: '${v.webhook}', responseMode: 'responseNode', options: {} } } });
+const tabelle = { __rl: true, mode: 'id', value: ${JSON.stringify(C_DatenbankWahl.TABELLE)}, cachedResultName: ${JSON.stringify(C_DatenbankWahl.TABELLEN_NAME)} };
+const secretLesen = node({ type: 'n8n-nodes-base.dataTable', version: 1.1, config: { name: '${SECRET_WAHL_LESEN}', executeOnce: true, alwaysOutputData: true, parameters: { resource: 'row', operation: 'get', dataTableId: tabelle, matchType: 'allConditions', filters: { conditions: [{ keyName: 'schluessel', condition: 'eq', keyValue: '${C_ReaktivierungAntwort.SECRET_WAHL}' }] } } } });
 const eingang = ${code('Eingang prüfen', JS.eingang)};
 const anlegen = ifElse({ version: 2.2, config: { name: 'Aufgabe anlegen?', parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'strict' }, conditions: [{ leftValue: expr('{{ $json.aktion }}'), operator: { type: 'string', operation: 'equals' }, rightValue: 'anlegen' }], combinator: 'and' } } } });
 const tokenHolen = ${C_DataBaseKnoten.db(v.db, 'Agenten-Token holen', "$('Eingang prüfen').first().json.db")};
@@ -111,12 +130,15 @@ const aufgabe = node({ type: 'n8n-nodes-base.httpRequest', version: 4.5, config:
 const ergebnis = ${code('Ergebnis auswerten', JS.ergebnis)};
 ${weiche.kopf}
 const antwort = node({ type: 'n8n-nodes-base.respondToWebhook', version: 1.5, config: { name: 'Antwort senden', parameters: { respondWith: 'json', responseBody: expr('{{ JSON.stringify($json.antwort) }}'), options: { responseCode: expr('{{ $json.code }}') } } } });
+const wahlFehlt = ifElse({ version: 2.2, config: { name: 'Secret-Wahl fehlt?', parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr('{{ !!$json.intern }}'), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } } } });
+const wahlStop = node({ type: 'n8n-nodes-base.stopAndError', version: 1, config: { name: 'Secret-Wahl fehlt: Fehler auslösen', parameters: { errorMessage: expr('{{ $json.intern }}') } } });
 
 export default workflow('${v.kennung}', '${v.name}')
-	.add(api).to(${weiche.kette('eingang')})
-	.add(eingang).to(anlegen
+	.add(api).to(${weiche.kette('secretLesen')})
+	.add(secretLesen).to(eingang).to(anlegen
 		.onTrue(tokenHolen.to(tokenLesen).to(aufgabe).to(ergebnis).to(antwort))
-		.onFalse(antwort));
+		.onFalse(antwort))
+	.add(antwort).to(wahlFehlt.onTrue(wahlStop));
 `;
 }
 
@@ -129,11 +151,15 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
 		const LAGE = C_DataBaseKnoten.webhookWeicheLage(POSITIONEN, [AUSLOESER]);
 		for (const n of wf.nodes) if (LAGE[n.name]) n.position = LAGE[n.name];
 		wf.nodes.find(n => n.name === AUSLOESER).webhookId = v.webhookId;
-		// Nur die Importdatei der PostgreSQL-Variante bekommt das TEST-Secret (out/ ist nicht im Repo)
+		// Nur die Importdatei der PostgreSQL-Variante bekommt die Secrets (out/ ist nicht im Repo)
+		let namen = '';
 		if (kennung === 'postgre') {
-			const secret = testSecret();
+			const alle = secrets();
+			namen = Object.keys(alle).join(', ');
 			const knoten = wf.nodes.find(n => n.name === 'Eingang prüfen');
-			knoten.parameters.jsCode = knoten.parameters.jsCode.replace("'" + PLATZHALTER + "'", "'" + secret + "'");
+			const vorher = knoten.parameters.jsCode;
+			knoten.parameters.jsCode = vorher.replace("'" + PLATZHALTER + "'", JSON.stringify(alle));
+			if (knoten.parameters.jsCode === vorher) throw new Error('Platzhalter der Secrets nicht gefunden');
 		}
 		if (kennung === 'supabase') {
 			// Import: Live-Workflow mit neuer Adresse und Weiche (der SDK-Bau bleibt bis zum Test gegen Supabase gesperrt)
@@ -146,6 +172,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
 		writeFileSync(join(hier, 'out', v.json), JSON.stringify(wf, null, '\t') + '\n');
 		const offen = C_DataBaseKnoten.ungetestet(C_DataBaseKnoten.datenbank(v.db).klasse);
 		console.log('geschrieben: team/n8n/' + v.gen + ' und team/n8n/out/' + v.json + ' (' + wf.nodes.length + ' Knoten)' +
-			(kennung === 'postgre' ? ', mit TEST-Secret' : ', Secret als Platzhalter') + (offen && v.db === 'supabase' ? '  ⚠ VORLÄUFIG gesperrt bis zum Test gegen Supabase' : ''));
+			(kennung === 'postgre' ? ', mit den Secrets ' + namen + ' (Wahl: Portal_Einstellungen, Zeile ' + C_ReaktivierungAntwort.SECRET_WAHL + ')' : ', Secret als Platzhalter') + (offen && v.db === 'supabase' ? '  ⚠ VORLÄUFIG gesperrt bis zum Test gegen Supabase' : ''));
 	}
 }
