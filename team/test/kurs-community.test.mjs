@@ -12,7 +12,11 @@ import vm from 'node:vm';
 import { C_KursCommunity } from '../n8n/C_KursCommunity.js';
 import { sdkBauen, VARIANTEN } from '../n8n/bauen-kurs-community.mjs';
 import { schemaText } from '../server/pg-schema.mjs';
-import { workflowLaden, ausfuehren } from './n8n-simulator.mjs';
+import { workflowLaden, ausfuehren as ausfuehrenOhneWahl } from './n8n-simulator.mjs';
+import { mitWahl, webhookWeichePruefen } from './weiche-hilfen.mjs';
+
+// Weiche: die eigene Variante ist gewählt, wenn der Test nichts anderes angibt
+const ausfuehren = mitWahl(ausfuehrenOhneWahl);
 
 const K = C_KursCommunity;
 const pfad = rel => new URL(rel, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
@@ -211,4 +215,8 @@ test('Workflow Supabase: Aufrufe wie vorher (GET kurs_community, POST in die Tab
 	assert.deepEqual([pb.art, pb.frage_id, pb.eintrag_id, p.prefer], ['antwort', 'c_f1', f.antwort.id, 'return=minimal']);
 	assert.equal(f.anfragen.filter(a => a.knoten === 'Telegram an Timo').length, 1);
 	await assert.rejects(ausfuehren(workflowLaden(pfad('../n8n/' + VARIANTEN.supabase.gen)), { body: { ...basis, aktion: 'liste' }, antworten, kontext: { $execution: { mode: 'webhook' } } }), /VORLÄUFIG gesperrt/);
+});
+
+test('Weiche: Aufruf der nicht gewählten Variante bekommt 409, fehlende Wahl 503 und Abbruch', async () => {
+	await webhookWeichePruefen(sdkBauen, { body: { token: 'ab'.repeat(16), aktion: 'liste', daten: {} }, kontext: { $execution: { mode: 'webhook' } } }, { name: 'kurs-community-weiche' });
 });

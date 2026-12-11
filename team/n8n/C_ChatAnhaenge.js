@@ -31,10 +31,10 @@ export class C_ChatAnhaenge {
 		xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 		ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
 		odt: 'application/vnd.oasis.opendocument.text', ods: 'application/vnd.oasis.opendocument.spreadsheet', odp: 'application/vnd.oasis.opendocument.presentation',
-		txt: 'text/plain', csv: 'text/csv',
+		txt: 'text/plain', md: 'text/plain', csv: 'text/csv',   // Markdown als text/plain: der Browser zeigt es an, SQL-Liste und Bucket bleiben
 		mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg', weba: 'audio/webm', flac: 'audio/flac'
 	};
-	static ERLAUBT_TEXT = 'Erlaubt sind Bilder (jpg, png, webp, gif, heic), PDF, Word, Excel, PowerPoint, txt, csv und Audio.';
+	static ERLAUBT_TEXT = 'Erlaubt sind Bilder (jpg, png, webp, gif, heic), PDF, Word, Excel, PowerPoint, txt, md, csv und Audio.';
 	/** Meldung, wenn Datenbank oder Workflow fehlen. Derselbe Text steht in docs/team/index.html (ANHANG_NICHT_EINGERICHTET). */
 	static NICHT_EINGERICHTET = 'Dateien im Chat sind noch nicht eingerichtet. Wie das geht, steht im Repo N8N-Automation in der Datei chat/README.md, Abschnitt „Dateien im Chat“. Bitte gib Timo Bescheid.';
 	static CHAT_ID   = /^chat_[a-f0-9]{8,40}$/;

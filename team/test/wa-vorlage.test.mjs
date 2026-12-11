@@ -13,7 +13,11 @@ import { C_WhatsAppVorlage } from '../n8n/C_WhatsAppVorlage.js';
 import { sdkBauen, VARIANTEN } from '../n8n/bauen-wa-vorlage.mjs';
 import { PNID } from '../n8n/bauen-wa-inbox.mjs';
 import { schemaText } from '../server/pg-schema.mjs';
-import { workflowLaden, ausfuehren } from './n8n-simulator.mjs';
+import { workflowLaden, ausfuehren as ausfuehrenOhneWahl } from './n8n-simulator.mjs';
+import { mitWahl, webhookWeichePruefen } from './weiche-hilfen.mjs';
+
+// Weiche: die eigene Variante ist gewählt, wenn der Test nichts anderes angibt
+const ausfuehren = mitWahl(ausfuehrenOhneWahl);
 
 const V = C_WhatsAppVorlage;
 const pfad = rel => new URL(rel, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
@@ -167,4 +171,8 @@ test('Workflow Supabase: Abfragen wie vorher, gesperrte Datenbank verständlich,
 	// echte Datei: bis zum Test gegen Supabase gesperrt
 	const echt = workflowLaden(pfad('../n8n/' + VARIANTEN.supabase.gen));
 	await assert.rejects(ausfuehren(echt, { body: { token: TOK.timo, aktion: 'vorlage', daten: VORLAGE }, antworten: { 'Mitglied prüfen': () => [MITGLIED[TOK.timo]] } }), /VORLÄUFIG gesperrt/);
+});
+
+test('Weiche: Aufruf der nicht gewählten Variante bekommt 409, fehlende Wahl 503 und Abbruch', async () => {
+	await webhookWeichePruefen(sdkBauen, { body: { token: 'ab'.repeat(16), aktion: 'liste', daten: {} }, kontext: { $execution: { mode: 'webhook' } } }, { name: 'wa-vorlage-weiche' });
 });

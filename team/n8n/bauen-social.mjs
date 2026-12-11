@@ -22,6 +22,8 @@
 // Die Supabase-Variante nutzt dabei Funktionen, die noch nicht gegen Supabase getestet sind (C_DataBase_Supabase.UNGETESTET):
 // Sie antwortet bis dahin mit „VORLÄUFIG gesperrt: …“. Live läuft bis zur Freigabe die vorige Fassung (Stand 30.11.2026).
 // Getestet: team/test/social.test.mjs, team/test/social.workflow.test.mjs (Simulator; PostgreSQL gegen PGlite).
+// Datenbank-Weiche hinter dem Webhook „Social-API“ (C_DataBaseKnoten.webhookWeiche): Aufruf der nicht gewählten Variante → HTTP 409,
+// Wahl fehlt oder ungültig → HTTP 503 und Abbruch (Fehler-Workflow); nur die gewählte Variante arbeitet.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -89,6 +91,7 @@ const speicherAusgabe = (v, name, abruf) => v.speicher === 's3' && abruf ? name 
 
 export function sdkBauen(kennung, optionen = {}) {
 	const v = variante(kennung);
+	const weiche = C_DataBaseKnoten.webhookWeiche(v.db, ["Social-API"]);
 	const LIB = libFuer(kennung, optionen);
 	const K = C_DataBaseKnoten;
 	const jsQuelle = js => js.startsWith(LIB) ? 'LIB + ' + JSON.stringify(js.slice(LIB.length)) : js.startsWith(KLIB) ? 'KLIB + ' + JSON.stringify(js.slice(KLIB.length)) : JSON.stringify(js);
@@ -215,6 +218,7 @@ const LIB = ${JSON.stringify(LIB)};
 const KLIB = ${JSON.stringify(KLIB)};
 
 const api = trigger({ type: 'n8n-nodes-base.webhook', version: 2.1, config: { name: 'Social-API', parameters: { httpMethod: 'POST', path: '${v.webhook}', responseMode: 'responseNode', options: { allowedOrigins: 'https://flowtimotion-cyber.github.io' } } } });
+${weiche.kopf}
 const eingang = ${code('Eingang', JS_EINGANG)};
 const mitglied = ${db('Mitglied prüfen', "$('Eingang').first().json.db")};
 const anfrage = ${code('Anfrage prüfen', JS_ANFRAGE)};
@@ -260,7 +264,8 @@ const freigabeSetzen = ${db('Freigabe setzen', L + '.db')};
 const freigabeMelden = ${code('Freigabe melden', JS_GETEILT)};
 
 export default workflow('${v.webhook}', '${v.name}')
-	.add(api).to(eingang).to(mitglied).to(anfrage)
+	.add(api).to(${weiche.kette('eingang')})
+	.add(eingang).to(mitglied).to(anfrage)
 	.to(wasTun
 		.onCase(0, ideenLaden.to(uploadsLaden).to(medienLaden)${KALENDER.map((x, i) => `.to(kalenderLesen${i})`).join('')}.to(ladenBauen).to(kalenderAnhaengen).to(antwort))
 		.onCase(1, ideeSpeichern.to(ideeMelden).to(antwort))

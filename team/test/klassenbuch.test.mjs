@@ -12,7 +12,11 @@ import vm from 'node:vm';
 import { C_Klassenbuch } from '../n8n/C_Klassenbuch.js';
 import { sdkBauen, VARIANTEN } from '../n8n/bauen-klassenbuch.mjs';
 import { schemaText } from '../server/pg-schema.mjs';
-import { workflowLaden, ausfuehren } from './n8n-simulator.mjs';
+import { workflowLaden, ausfuehren as ausfuehrenOhneWahl } from './n8n-simulator.mjs';
+import { mitWahl, webhookWeichePruefen } from './weiche-hilfen.mjs';
+
+// Weiche: die eigene Variante ist gewählt, wenn der Test nichts anderes angibt
+const ausfuehren = mitWahl(ausfuehrenOhneWahl);
 
 const K = C_Klassenbuch;
 const pfad = rel => new URL(rel, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
@@ -181,4 +185,8 @@ test('Workflow Supabase: Aufrufe wie vorher (team_mitglieder per token), echte D
 	assert.deepEqual([m.methode, m.url], ['GET', 'https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_mitglieder?select=mitglied_id,name,rolle,status,typ&token=eq.' + ANNA]);
 	assert.deepEqual([r.code, r.antwort], [200, K.antwort(KURSTAGE, TEILNEHMER, r.antwort.stand).antwort]);
 	await assert.rejects(ausfuehren(workflowLaden(pfad('../n8n/' + VARIANTEN.supabase.gen)), { body: { token: ANNA }, antworten, kontext: { $execution: { mode: 'webhook' } } }), /VORLÄUFIG gesperrt/);
+});
+
+test('Weiche: Aufruf der nicht gewählten Variante bekommt 409, fehlende Wahl 503 und Abbruch', async () => {
+	await webhookWeichePruefen(sdkBauen, { body: { token: 'ab'.repeat(16), aktion: 'liste', daten: {} }, kontext: { $execution: { mode: 'webhook' } } }, { name: 'klassenbuch-weiche' });
 });

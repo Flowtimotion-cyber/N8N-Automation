@@ -15,7 +15,11 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { LIB, sdkBauen, libFuer, VARIANTEN } from '../n8n/bauen-social.mjs';
 import { schemaText } from '../server/pg-schema.mjs';
-import { workflowLaden, ausfuehren } from './n8n-simulator.mjs';
+import { workflowLaden, ausfuehren as ausfuehrenOhneWahl } from './n8n-simulator.mjs';
+import { mitWahl, webhookWeichePruefen } from './weiche-hilfen.mjs';
+
+// Weiche: die eigene Variante ist gewählt, wenn der Test nichts anderes angibt
+const ausfuehren = mitWahl(ausfuehrenOhneWahl);
 
 const N8N = new URL('../n8n/', import.meta.url);
 const GEN = fileURLToPath(new URL(VARIANTEN.supabase.gen, N8N));
@@ -313,4 +317,8 @@ test('Workflow: Video im Team freigeben und Freigabe zurücknehmen (nur wer hoch
 	assert.equal((await lauf('timo', 'upload_teilen', { upload_id: 'up_abcdef', im_team: true })).code, 403, 'auch Admin nicht');
 	assert.equal((await lauf('lilli', 'upload_teilen', { upload_id: 'up_abcdef' })).code, 400, 'im_team fehlt');
 	assert.equal((await lauf('lilli', 'upload_teilen', { upload_id: 'up_abcdef', im_team: true }, { 'Upload suchen': () => [] })).code, 404);
+});
+
+test('Weiche: Aufruf der nicht gewählten Variante bekommt 409, fehlende Wahl 503 und Abbruch', async () => {
+	await webhookWeichePruefen(sdkBauen, { body: { token: 'ab'.repeat(16), aktion: 'liste', daten: {} }, kontext: { $execution: { mode: 'webhook' } } }, { name: 'social-weiche' });
 });

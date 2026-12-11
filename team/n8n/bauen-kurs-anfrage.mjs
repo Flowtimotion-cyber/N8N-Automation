@@ -13,6 +13,9 @@
 // Neu gegenüber live: Scheitert das Anlegen der Aufgabe, wird kein Verlauf mehr versucht; „Aufgabe prüfen“ bzw. „Verlauf prüfen“
 // brechen mit der Meldung der Datenbank ab, so dass der Fehler-Workflow Bescheid gibt (live: Abbruch im HTTP-Knoten, ebenso gemeldet).
 // Die Supabase-Variante ist bis zum Test gegen Supabase „VORLÄUFIG gesperrt“; live läuft bis dahin die Fassung vom 31.10.2026.
+// Datenbank-Weiche hinter dem Webhook (C_DataBaseKnoten.webhookWeiche): Aufruf der nicht gewählten Variante → HTTP 409, Wahl fehlt
+// oder ungültig → HTTP 503 und Abbruch. Seit dem Einbau (10.12.2026) antwortet der Webhook nicht mehr sofort (onReceived), sondern
+// „Eingang bestätigen“ sendet direkt hinter der Weiche {"ok":true} wie bisher; danach läuft der Rest wie gehabt.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -61,6 +64,7 @@ export const libFuer = (kennung, { ungetestetErlauben = false } = {}) =>
 
 export function sdkBauen(kennung, optionen = {}) {
 	const v = variante(kennung);
+	const weiche = C_DataBaseKnoten.webhookWeiche(v.db, ['Anfrage von der Kursseite']);
 	const LIB = libFuer(kennung, optionen);
 	const jsQuelle = js => js.startsWith(LIB) ? 'LIB + ' + JSON.stringify(js.slice(LIB.length)) : JSON.stringify(js);
 	const code = (name, js) => `node({ type: 'n8n-nodes-base.code', version: 2, config: { name: ${JSON.stringify(name)}, parameters: { mode: 'runOnceForAllItems', jsCode: ${jsQuelle(LIB + '\n' + js)} } } })`;
@@ -78,12 +82,14 @@ return K.pruefen($input.all().map(i => i.json)).map(r => ({ json: { ...r, db_auf
 // Eingabe: { kurscode, typ: 'zugang' | 'angebot', einwilligung: true, email, name, … }. Antwort sofort { ok: true }.
 // Ablauf: prüfen → Data Table Kurs_Anfragen → Telegram an Timo; Portal-Aufgabe und Verlauf (${v.db === 'supabase' ? 'Supabase' : 'eigenes PostgreSQL'}, C_DataBase).
 // Logik: team/n8n/C_KursAnfrage.js.
-import { workflow, node, trigger, expr, newCredential } from '@n8n/workflow-sdk';
+import { workflow, node, trigger, switchCase, expr, newCredential } from '@n8n/workflow-sdk';
 
 // Gemeinsame Klassen aus team/n8n (getestet), in den Code-Knoten vorangestellt
 const LIB = ${JSON.stringify(LIB)};
 
-const api = trigger({ type: 'n8n-nodes-base.webhook', version: 2.1, config: { name: 'Anfrage von der Kursseite', parameters: { httpMethod: 'POST', path: '${v.webhook}', responseMode: 'onReceived', options: { allowedOrigins: '*', responseData: '{"ok":true}' } } } });
+const api = trigger({ type: 'n8n-nodes-base.webhook', version: 2.1, config: { name: 'Anfrage von der Kursseite', parameters: { httpMethod: 'POST', path: '${v.webhook}', responseMode: 'responseNode', options: { allowedOrigins: '*' } } } });
+${weiche.kopf}
+const bestaetigen = node({ type: 'n8n-nodes-base.respondToWebhook', version: 1.5, config: { name: 'Eingang bestätigen', parameters: { respondWith: 'json', responseBody: '{"ok":true}', options: { responseCode: 200 } } } });
 const pruefen = ${code('Kurscode prüfen und aufbereiten', JS.pruefen)};
 const tabelle = node({ type: 'n8n-nodes-base.dataTable', version: 1.1, config: { name: 'In Anfragen-Tabelle speichern', parameters: { resource: 'row', operation: 'insert', dataTableId: { __rl: true, mode: 'id', value: '${C_KursAnfrage.ANFRAGEN}', cachedResultName: 'Kurs_Anfragen' }, columns: { mappingMode: 'defineBelow', value: ${spalten}, matchingColumns: [], schema: [] } } } });
 const telegram = node({ type: 'n8n-nodes-base.telegram', version: 1.2, config: { name: 'Kursleitung per Telegram informieren', parameters: { resource: 'message', operation: 'sendMessage', chatId: '${TELEGRAM_CHAT}', text: expr("{{ $('Kurscode prüfen und aufbereiten').item.json.telegram_text }}"), additionalFields: { appendAttribution: false, parse_mode: 'HTML' } }, credentials: { telegramApi: newCredential('Telegram Dialyse') } } });
@@ -93,7 +99,8 @@ const verlauf = ${C_DataBaseKnoten.db(v.db, 'Portal-Verlauf anlegen', '$json.db_
 const verlaufPruefen = ${code('Verlauf prüfen', JS.verlauf)};
 
 export default workflow('${v.webhook}', '${v.name}')
-	.add(api).to(pruefen).to(tabelle)
+	.add(api).to(${weiche.kette('bestaetigen')})
+	.add(bestaetigen).to(pruefen).to(tabelle)
 	.to(telegram)
 	.add(tabelle).to(aufgabe).to(aufgabePruefen).to(verlauf).to(verlaufPruefen);
 `;
@@ -105,7 +112,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
 	for (const [kennung, v] of Object.entries(VARIANTEN)) {
 		writeFileSync(join(hier, v.gen), sdkBauen(kennung));
 		const wf = sdkNachJson(join(hier, v.gen), Object.assign({}, EINSTELLUNGEN, { errorWorkflow: v.fehlerWorkflow }));
-		for (const n of wf.nodes) if (POSITIONEN[n.name]) n.position = POSITIONEN[n.name];
+		const LAGE = C_DataBaseKnoten.webhookWeicheLage(Object.fromEntries(Object.entries({ ...POSITIONEN, 'Eingang bestätigen': [0, 300] }).map(([k, p]) => [k, k === 'Anfrage von der Kursseite' ? p : [p[0] + 240, p[1]]])), ['Anfrage von der Kursseite']);
+		for (const n of wf.nodes) if (LAGE[n.name]) n.position = LAGE[n.name];
 		writeFileSync(join(hier, 'out', v.json), JSON.stringify(wf, null, '\t') + '\n');
 		const offen = C_DataBaseKnoten.ungetestet(C_DataBaseKnoten.datenbank(v.db).klasse);
 		console.log('geschrieben: team/n8n/' + v.gen + ' und team/n8n/out/' + v.json + ' (' + wf.nodes.length + ' Knoten)' + (offen && v.db === 'supabase' ? '  ⚠ VORLÄUFIG gesperrt bis zum Test gegen Supabase' : ''));

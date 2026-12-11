@@ -11,7 +11,11 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sdkBauen, VARIANTEN } from '../n8n/bauen-chat.mjs';
 import { schemaText } from '../server/pg-schema.mjs';
-import { workflowLaden, ausfuehren } from './n8n-simulator.mjs';
+import { workflowLaden, ausfuehren as ausfuehrenOhneWahl } from './n8n-simulator.mjs';
+import { mitWahl, webhookWeichePruefen } from './weiche-hilfen.mjs';
+
+// Weiche: die eigene Variante ist gewählt, wenn der Test nichts anderes angibt
+const ausfuehren = mitWahl(ausfuehrenOhneWahl);
 
 const N8N = new URL('../n8n/', import.meta.url);
 const SUPA = 'https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/';
@@ -126,4 +130,8 @@ test('PostgreSQL: Fehler aus SQL-Funktionen gehen verständlich ans Portal; Agen
 	assert.equal(r.code, 400, JSON.stringify(r.antwort));
 	assert.equal((await laufPg('agent', 'liste')).code, 403);
 	assert.equal((await laufPg('kaputt', 'liste')).code, 401);
+});
+
+test('Weiche: Aufruf der nicht gewählten Variante bekommt 409, fehlende Wahl 503 und Abbruch', async () => {
+	await webhookWeichePruefen(sdkBauen, { body: { token: 'ab'.repeat(16), aktion: 'liste', daten: {} }, kontext: { $execution: { mode: 'webhook' } } }, { name: 'chat-weiche' });
 });

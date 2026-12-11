@@ -14,7 +14,11 @@ import vm from 'node:vm';
 import { C_ChatAnhaenge as A } from '../n8n/C_ChatAnhaenge.js';
 import { sdkBauen, VARIANTEN } from '../n8n/bauen-chat-anhaenge.mjs';
 import { schemaText } from '../server/pg-schema.mjs';
-import { workflowLaden, ausfuehren } from './n8n-simulator.mjs';
+import { workflowLaden, ausfuehren as ausfuehrenOhneWahl } from './n8n-simulator.mjs';
+import { mitWahl, webhookWeichePruefen } from './weiche-hilfen.mjs';
+
+// Weiche: die eigene Variante ist gewählt, wenn der Test nichts anderes angibt
+const ausfuehren = mitWahl(ausfuehrenOhneWahl);
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const N8N = join(REPO, 'team', 'n8n');
@@ -30,6 +34,7 @@ test('Typ kommt aus der Endung; HTML, SVG, Programme und Videos gehen nicht', ()
 	assert.equal(A.typ('Foto.JPG'), 'image/jpeg');
 	assert.equal(A.typ('IMG_0001.heic'), 'image/heic');
 	assert.equal(A.typ('liste.csv'), 'text/csv');
+	assert.equal(A.typ('Notizen.MD'), 'text/plain', 'Markdown als Text');
 	assert.equal(A.typ('Angebot.docx'), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
 	for (const n of ['seite.html', 'bild.svg', 'setup.exe', 'skript.js', 'film.mp4', 'ohne-endung', 'x.pdf.exe']) assert.equal(A.typ(n), null, n);
 });
@@ -167,9 +172,9 @@ test('Workflow Supabase: täglicher Aufräumlauf löscht je Datei und vermerkt d
 
 test('Weiche im Aufräumlauf: nur die gewählte Variante räumt auf, fehlende Wahl bricht ab', async () => {
 	for (const [wf, eigene, andere] of [[WF_SB, 'supabase', 'postgre'], [workflowLaden(join(N8N, VARIANTEN.postgre.gen)), 'postgre', 'supabase']]) {
-		const still = await ausfuehren(wf, { start: 'Täglich 03:40', antworten: WAHL(andere) });
+		const still = await ausfuehrenOhneWahl(wf, { start: 'Täglich 03:40', antworten: WAHL(andere) });
 		assert.deepEqual(still.anfragen.map(a => a.knoten), ['Datenbank-Wahl lesen'], eigene + ' bei Wahl ' + andere);
-		await assert.rejects(ausfuehren(wf, { start: 'Täglich 03:40', antworten: { 'Datenbank-Wahl lesen': () => [] } }), /Datenbank-Wahl fehlt/);
+		await assert.rejects(ausfuehrenOhneWahl(wf, { start: 'Täglich 03:40', antworten: { 'Datenbank-Wahl lesen': () => [] } }), /Datenbank-Wahl fehlt/);
 	}
 });
 
@@ -240,3 +245,7 @@ test('Workflow PostgreSQL+S3: Chat, Datei vorbereiten, senden, Links (ansehen + 
 });
 let storageOhneObjects = true;
 before(async () => { if (pg) storageOhneObjects = (await pg.query("select to_regclass('storage.objects') as t")).rows[0].t === null; });
+
+test('Weiche: Aufruf der nicht gewählten Variante bekommt 409, fehlende Wahl 503 und Abbruch', async () => {
+	await webhookWeichePruefen(sdkBauen, { body: { token: 'ab'.repeat(16), aktion: 'liste', daten: {} }, kontext: { $execution: { mode: 'webhook' } } }, { name: 'anhang-weiche', zusatz: ' (API)' });
+});

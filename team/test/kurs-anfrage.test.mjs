@@ -13,7 +13,11 @@ import vm from 'node:vm';
 import { C_KursAnfrage } from '../n8n/C_KursAnfrage.js';
 import { sdkBauen, VARIANTEN } from '../n8n/bauen-kurs-anfrage.mjs';
 import { schemaText } from '../server/pg-schema.mjs';
-import { workflowLaden, ausfuehren } from './n8n-simulator.mjs';
+import { workflowLaden, ausfuehren as ausfuehrenOhneWahl } from './n8n-simulator.mjs';
+import { mitWahl, webhookWeichePruefen } from './weiche-hilfen.mjs';
+
+// Weiche: die eigene Variante ist gewählt, wenn der Test nichts anderes angibt
+const ausfuehren = mitWahl(ausfuehrenOhneWahl);
 
 const K = C_KursAnfrage;
 const pfad = rel => new URL(rel, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
@@ -148,4 +152,13 @@ test('Workflow Supabase: POST team_aufgaben und team_aufgaben_verlauf wie vorher
 		['Portal-Verlauf anlegen', 'POST', 'https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_aufgaben_verlauf', 'return=minimal', e.verlauf]
 	]);
 	await assert.rejects(ausfuehren(workflowLaden(pfad('../n8n/' + VARIANTEN.supabase.gen)), { body: GUELTIG, start: START, antworten, kontext: { $execution: { mode: 'webhook' } } }), /VORLÄUFIG gesperrt/);
+});
+
+test('Weiche: Aufruf der nicht gewählten Variante bekommt 409, fehlende Wahl 503 und Abbruch; sonst sofort { ok: true }', async () => {
+	await webhookWeichePruefen(sdkBauen, { body: GUELTIG, kontext: { $execution: { mode: 'webhook' } } }, { name: 'kurs-anfrage-weiche' });
+	// gewählte Variante: die Kursseite bekommt wie bisher sofort { ok: true } (vor Tabelle, Telegram und Portal-Aufgabe)
+	const TMP = mkdtempSync(join(tmpdir(), 'kurs-anfrage-ok-'));
+	writeFileSync(join(TMP, 'sb.gen.js'), sdkBauen('supabase', { ungetestetErlauben: true }));
+	const r = await ausfuehren(workflowLaden(join(TMP, 'sb.gen.js')), { body: { kaputt: true }, kontext: { $execution: { mode: 'webhook' } } });
+	assert.deepEqual([r.code, r.antwort], [200, { ok: true }]);
 });

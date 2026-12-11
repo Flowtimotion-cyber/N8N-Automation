@@ -9,6 +9,7 @@
 // Ergebnis jeder Funktion: SDK-Code (Text) für @n8n/workflow-sdk, wie ihn die Generatoren in *.workflow.gen.js schreiben.
 // Wird mehr als ein Knoten gebraucht (S3: signieren, dann ggf. abrufen), liefert die Funktion den Anfang und das Ende einer
 // Kette: { kopf: 'const a = …;', kette: 'a.to(b)' } – siehe speicher().
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { C_DatenbankWahl } from './C_DatenbankWahl.js';
@@ -144,27 +145,34 @@ export class C_DataBaseKnoten {
 		];
 	}
 
-	static weicheJs(kennung, ausloeser, { webhook = false } = {}) {
+	// Namen der Weichen-Knoten; zusatz (z. B. ' (API)') für eine zweite Weiche im selben Workflow (Knotennamen müssen eindeutig sein)
+	static weicheNamen(zusatz = '') {
+		const K = C_DataBaseKnoten;
+		return { lesen: K.WEICHE_LESEN + zusatz, pruefen: K.WEICHE_PRUEFEN + zusatz, richtig: K.WEICHE_RICHTIG + zusatz, f409: K.WEICHE_409 + zusatz, f503: K.WEICHE_503 + zusatz, stop: K.WEICHE_STOP + zusatz };
+	}
+
+	static weicheJs(kennung, ausloeser, { webhook = false, zusatz = '' } = {}) {
 		const quelle = readFileSync(new URL('./C_DatenbankWahl.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n').replace(/^export /gm, '').trim();
 		return '// ===== C_DatenbankWahl.js =====\n' + quelle + `
 
 // ===== Weiche (team/n8n/C_DataBaseKnoten.mjs, weiche) =====
 // Nur die in docs/team/konfig.js gewählte Variante läuft (npm run team:datenbank-wahl überträgt die Wahl nach n8n).
-const w = C_DatenbankWahl.pruefen($(${JSON.stringify(C_DataBaseKnoten.WEICHE_LESEN)}).all().map(i => i.json), ${JSON.stringify(kennung)});
+const w = C_DatenbankWahl.pruefen($(${JSON.stringify(C_DataBaseKnoten.weicheNamen(zusatz).lesen)}).all().map(i => i.json), ${JSON.stringify(kennung)});
 ${webhook ? C_DataBaseKnoten.weicheWebhookJs(kennung) : 'if (w.fehler) throw new Error(w.fehler);\nif (!w.weiter) return [];	// andere Variante gewählt: still beenden'}
 const start = ${JSON.stringify(ausloeser)}.find(n => $(n).isExecuted);
 return $(start).all();`;
 	}
 
-	static weiche(kennung, ausloeser, { id = 'weiche' } = {}) {
+	static weiche(kennung, ausloeser, { id = 'weiche', zusatz = '' } = {}) {
+		const N = C_DataBaseKnoten.weicheNamen(zusatz);
 		if (!C_DatenbankWahl.WERTE.includes(kennung)) throw new Error('C_DataBaseKnoten.weiche: unbekannte Variante „' + kennung + '“');
 		if (!ausloeser || !ausloeser.length) throw new Error('C_DataBaseKnoten.weiche: Auslöser fehlen');
-		const js = C_DataBaseKnoten.weicheJs(kennung, ausloeser);
+		const js = C_DataBaseKnoten.weicheJs(kennung, ausloeser, { zusatz });
 		const tabelle = `{ __rl: true, mode: 'id', value: ${JSON.stringify(C_DatenbankWahl.TABELLE)}, cachedResultName: ${JSON.stringify(C_DatenbankWahl.TABELLEN_NAME)} }`;
-		const kopf = `const ${id}Lesen = node({ type: 'n8n-nodes-base.dataTable', version: 1.1, config: { name: ${JSON.stringify(C_DataBaseKnoten.WEICHE_LESEN)}, executeOnce: true, alwaysOutputData: true, ` +
+		const kopf = `const ${id}Lesen = node({ type: 'n8n-nodes-base.dataTable', version: 1.1, config: { name: ${JSON.stringify(N.lesen)}, executeOnce: true, alwaysOutputData: true, ` +
 			`parameters: { resource: 'row', operation: 'get', dataTableId: ${tabelle}, matchType: 'allConditions', ` +
 			`filters: { conditions: [{ keyName: 'schluessel', condition: 'eq', keyValue: ${JSON.stringify(C_DatenbankWahl.SCHLUESSEL)} }] } } } });\n` +
-			`const ${id}Pruefen = node({ type: 'n8n-nodes-base.code', version: 2, config: { name: ${JSON.stringify(C_DataBaseKnoten.WEICHE_PRUEFEN)}, parameters: { mode: 'runOnceForAllItems', jsCode: ${JSON.stringify(js)} } } });`;
+			`const ${id}Pruefen = node({ type: 'n8n-nodes-base.code', version: 2, config: { name: ${JSON.stringify(N.pruefen)}, parameters: { mode: 'runOnceForAllItems', jsCode: ${JSON.stringify(js)} } } });`;
 		return { kopf, kette: id + 'Lesen.to(' + id + 'Pruefen)', lesen: id + 'Lesen' };
 	}
 
@@ -195,16 +203,66 @@ if (!w.weiter) {
 }`;
 	}
 
-	static webhookWeiche(kennung, ausloeser, { id = 'weiche' } = {}) {
-		const w = C_DataBaseKnoten.weiche(kennung, ausloeser, { id });
-		const js = C_DataBaseKnoten.weicheJs(kennung, ausloeser, { webhook: true });
-		const kopf = w.kopf.replace(JSON.stringify(C_DataBaseKnoten.weicheJs(kennung, ausloeser)), JSON.stringify(js)) + '\n' +
-			`const ${id}Richtig = switchCase({ version: 3.2, config: { name: ${JSON.stringify(C_DataBaseKnoten.WEICHE_RICHTIG)}, parameters: { mode: 'expression', numberOutputs: 3, output: expr('{{ $json.weiche === 409 ? 0 : $json.weiche === 503 ? 1 : 2 }}') } } });\n` +
-			`const ${id}409 = node({ type: 'n8n-nodes-base.respondToWebhook', version: 1.5, config: { name: ${JSON.stringify(C_DataBaseKnoten.WEICHE_409)}, parameters: { respondWith: 'json', responseBody: expr('{{ JSON.stringify($json.antwort) }}'), options: { responseCode: 409 } } } });\n` +
-			`const ${id}503 = node({ type: 'n8n-nodes-base.respondToWebhook', version: 1.5, config: { name: ${JSON.stringify(C_DataBaseKnoten.WEICHE_503)}, parameters: { respondWith: 'json', responseBody: expr('{{ JSON.stringify($json.antwort) }}'), options: { responseCode: 503 } } } });\n` +
-			`const ${id}Stop = node({ type: 'n8n-nodes-base.stopAndError', version: 1, config: { name: ${JSON.stringify(C_DataBaseKnoten.WEICHE_STOP)}, parameters: { errorMessage: expr('{{ $json.intern }}') } } });`;
+	static webhookWeiche(kennung, ausloeser, { id = 'weiche', zusatz = '' } = {}) {
+		const N = C_DataBaseKnoten.weicheNamen(zusatz);
+		const w = C_DataBaseKnoten.weiche(kennung, ausloeser, { id, zusatz });
+		const js = C_DataBaseKnoten.weicheJs(kennung, ausloeser, { webhook: true, zusatz });
+		const kopf = w.kopf.replace(JSON.stringify(C_DataBaseKnoten.weicheJs(kennung, ausloeser, { zusatz })), JSON.stringify(js)) + '\n' +
+			`const ${id}Richtig = switchCase({ version: 3.2, config: { name: ${JSON.stringify(N.richtig)}, parameters: { mode: 'expression', numberOutputs: 3, output: expr('{{ $json.weiche === 409 ? 0 : $json.weiche === 503 ? 1 : 2 }}') } } });\n` +
+			`const ${id}409 = node({ type: 'n8n-nodes-base.respondToWebhook', version: 1.5, config: { name: ${JSON.stringify(N.f409)}, parameters: { respondWith: 'json', responseBody: expr('{{ JSON.stringify($json.antwort) }}'), options: { responseCode: 409 } } } });\n` +
+			`const ${id}503 = node({ type: 'n8n-nodes-base.respondToWebhook', version: 1.5, config: { name: ${JSON.stringify(N.f503)}, parameters: { respondWith: 'json', responseBody: expr('{{ JSON.stringify($json.antwort) }}'), options: { responseCode: 503 } } } });\n` +
+			`const ${id}Stop = node({ type: 'n8n-nodes-base.stopAndError', version: 1, config: { name: ${JSON.stringify(N.stop)}, parameters: { errorMessage: expr('{{ $json.intern }}') } } });`;
 		if (!kopf.includes(JSON.stringify(js))) throw new Error('C_DataBaseKnoten.webhookWeiche: Code der Weiche nicht ersetzt');
 		return { kopf, kette: weiter => `${w.kette}.to(${id}Richtig.onCase(0, ${id}409).onCase(1, ${id}503.to(${id}Stop)).onCase(2, ${weiter}))`, lesen: w.lesen };
+	}
+
+	// Webhook-Weiche als n8n-JSON in einen fertigen Workflow einbauen (für Generatoren, die auf Workflow-JSON arbeiten, z. B. die
+	// Portal-API v2 aus team/n8n/bauen.mjs). Der Auslöser führt danach in die Weiche, deren Ausgang 2 zu seinen bisherigen Zielen;
+	// alle Knoten rechts vom Auslöser rücken 3 Spalten weiter. IDs fest aus Variante und Name (gleicher Bau → gleiche Datei).
+	static webhookWeicheEinbauen(wf, kennung, ausloeser, { spalte = 224 } = {}) {
+		const N = C_DataBaseKnoten.weicheNamen();
+		const t = wf.nodes.find(n => n.name === ausloeser);
+		if (!t) throw new Error('C_DataBaseKnoten.webhookWeicheEinbauen: Auslöser „' + ausloeser + '“ fehlt');
+		if (t.parameters.responseMode !== 'responseNode') throw new Error('C_DataBaseKnoten.webhookWeicheEinbauen: „' + ausloeser + '“ braucht responseMode responseNode');
+		for (const name of Object.values(N)) if (wf.nodes.some(n => n.name === name)) throw new Error('C_DataBaseKnoten.webhookWeicheEinbauen: „' + name + '“ gibt es schon');
+		const id = name => { const h = createHash('sha256').update('weiche:' + kennung + ':' + wf.name + ':' + name).digest('hex'); return h.slice(0, 8) + '-' + h.slice(8, 12) + '-4' + h.slice(13, 16) + '-a' + h.slice(17, 20) + '-' + h.slice(20, 32); };
+		const [x0, y] = t.position;
+		for (const n of wf.nodes) if (n.position && n.position[0] > x0) n.position = [n.position[0] + 3 * spalte, n.position[1]];
+		const [lesen, pruefen] = C_DataBaseKnoten.weicheKnoten(kennung, [ausloeser]);
+		pruefen.parameters.jsCode = C_DataBaseKnoten.weicheJs(kennung, [ausloeser], { webhook: true });
+		const antwort = (name, code) => ({ name, type: 'n8n-nodes-base.respondToWebhook', typeVersion: 1.5,
+			parameters: { respondWith: 'json', responseBody: '={{ JSON.stringify($json.antwort) }}', options: { responseCode: code } } });
+		const neu = [
+			[lesen, [x0 + spalte, y]], [pruefen, [x0 + 2 * spalte, y]],
+			[{ name: N.richtig, type: 'n8n-nodes-base.switch', typeVersion: 3.2, parameters: { mode: 'expression', numberOutputs: 3, output: '={{ $json.weiche === 409 ? 0 : $json.weiche === 503 ? 1 : 2 }}' } }, [x0 + 3 * spalte, y]],
+			[antwort(N.f409, 409), [x0 + 4 * spalte, y - 288]], [antwort(N.f503, 503), [x0 + 4 * spalte, y - 144]],
+			[{ name: N.stop, type: 'n8n-nodes-base.stopAndError', typeVersion: 1, parameters: { errorMessage: '={{ $json.intern }}' } }, [x0 + 5 * spalte, y - 144]]
+		];
+		for (const [n, p] of neu) wf.nodes.push(Object.assign(n, { id: id(n.name), position: p }));
+		const ziele = (wf.connections[ausloeser] || { main: [[]] }).main[0] || [];
+		const v = node => [{ node, type: 'main', index: 0 }];
+		wf.connections[ausloeser] = { main: [v(N.lesen)] };
+		Object.assign(wf.connections, {
+			[N.lesen]: { main: [v(N.pruefen)] }, [N.pruefen]: { main: [v(N.richtig)] },
+			[N.richtig]: { main: [v(N.f409), v(N.f503), ziele] }, [N.f503]: { main: [v(N.stop)] }
+		});
+		return wf;
+	}
+
+	// Lage im Editor mit Webhook-Weiche: alles rechts vom Auslöser rückt 3 Spalten weiter, die Weiche steht dazwischen
+	// (Fehlerzweige darüber). pos: { Name: [x, y] } ohne Weiche; Ergebnis: neue Tabelle (pos bleibt unverändert).
+	static webhookWeicheLage(pos, ausloeser, { spalte = 224, zusatz = '' } = {}) {
+		const N = C_DataBaseKnoten.weicheNamen(zusatz);
+		const vorne = ausloeser.map(n => pos[n]).filter(Boolean);
+		if (!vorne.length) throw new Error('C_DataBaseKnoten.webhookWeicheLage: Lage des Auslösers fehlt');
+		const x0 = Math.max(...vorne.map(p => p[0])), y = vorne[0][1];
+		const neu = {};
+		for (const [n, p] of Object.entries(pos)) neu[n] = p[0] > x0 ? [p[0] + 3 * spalte, p[1]] : [...p];
+		Object.assign(neu, {
+			[N.lesen]: [x0 + spalte, y], [N.pruefen]: [x0 + 2 * spalte, y], [N.richtig]: [x0 + 3 * spalte, y],
+			[N.f409]: [x0 + 4 * spalte, y - 288], [N.f503]: [x0 + 4 * spalte, y - 144], [N.stop]: [x0 + 5 * spalte, y - 144]
+		});
+		return neu;
 	}
 
 	// Ist die ID der Datentabelle für die Weiche schon eingetragen? (für Hinweise beim Bauen)

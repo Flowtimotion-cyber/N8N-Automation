@@ -10,7 +10,11 @@ import vm from 'node:vm';
 import { C_WhatsAppInbox } from '../n8n/C_WhatsAppInbox.js';
 import { sdkBauen, VARIANTEN, PNID } from '../n8n/bauen-wa-inbox.mjs';
 import { schemaText } from '../server/pg-schema.mjs';
-import { workflowLaden, ausfuehren } from './n8n-simulator.mjs';
+import { workflowLaden, ausfuehren as ausfuehrenOhneWahl } from './n8n-simulator.mjs';
+import { mitWahl, webhookWeichePruefen } from './weiche-hilfen.mjs';
+
+// Weiche: die eigene Variante ist gewählt, wenn der Test nichts anderes angibt
+const ausfuehren = mitWahl(ausfuehrenOhneWahl);
 
 const I = C_WhatsAppInbox;
 const pfad = rel => new URL(rel, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
@@ -202,4 +206,8 @@ test('Portal: Adresse je Datenbank-Variante', () => {
 	const mit = db => vm.runInNewContext(readFileSync(new URL('../../docs/team/konfig.js', import.meta.url), 'utf8').replace(/^\tconst DATENBANK = '[a-z]+';.*$/m, "\tconst DATENBANK = '" + db + "';") + '\n;teamPortalKonfig()');
 	assert.equal(mit('supabase').n8n.webhooks.whatsapp.url, 'https://n8n.hm-storage.de/webhook/team-inbox');
 	assert.equal(mit('postgre').n8n.webhooks.whatsapp.url, 'https://n8n.hm-storage.de/webhook/team-inbox-pg');
+});
+
+test('Weiche: Aufruf der nicht gewählten Variante bekommt 409, fehlende Wahl 503 und Abbruch', async () => {
+	await webhookWeichePruefen(sdkBauen, { body: { token: 'ab'.repeat(16), aktion: 'liste', daten: {} }, kontext: { $execution: { mode: 'webhook' } } }, { name: 'wa-inbox-weiche' });
 });

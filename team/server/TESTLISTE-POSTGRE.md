@@ -735,7 +735,16 @@ Befund bei ζ5: Die PostgreSQL-Varianten (und „KURS: Doku-Wissen für den Assi
   SOCIAL: Veröffentlicher Instagram (Momentum, PostgreSQL) · KOM: WhatsApp an Team bei neuer Aufgabe (PostgreSQL) ·
   KOM: WhatsApp an Team bei neuer Aufgabe · TEAM: Vorschlag-Hinweis (Telegram)
 - [x] **θ2** Per n8n-API nachgelesen (10.12.2026): alle 14 auf „Europe/Berlin“.
-- [ ] **θ3** Am 11.12.: in n8n [Overview] → [Executions] → „TEAM: Anhänge (Portal, PostgreSQL, S3)“ startet um **03:40** (nicht 09:40) und ist grün.
+- [ ] **θ3** Am 11.12.: in n8n [Overview] → [Executions] → „TEAM: Anhänge (Portal, PostgreSQL, S3)“ startet um **03:40** (nicht 09:40) und ist grün.  
+  **Nicht bestanden (11.12.2026):** Der Lauf war grün, startete aber wieder um 09:40 (08:40 UTC). Die Einstellung steht auf „Europe/Berlin“,
+  doch die veröffentlichte Version stammt vom 09.12. Das Speichern der Einstellungen legt keine neue Version an, deshalb hat n8n den
+  Zeitplan nicht neu angemeldet und rechnet weiter mit New-York-Zeit. Das Supabase-Original „TEAM: Anhänge (Portal)“ lief richtig um 03:40.
+- [x] **θ3a** Bei den 5 Workflows aus θ1, die veröffentlicht sind: [Unpublish] → [Publish], damit n8n den Zeitplan mit „Europe/Berlin“
+  neu anmeldet: TEAM: Anhänge (Portal, PostgreSQL, S3) · SOCIAL: Freigabe-Erinnerung täglich (Momentum, PostgreSQL) ·
+  KURS: Doku-Wissen für den Assistenten einlesen · KURS: Doku-Wissen für den Assistenten einlesen (PostgreSQL) ·
+  SOCIAL: Veröffentlicher Instagram (Momentum, PostgreSQL). Die übrigen 9 sind unveröffentlicht (Zeitzone per API am 11.12. geprüft:
+  alle 14 „Europe/Berlin“) und bekommen die richtige Zeitzone, sobald sie veröffentlicht werden.
+- [ ] **θ3b** Am 12.12.: in n8n [Overview] → [Executions] → „TEAM: Anhänge (Portal, PostgreSQL, S3)“ startet um **03:40** und ist grün.
 - [ ] **θ4** Offen, nach und nach beim nächsten Neuimport: die übrigen Portal-Workflows ohne Zeitplan (Zeitzone betrifft dort nur
   Datumsausdrücke wie `$now`) ebenfalls auf „Europe/Berlin“ stellen.
 
@@ -936,3 +945,63 @@ Vorher:
   Bitte den Betreuer des Portals informieren.“; in n8n [Executions] Fehler in „Wahl fehlt: Fehler auslösen“: „Datenbank-Wahl fehlt oder ist
   ungültig …“, und „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“ hat gleich danach einen Lauf.
 - [x] **π5** Zurücksetzen: `npm run team:datenbank-wahl` → „n8n: (keine Wahl) → postgre“; `-- zeigen` → beide postgre; [Webseiten] wieder wie π2.
+
+## ρ. Datenbank-Weiche (409/503) in allen Webhook-Workflows der Gruppen A und B (PostgreSQL-Varianten)
+
+Wie in π, jetzt für alle Webhook-Workflows, die es in beiden Varianten gibt und die Portal oder Kursseiten über `konfig.js` ansprechen.
+Hinter dem Webhook stehen „Datenbank-Wahl lesen“ → „Gewählte Variante?“ → „Richtige Variante?“ (Ausgänge „Falsche Variante melden“ 409 /
+„Wahl fehlt melden“ 503 → „Wahl fehlt: Fehler auslösen“ / weiter wie bisher). Besonderheiten:
+- **Anhänge** hat schon die Weiche des Aufräumlaufs (03:40); die des Webhooks heißt deshalb „… (API)“, z. B. „Datenbank-Wahl lesen (API)“.
+- **Kurs-Anfragen** antwortete bisher sofort beim Eingang. Jetzt sendet „Eingang bestätigen“ direkt hinter der Weiche `{"ok":true}` wie bisher.
+- **Portal-API v2** entsteht aus der Supabase-Vorlage (team/n8n/bauen.mjs → `npm run team:bauen` bzw. `node team/n8n/bauen.mjs`).
+- Nur die **PostgreSQL**-Varianten werden jetzt eingespielt. Die Supabase-Varianten mit Weiche kommen erst beim Umstieg (die Live-Workflows
+  bleiben bis dahin unverändert, auch für die Team-App).
+- Setup-Assistent (Chat) und WhatsApp-Eingang sind nicht dabei: der Chat hat seit η die stille Weiche, der Eingang wird gesondert behandelt.
+
+Vorher:
+1. `npm run team:datenbank-wahl -- zeigen` → „n8n: postgre   konfig.js: postgre“.
+2. n8n: je Zeile die Datei aus `team/n8n/out/` importieren und den **bestehenden** Workflow ersetzen; Zugänge prüfen (Postgres account, S3,
+   OpenAI, Twenty, Notion, Telegram, WhatsApp – was der Workflow vorher hatte). „…“ → [Settings]: Error Workflow
+   „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“ und Timezone „Europe/Berlin“ (der Import setzt sie zurück, siehe θ; wichtig vor allem
+   bei **Anhänge** wegen des Laufs um 03:40) → [Save] → **Publish** (alle sind veröffentlicht).
+
+   | Datei | Workflow | Knoten |
+   |---|---|---|
+   | portal-api.postgre.workflow.json | TEAM: Portal-API v2 (PostgreSQL, Agenten) | 28 |
+   | nachrichten.postgre.workflow.json | TEAM: Nachrichten (Portal, PostgreSQL) | 14 |
+   | chat.postgre.workflow.json | TEAM: Chat (Portal, PostgreSQL) | 14 |
+   | chat-helfer.postgre.workflow.json | TEAM: Chat-Helfer (Portal, PostgreSQL) | 16 |
+   | chat-anhaenge.postgre.workflow.json | TEAM: Anhänge (Portal, PostgreSQL, S3) | 34 |
+   | diktat.postgre.workflow.json | TEAM: Diktat (PostgreSQL) | 20 |
+   | wa-inbox.postgre.workflow.json | TEAM: WhatsApp-Inbox (Portal, PostgreSQL) | 32 |
+   | wa-vorlage.postgre.workflow.json | TEAM: WhatsApp-Vorlage senden (App, PostgreSQL) | 20 |
+   | portal-assistent.postgre.workflow.json | TEAM: Portal-Assistent (Fragen zu Firma und Portal, PostgreSQL) | 15 |
+   | klassenbuch.postgre.workflow.json | TEAM: Klassenbuch (Notion → Portal, PostgreSQL) | 16 |
+   | werbung.postgre.workflow.json | TEAM: ChatGPT-Werbung (Portal, PostgreSQL) | 14 |
+   | vertrieb.postgre.workflow.json | TEAM: Vertrieb-Pipeline (Twenty, PostgreSQL) | 18 |
+   | social.postgre.workflow.json | TEAM: Social-Upload (PostgreSQL, S3) | 44 |
+   | social-kommentare.postgre.workflow.json | TEAM: Social-Kommentare (Portal, PostgreSQL) | 14 |
+   | kurs-community.postgre.workflow.json | KURS: Community (Fragen, Antworten, Nachricht an Dozent, PostgreSQL) | 19 |
+   | kurs-anfrage.postgre.workflow.json | KURS: Anfragen von der Kursseite (Zugang + Angebot, PostgreSQL) | 15 |
+
+   (Die Live-Workflows ohne „PostgreSQL“ im Namen nicht anfassen.)
+
+- [x] **ρ1** Aufbau: jeder der 16 Workflows hat die Knotenzahl aus der Tabelle; Stichprobe in zwei Workflows: „Richtige Variante?“ hat drei
+  Ausgänge („Falsche Variante melden“ / „Wahl fehlt melden“ → „Wahl fehlt: Fehler auslösen“ / bisheriger erster Knoten).
+- [x] **ρ2** Gewählte Variante (Portal über TesterProxy): Portal lädt (Aufgaben = Portal-API), [Nachrichten] öffnen, [Chat] öffnen, im Chat
+  mit 🎙️ eine Sprachnachricht einsprechen bzw. den Haken „KI korrigieren“ nutzen (das ist der Chat-Helfer; der Assistent-Knopf „💬 Fragen?“ ist im Chat und in WhatsApp absichtlich ausgeblendet) und eine Datei anhängen, [Diktat] kurz aufnehmen, [WhatsApp] Inbox öffnen, [Klassenbuch], [Werbung], [Vertrieb],
+  [Social Media] Kalender mit Kommentaren, Assistent (Knopf unten rechts) eine Frage – alles wie vor dem Import. Kursseite
+  `http://127.0.0.1:8788/community/` lädt die Beiträge. (WhatsApp-Vorlage und Kurs-Anfrage nicht senden: echte Nachrichten.)
+- [x] **ρ3** Weiche, andere Variante: Portal geöffnet lassen. [Data tables] → `Portal_Einstellungen` → `wert` auf `supabase` →
+  im offenen Portal [Nachrichten], [Chat] und [Klassenbuch] öffnen → jeweils die Meldung „Falsche Datenbank-Variante: gewählt ist Supabase,
+  diese Adresse gehört zu PostgreSQL. Bitte die Seite neu laden.“ Dann Portal neu laden → Karte „Keine Verbindung“ mit derselben Meldung
+  (Portal-API). Die Community-Seite lädt keine Beiträge. In n8n [Executions] enden diese Läufe grün in „Falsche Variante melden“.
+- [x] **ρ4** Weiche, Wahl ungültig: `wert` auf `xyz` → Portal neu laden → Karte „Keine Verbindung“ mit „Die Datenbank-Wahl fehlt oder ist
+  ungültig. Bitte den Betreuer des Portals informieren.“; in n8n Fehler in „Wahl fehlt: Fehler auslösen“, „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“ läuft danach.
+- [x] **ρ5** Zurücksetzen: `npm run team:datenbank-wahl` → „n8n: (keine Wahl) → postgre“; `-- zeigen` → beide postgre; Portal wie ρ2.
+- [x] Nachgeprüft per n8n-API (11.12.2026): alle 16 veröffentlicht, Knoten und Verbindungen wie in `team/n8n/out/`, „Richtige Variante?“ mit
+  3 Ausgängen, Error Workflow und Timezone „Europe/Berlin“ gesetzt.
+- [x] **ρ6** Neu: Anhänge mit Endung **.md** (als text/plain, an Datenbank und Bucket ändert sich nichts). n8n: `chat-anhaenge.postgre.workflow.json`
+  importieren und „TEAM: Anhänge (Portal, PostgreSQL, S3)“ ersetzen; Zugänge (Postgres account, S3) prüfen, Error Workflow und Timezone
+  „Europe/Berlin“ setzen → [Save] → Publish. Portal neu laden (Strg+F5) → [Chat] → Büroklammer → eine `.md`-Datei anhängen und senden →
+  sie erscheint als Datei-Karte 📃; [Öffnen] zeigt den Text (auf Umlaute achten), der Download ⬇ behält den Namen mit `.md`. Eine `.html`-Datei wird weiter abgelehnt.

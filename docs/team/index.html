@@ -2330,7 +2330,7 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 		xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 		ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
 		odt: 'application/vnd.oasis.opendocument.text', ods: 'application/vnd.oasis.opendocument.spreadsheet', odp: 'application/vnd.oasis.opendocument.presentation',
-		txt: 'text/plain', csv: 'text/csv',
+		txt: 'text/plain', md: 'text/plain', csv: 'text/csv',
 		mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg', weba: 'audio/webm', flac: 'audio/flac'
 	};
 	const ANHANG_ACCEPT = Object.keys(ANHANG_TYPEN).map(e => '.' + e).join(',') + ',image/*';
@@ -2378,7 +2378,7 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 			if (anhZeigbar(e.mime)) { try { e.vorschau = URL.createObjectURL(e.datei); } catch (x) {} }
 			L.push(e);
 		}
-		if (nein.length) C_Meldung.warnung(nein.join(' ') + ' Erlaubt: Bilder, PDF, Office, txt, csv und Audio bis 25 MB.');
+		if (nein.length) C_Meldung.warnung(nein.join(' ') + ' Erlaubt: Bilder, PDF, Office, txt, md, csv und Audio bis 25 MB.');
 		if (CH.offen === id) { chDateienZeigen(id); const t = $('#ch_text'); if (t) t.focus(); }
 	}
 	function chDateienZeigen(id) {

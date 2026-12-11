@@ -28,6 +28,8 @@ export function rpcLib(bereich, v, { ungetestetErlauben = false } = {}) {
 export function rpcSdk(bereich, kennung, v, optionen = {}) {
 	const K = bereich.klasse;
 	const LIB = rpcLib(bereich, v, optionen);
+	// Datenbank-Weiche hinter dem Webhook: nicht gewählte Variante → HTTP 409, Wahl fehlt → HTTP 503 (C_DataBaseKnoten.webhookWeiche)
+	const weiche = C_DataBaseKnoten.webhookWeiche(v.db, [bereich.api]);
 	const jsQuelle = js => js.startsWith(LIB) ? 'LIB + ' + JSON.stringify(js.slice(LIB.length)) : JSON.stringify(js);
 	const code = (name, js) => `node({ type: 'n8n-nodes-base.code', version: 2, config: { name: ${JSON.stringify(name)}, parameters: { mode: 'runOnceForAllItems', jsCode: ${jsQuelle(js)} } } })`;
 	const fall = key => `{ outputKey: '${key}', conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'strict' }, conditions: [{ leftValue: expr('{{ $json.aktion }}'), operator: { type: 'string', operation: 'equals' }, rightValue: '${key}' }], combinator: 'and' } }`;
@@ -71,6 +73,7 @@ import { workflow, node, trigger, switchCase, expr, newCredential } from '@n8n/w
 const LIB = ${JSON.stringify(LIB)};
 
 const api = trigger({ type: 'n8n-nodes-base.webhook', version: 2.1, config: { name: ${JSON.stringify(bereich.api)}, parameters: { httpMethod: 'POST', path: '${v.webhook}', responseMode: 'responseNode', options: { allowedOrigins: '${ORIGIN}' } } } });
+${weiche.kopf}
 const eingang = ${code('Eingang', eingangJs)};
 const mitglied = ${C_DataBaseKnoten.db(v.db, 'Mitglied prüfen', "$('Eingang').first().json.db")};
 const anfrage = ${code('Anfrage prüfen', anfrageJs)};
@@ -80,7 +83,8 @@ const antwortBauen = ${code('Antwort bauen', antwortJs)};
 const antwort = node({ type: 'n8n-nodes-base.respondToWebhook', version: 1.5, config: { name: 'Antwort senden', parameters: { respondWith: 'json', responseBody: expr('{{ JSON.stringify($json.antwort) }}'), options: { responseCode: expr('{{ $json.code }}') } } } });
 
 export default workflow('${v.webhook}', '${v.name}')
-	.add(api).to(eingang).to(mitglied).to(anfrage)
+	.add(api).to(${weiche.kette('eingang')})
+	.add(eingang).to(mitglied).to(anfrage)
 	.to(wasTun
 		.onCase(0, datenbank.to(antwortBauen).to(antwort))
 		.onCase(1, antwort));

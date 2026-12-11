@@ -16,6 +16,8 @@
 // Die Supabase-Variante ist bis zum Test gegen Supabase „VORLÄUFIG gesperrt“; live läuft bis dahin die Fassung vom 24.11.2026
 // (gebaut vom früheren vertrieb/n8n/bauen-diktat.mjs, in n8n von Hand um das Feld „vorlage“ ergänzt).
 // Datenschutz: Erfolgreiche Ausführungen speichert n8n nicht (Audio wird nur durchgereicht), siehe EINSTELLUNGEN.
+// Datenbank-Weiche hinter dem Webhook „Diktat-API“ (C_DataBaseKnoten.webhookWeiche): Aufruf der nicht gewählten Variante → HTTP 409,
+// Wahl fehlt oder ungültig → HTTP 503 und Abbruch (Fehler-Workflow); nur die gewählte Variante arbeitet.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -56,6 +58,7 @@ export const libFuer = (kennung, { ungetestetErlauben = false } = {}) =>
 
 export function sdkBauen(kennung, optionen = {}) {
 	const v = variante(kennung);
+	const weiche = C_DataBaseKnoten.webhookWeiche(v.db, ["Diktat-API"]);
 	const LIB = libFuer(kennung, optionen);
 	const jsQuelle = js => js.startsWith(LIB) ? 'LIB + ' + JSON.stringify(js.slice(LIB.length)) : JSON.stringify(js);
 	const code = (name, js) => `node({ type: 'n8n-nodes-base.code', version: 2, config: { name: ${JSON.stringify(name)}, parameters: { mode: 'runOnceForAllItems', jsCode: ${jsQuelle(js)} } } })`;
@@ -158,6 +161,7 @@ import { workflow, node, trigger, switchCase, expr, newCredential } from '@n8n/w
 const LIB = ${JSON.stringify(LIB)};
 
 const api = trigger({ type: 'n8n-nodes-base.webhook', version: 2.1, config: { name: 'Diktat-API', parameters: { httpMethod: 'POST', path: '${v.webhook}', responseMode: 'responseNode', options: { allowedOrigins: '${ORIGIN}', binaryData: true, binaryPropertyName: 'datei' } } } });
+${weiche.kopf}
 const eingang = ${code('Eingang', eingangJs)};
 const mitglied = ${C_DataBaseKnoten.db(v.db, 'Mitglied prüfen', "$('Eingang').first().json.db")};
 const anfrage = ${code('Anfrage prüfen', anfrageJs)};
@@ -173,7 +177,8 @@ const diktateDb = ${C_DataBaseKnoten.db(v.db, DB_KNOTEN, '$json.db')};
 const ergebnis = ${code('Ergebnis (Diktate)', ergebnisJs)};
 
 export default workflow('${v.webhook}', '${v.name}')
-	.add(api).to(eingang).to(mitglied).to(anfrage)
+	.add(api).to(${weiche.kette('eingang')})
+	.add(eingang).to(mitglied).to(anfrage)
 	.to(wasTun
 		.onCase(0, transkribieren.to(transkriptPruefen).to(transkriptDa
 			.onCase(0, bereinigen.to(antwortBauen).to(speichernJa
@@ -192,7 +197,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
 	for (const [kennung, v] of Object.entries(VARIANTEN)) {
 		writeFileSync(join(hier, v.gen), sdkBauen(kennung));
 		const wf = sdkNachJson(join(hier, v.gen), Object.assign({}, EINSTELLUNGEN, { errorWorkflow: v.fehlerWorkflow }));
-		for (const n of wf.nodes) if (POSITIONEN[n.name]) n.position = POSITIONEN[n.name];
+		const LAGE = C_DataBaseKnoten.webhookWeicheLage(POSITIONEN, ["Diktat-API"]);
+		for (const n of wf.nodes) if (LAGE[n.name]) n.position = LAGE[n.name];
 		if (v.webhookId) wf.nodes.find(n => n.type === 'n8n-nodes-base.webhook').webhookId = v.webhookId;
 		writeFileSync(join(hier, 'out', v.json), JSON.stringify(wf, null, '\t') + '\n');
 		const offen = C_DataBaseKnoten.ungetestet(C_DataBaseKnoten.datenbank(v.db).klasse);

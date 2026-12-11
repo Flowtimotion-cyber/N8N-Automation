@@ -14,6 +14,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { C_DataBaseKnoten } from './C_DataBaseKnoten.mjs';
 
 const hier = dirname(fileURLToPath(import.meta.url));
 const lies = datei => readFileSync(join(hier, datei), 'utf8').replace(/\r\n/g, '\n'); // CRLF-Checkouts ergäben sonst anderen Code
@@ -105,6 +106,8 @@ export async function workflowBauen(kennung) {
 		k.parameters.jsCode = code(kennung);
 	}
 	datenbankFehlerEinbauen(wf, kennung);
+	// Datenbank-Weiche hinter dem Webhook: nicht gewählte Variante → HTTP 409, Wahl fehlt → HTTP 503 (C_DataBaseKnoten.webhookWeiche)
+	C_DataBaseKnoten.webhookWeicheEinbauen(wf, kennung, 'Team-API');
 	return wf;
 }
 

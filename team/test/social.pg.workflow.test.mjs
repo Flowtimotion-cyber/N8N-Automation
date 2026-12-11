@@ -10,7 +10,11 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { VARIANTEN } from '../n8n/bauen-social.mjs';
 import { schemaText } from '../server/pg-schema.mjs';
-import { workflowLaden, ausfuehren } from './n8n-simulator.mjs';
+import { workflowLaden, ausfuehren as ausfuehrenOhneWahl } from './n8n-simulator.mjs';
+import { mitWahl } from './weiche-hilfen.mjs';
+
+// Weiche: die eigene Variante ist gewählt, wenn der Test nichts anderes angibt
+const ausfuehren = mitWahl(ausfuehrenOhneWahl);
 
 const N8N = new URL('../n8n/', import.meta.url);
 const WF = workflowLaden(fileURLToPath(new URL(VARIANTEN.postgre.gen, N8N)));

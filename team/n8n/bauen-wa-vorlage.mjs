@@ -9,6 +9,8 @@
 // Logik: team/n8n/C_WhatsAppVorlage.js. Credentials: Datenbank (siehe C_DataBaseKnoten) und „Whatsapp Momentum“.
 // Die Supabase-Variante ist bis zum Test gegen Supabase „VORLÄUFIG gesperrt“; live läuft bis dahin die Fassung vom 24.11.2026
 // (OsLyyXUA3G4WyETH, nur in n8n gebaut; Referenz team/n8n/wa-vorlage.supabase.vorlage.json).
+// Datenbank-Weiche hinter dem Webhook „Vorlage-API“ (C_DataBaseKnoten.webhookWeiche): Aufruf der nicht gewählten Variante → HTTP 409,
+// Wahl fehlt oder ungültig → HTTP 503 und Abbruch (Fehler-Workflow); nur die gewählte Variante arbeitet.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -49,6 +51,7 @@ export const libFuer = (kennung, { ungetestetErlauben = false } = {}) =>
 
 export function sdkBauen(kennung, optionen = {}) {
 	const v = variante(kennung);
+	const weiche = C_DataBaseKnoten.webhookWeiche(v.db, ["Vorlage-API"]);
 	const LIB = libFuer(kennung, optionen);
 	const jsQuelle = js => js.startsWith(LIB) ? 'LIB + ' + JSON.stringify(js.slice(LIB.length)) : JSON.stringify(js);
 	const code = (name, js) => `node({ type: 'n8n-nodes-base.code', version: 2, config: { name: ${JSON.stringify(name)}, parameters: { mode: 'runOnceForAllItems', jsCode: ${jsQuelle(LIB + '\n' + js)} } } })`;
@@ -84,12 +87,13 @@ return [{ json: C_WhatsAppVorlage.gesendetAntwort(A(), v.nachricht_id, abgelegt)
 // ${v.name}. Webhook ${v.webhook}: freigegebene WhatsApp-Vorlage senden, wenn das 24-Stunden-Fenster zu ist.
 // Zugriff: aktive Menschen mit Rolle admin, dozent oder vertrieb. Die gesendete Vorlage pausiert den Bot (kom_ausgang).
 // Datenbank: ${v.db === 'supabase' ? 'Supabase' : 'eigenes PostgreSQL'} über C_DataBase; Logik: team/n8n/C_WhatsAppVorlage.js.
-import { workflow, node, trigger, ifElse, expr, newCredential } from '@n8n/workflow-sdk';
+import { workflow, node, trigger, switchCase, ifElse, expr, newCredential } from '@n8n/workflow-sdk';
 
 // Gemeinsame Klassen aus team/n8n (getestet), in den Code-Knoten vorangestellt
 const LIB = ${JSON.stringify(LIB)};
 
 const api = trigger({ type: 'n8n-nodes-base.webhook', version: 2.1, config: { name: 'Vorlage-API', parameters: { httpMethod: 'POST', path: '${v.webhook}', responseMode: 'responseNode', options: { allowedOrigins: '${ORIGIN}' } } } });
+${weiche.kopf}
 const eingang = ${code('Eingang', JS.eingang)};
 const mitglied = ${db('Mitglied prüfen', "$('Eingang').first().json.db")};
 const pruefen = ${code('Vorlage prüfen', JS.pruefen)};
@@ -105,7 +109,8 @@ const fertig = ${code('Gesendet melden', JS.gesendet)};
 const antwort = node({ type: 'n8n-nodes-base.respondToWebhook', version: 1.5, config: { name: 'Antwort senden', parameters: { respondWith: 'json', responseBody: expr('{{ JSON.stringify($json.antwort) }}'), options: { responseCode: expr('{{ $json.code }}') } } } });
 
 export default workflow('${v.webhook}', '${v.name}')
-	.add(api).to(eingang).to(mitglied).to(pruefen)
+	.add(api).to(${weiche.kette('eingang')})
+	.add(eingang).to(mitglied).to(pruefen)
 	.to(erlaubt
 		.onTrue(gespraech.to(bauen).to(darfRaus
 			.onTrue(senden.to(auswerten).to(gesendet.onTrue(speichern.to(fertig).to(antwort)).onFalse(antwort)))
@@ -120,7 +125,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
 	for (const [kennung, v] of Object.entries(VARIANTEN)) {
 		writeFileSync(join(hier, v.gen), sdkBauen(kennung));
 		const wf = sdkNachJson(join(hier, v.gen), Object.assign({}, EINSTELLUNGEN, { errorWorkflow: v.fehlerWorkflow }));
-		for (const n of wf.nodes) if (POSITIONEN[n.name]) n.position = POSITIONEN[n.name];
+		const LAGE = C_DataBaseKnoten.webhookWeicheLage(POSITIONEN, ["Vorlage-API"]);
+		for (const n of wf.nodes) if (LAGE[n.name]) n.position = LAGE[n.name];
 		if (v.webhookId) wf.nodes.find(n => n.type === 'n8n-nodes-base.webhook').webhookId = v.webhookId;
 		writeFileSync(join(hier, 'out', v.json), JSON.stringify(wf, null, '\t') + '\n');
 		const offen = C_DataBaseKnoten.ungetestet(C_DataBaseKnoten.datenbank(v.db).klasse);

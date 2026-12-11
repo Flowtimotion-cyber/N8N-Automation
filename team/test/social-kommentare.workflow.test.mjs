@@ -11,7 +11,11 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sdkBauen, VARIANTEN } from '../n8n/bauen-social-kommentare.mjs';
 import { schemaText } from '../server/pg-schema.mjs';
-import { workflowLaden, ausfuehren } from './n8n-simulator.mjs';
+import { workflowLaden, ausfuehren as ausfuehrenOhneWahl } from './n8n-simulator.mjs';
+import { mitWahl, webhookWeichePruefen } from './weiche-hilfen.mjs';
+
+// Weiche: die eigene Variante ist gewählt, wenn der Test nichts anderes angibt
+const ausfuehren = mitWahl(ausfuehrenOhneWahl);
 
 const N8N = new URL('../n8n/', import.meta.url);
 const SUPA = 'https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/';
@@ -104,4 +108,8 @@ test('PostgreSQL: Kommentar, Änderungswunsch (Beitrag → In Arbeit), Liste, Fe
 	assert.equal((await laufPg('kaputt', 'liste')).code, 401);
 	// Anfrage ohne Objekt (z. B. nur „null“): Zugang ungültig statt Absturz im Eingang (am 03.12. im echten n8n gesehen)
 	for (const body of ['null', '[1]', 'kaputt']) assert.equal((await ausfuehren(WF_PG, { body, datenbank: async (sql, params) => (await pg.query(sql, params)).rows })).code, 401, body);
+});
+
+test('Weiche: Aufruf der nicht gewählten Variante bekommt 409, fehlende Wahl 503 und Abbruch', async () => {
+	await webhookWeichePruefen(sdkBauen, { body: { token: 'ab'.repeat(16), aktion: 'liste', daten: {} }, kontext: { $execution: { mode: 'webhook' } } }, { name: 'social-kommentare-weiche' });
 });

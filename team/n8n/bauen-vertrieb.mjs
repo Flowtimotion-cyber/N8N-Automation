@@ -10,6 +10,8 @@
 // Die Daten liegen in Twenty (twenty.hm-storage.de); Credentials: Datenbank (siehe C_DataBaseKnoten) und „Twentyapi“ (Bearer).
 // Die Supabase-Variante ist bis zum Test gegen Supabase „VORLÄUFIG gesperrt“; live läuft bis dahin die Fassung vom 31.10.2026
 // (team/n8n/vertrieb.supabase.vorlage.json).
+// Datenbank-Weiche hinter dem Webhook „Vertrieb-API“ (C_DataBaseKnoten.webhookWeiche): Aufruf der nicht gewählten Variante → HTTP 409,
+// Wahl fehlt oder ungültig → HTTP 503 und Abbruch (Fehler-Workflow); nur die gewählte Variante arbeitet.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -49,6 +51,7 @@ export const libFuer = (kennung, { ungetestetErlauben = false } = {}) =>
 
 export function sdkBauen(kennung, optionen = {}) {
 	const v = variante(kennung);
+	const weiche = C_DataBaseKnoten.webhookWeiche(v.db, ["Vertrieb-API"]);
 	const LIB = libFuer(kennung, optionen);
 	const jsQuelle = js => js.startsWith(LIB) ? 'LIB + ' + JSON.stringify(js.slice(LIB.length)) : JSON.stringify(js);
 	const code = (name, js) => `node({ type: 'n8n-nodes-base.code', version: 2, config: { name: ${JSON.stringify(name)}, parameters: { mode: 'runOnceForAllItems', jsCode: ${jsQuelle(js)} } } })`;
@@ -107,6 +110,7 @@ import { workflow, node, trigger, switchCase, expr, newCredential } from '@n8n/w
 const LIB = ${JSON.stringify(LIB)};
 
 const api = trigger({ type: 'n8n-nodes-base.webhook', version: 2.1, config: { name: 'Vertrieb-API', parameters: { httpMethod: 'POST', path: '${v.webhook}', responseMode: 'responseNode', options: { allowedOrigins: '${ORIGIN}' } } } });
+${weiche.kopf}
 const eingang = ${code('Eingang', eingangJs)};
 const mitglied = ${C_DataBaseKnoten.db(v.db, 'Mitglied prüfen', "$('Eingang').first().json.db")};
 const anfrage = ${code('Anfrage prüfen', anfrageJs)};
@@ -120,7 +124,8 @@ const antwortBauen = ${code('Antwort bauen', antwortJs)};
 const antwort = node({ type: 'n8n-nodes-base.respondToWebhook', version: 1.5, config: { name: 'Antwort senden', parameters: { respondWith: 'json', responseBody: expr('{{ JSON.stringify($json.antwort) }}'), options: { responseCode: expr('{{ $json.code }}') } } } });
 
 export default workflow('${v.webhook}', '${v.name}')
-	.add(api).to(eingang).to(mitglied).to(anfrage)
+	.add(api).to(${weiche.kette('eingang')})
+	.add(eingang).to(mitglied).to(anfrage)
 	.to(wasTun
 		.onCase(0, auftraege.to(twenty1).to(folge).to(zweiter
 			.onCase(0, antwortBauen.to(antwort))
@@ -135,7 +140,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
 	for (const [kennung, v] of Object.entries(VARIANTEN)) {
 		writeFileSync(join(hier, v.gen), sdkBauen(kennung));
 		const wf = sdkNachJson(join(hier, v.gen), Object.assign({}, EINSTELLUNGEN, { errorWorkflow: v.fehlerWorkflow }));
-		for (const n of wf.nodes) if (POSITIONEN[n.name]) n.position = POSITIONEN[n.name];
+		const LAGE = C_DataBaseKnoten.webhookWeicheLage(POSITIONEN, ["Vertrieb-API"]);
+		for (const n of wf.nodes) if (LAGE[n.name]) n.position = LAGE[n.name];
 		if (v.webhookId) wf.nodes.find(n => n.type === 'n8n-nodes-base.webhook').webhookId = v.webhookId;
 		writeFileSync(join(hier, 'out', v.json), JSON.stringify(wf, null, '\t') + '\n');
 		const offen = C_DataBaseKnoten.ungetestet(C_DataBaseKnoten.datenbank(v.db).klasse);

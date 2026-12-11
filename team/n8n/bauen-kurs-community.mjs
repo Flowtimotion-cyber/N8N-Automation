@@ -13,6 +13,8 @@
 // Neu gegenüber live: Fehler der Datenbank beim Laden oder Speichern gehen als verständliche Meldung an die Kursseite
 // (live: Abbruch ohne Antwort). Die Telegram-Nachricht geht erst, wenn der Beitrag wirklich gespeichert ist.
 // Die Supabase-Variante ist bis zum Test gegen Supabase „VORLÄUFIG gesperrt“; live läuft bis dahin die Fassung vom 31.10.2026.
+// Datenbank-Weiche hinter dem Webhook „Community-API“ (C_DataBaseKnoten.webhookWeiche): Aufruf der nicht gewählten Variante → HTTP 409,
+// Wahl fehlt oder ungültig → HTTP 503 und Abbruch (Fehler-Workflow); nur die gewählte Variante arbeitet.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -50,6 +52,7 @@ export const libFuer = (kennung, { ungetestetErlauben = false } = {}) =>
 
 export function sdkBauen(kennung, optionen = {}) {
 	const v = variante(kennung);
+	const weiche = C_DataBaseKnoten.webhookWeiche(v.db, ["Community-API"]);
 	const LIB = libFuer(kennung, optionen);
 	const jsQuelle = js => js.startsWith(LIB) ? 'LIB + ' + JSON.stringify(js.slice(LIB.length)) : JSON.stringify(js);
 	const code = (name, js) => `node({ type: 'n8n-nodes-base.code', version: 2, config: { name: ${JSON.stringify(name)}, parameters: { mode: 'runOnceForAllItems', jsCode: ${jsQuelle(LIB + '\n' + js)} } } })`;
@@ -82,6 +85,7 @@ import { workflow, node, trigger, switchCase, expr, newCredential } from '@n8n/w
 const LIB = ${JSON.stringify(LIB)};
 
 const api = trigger({ type: 'n8n-nodes-base.webhook', version: 2.1, config: { name: 'Community-API', parameters: { httpMethod: 'POST', path: '${v.webhook}', responseMode: 'responseNode', options: { allowedOrigins: '${ORIGIN}' } } } });
+${weiche.kopf}
 const eingang = ${code('Eingang', JS.eingang)};
 const laden = ${C_DataBaseKnoten.db(v.db, 'Community laden', "$('Eingang').first().json.db")};
 const pruefen = ${code('Anfrage prüfen', JS.pruefen)};
@@ -96,7 +100,8 @@ const telegram = node({ type: 'n8n-nodes-base.telegram', version: 1.2, config: {
 const gespeichert = ${antwortKnoten('Gespeichert', false, "{{ JSON.stringify($('Anfrage prüfen').first().json.antwort) }}")};
 
 export default workflow('${v.webhook}', '${v.name}')
-	.add(api).to(eingang).to(laden).to(pruefen)
+	.add(api).to(${weiche.kette('eingang')})
+	.add(eingang).to(laden).to(pruefen)
 	.to(wasTun
 		.onCase(0, fehler)
 		.onCase(1, liste)
@@ -112,7 +117,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
 	for (const [kennung, v] of Object.entries(VARIANTEN)) {
 		writeFileSync(join(hier, v.gen), sdkBauen(kennung));
 		const wf = sdkNachJson(join(hier, v.gen), Object.assign({}, EINSTELLUNGEN, { errorWorkflow: v.fehlerWorkflow }));
-		for (const n of wf.nodes) if (POSITIONEN[n.name]) n.position = POSITIONEN[n.name];
+		const LAGE = C_DataBaseKnoten.webhookWeicheLage(POSITIONEN, ["Community-API"]);
+		for (const n of wf.nodes) if (LAGE[n.name]) n.position = LAGE[n.name];
 		writeFileSync(join(hier, 'out', v.json), JSON.stringify(wf, null, '\t') + '\n');
 		const offen = C_DataBaseKnoten.ungetestet(C_DataBaseKnoten.datenbank(v.db).klasse);
 		console.log('geschrieben: team/n8n/' + v.gen + ' und team/n8n/out/' + v.json + ' (' + wf.nodes.length + ' Knoten)' + (offen && v.db === 'supabase' ? '  ⚠ VORLÄUFIG gesperrt bis zum Test gegen Supabase' : ''));

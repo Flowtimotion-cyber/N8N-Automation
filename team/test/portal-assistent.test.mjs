@@ -12,7 +12,11 @@ import vm from 'node:vm';
 import { C_PortalAssistent } from '../n8n/C_PortalAssistent.js';
 import { sdkBauen, VARIANTEN } from '../n8n/bauen-portal-assistent.mjs';
 import { schemaText } from '../server/pg-schema.mjs';
-import { workflowLaden, ausfuehren } from './n8n-simulator.mjs';
+import { workflowLaden, ausfuehren as ausfuehrenOhneWahl } from './n8n-simulator.mjs';
+import { mitWahl, webhookWeichePruefen } from './weiche-hilfen.mjs';
+
+// Weiche: die eigene Variante ist gewählt, wenn der Test nichts anderes angibt
+const ausfuehren = mitWahl(ausfuehrenOhneWahl);
 
 const P = C_PortalAssistent;
 const pfad = rel => new URL(rel, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
@@ -171,4 +175,8 @@ test('Workflow Supabase: Aufruf wie vorher (rpc/team_laden), echte Datei gesperr
 	assert.deepEqual([a.methode, a.url], ['POST', 'https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/team_laden']);
 	assert.deepEqual([r.code, r.antwort], [200, { ok: true, text: 'Antwort der KI' }]);
 	await assert.rejects(ausfuehren(workflowLaden(pfad('../n8n/' + VARIANTEN.supabase.gen)), { body: { token: 'b'.repeat(24), frage: 'Hallo?' }, antworten: { 'Team-Daten laden': () => [D], ...openai() } }), /VORLÄUFIG gesperrt/);
+});
+
+test('Weiche: Aufruf der nicht gewählten Variante bekommt 409, fehlende Wahl 503 und Abbruch', async () => {
+	await webhookWeichePruefen(sdkBauen, { body: { token: 'ab'.repeat(16), aktion: 'liste', daten: {} }, kontext: { $execution: { mode: 'webhook' } } }, { name: 'assistent-weiche' });
 });

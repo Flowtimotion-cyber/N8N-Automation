@@ -8,6 +8,7 @@
 --
 -- Regeln (Timos Entscheidungen vom 24./25.11.2026):
 --   * Erlaubt: Bilder (jpg, png, webp, gif, heic), PDF, Word, Excel, PowerPoint (auch OpenDocument), txt, csv, Audio. Bis 25 MB je Datei,
+--     (11.12.2026: auch .md – als text/plain, daher keine Änderung an Bucket und Typenliste nötig)
 --     höchstens 10 Dateien je Nachricht. Keine Videos, kein HTML/SVG, keine Programme.
 --   * Speicher: privater Bucket „team-anhaenge“. Lesen nur mit kurzlebigen signierten Links (60 Minuten), nur für Mitglieder des Chats.
 --   * Entfernen: nur wer die Datei geschickt hat. Sie ist dann für alle weg und 30 Tage wiederherstellbar, danach löscht

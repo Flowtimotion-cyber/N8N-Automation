@@ -11,6 +11,8 @@
 // Alles über C_DataBase / C_MedienSpeicher (team/n8n/C_DataBaseKnoten.mjs). Die Supabase-Variante ist bis zum Test gegen Supabase
 // „VORLÄUFIG gesperrt“; live läuft bis dahin die Fassung vom 25.11.2026 (gebaut vom früheren chat/n8n/bauen-anhaenge.mjs).
 // Getestet: team/test/chat-anhaenge.test.mjs (Logik, Workflow beider Varianten im Simulator, PostgreSQL gegen PGlite).
+// Datenbank-Weiche hinter dem Webhook „Anhang-API“ (C_DataBaseKnoten.webhookWeiche): Aufruf der nicht gewählten Variante → HTTP 409,
+// Wahl fehlt oder ungültig → HTTP 503 und Abbruch (Fehler-Workflow); nur die gewählte Variante arbeitet.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -51,6 +53,7 @@ const ausgabe = (v, name, abruf) => v.speicher === 's3' && abruf ? name + ': abr
 
 export function sdkBauen(kennung, optionen = {}) {
 	const v = variante(kennung);
+	const wh = C_DataBaseKnoten.webhookWeiche(v.db, ["Anhang-API"], { id: 'wh', zusatz: ' (API)' });
 	const LIB = libFuer(kennung, optionen);
 	const K = C_DataBaseKnoten;
 	const weiche = K.weiche(v.db, ['Täglich 03:40']);
@@ -148,6 +151,7 @@ import { workflow, node, trigger, switchCase, ifElse, expr, newCredential } from
 const LIB = ${JSON.stringify(LIB)};
 
 const api = trigger({ type: 'n8n-nodes-base.webhook', version: 2.1, config: { name: 'Anhang-API', parameters: { httpMethod: 'POST', path: '${v.webhook}', responseMode: 'responseNode', options: { allowedOrigins: '${ORIGIN}' } } } });
+${wh.kopf}
 const eingang = ${code('Eingang', eingangJs)};
 const mitglied = ${K.db(v.db, 'Mitglied prüfen', "$('Eingang').first().json.db")};
 const anfrage = ${code('Anfrage prüfen', anfrageJs)};
@@ -176,7 +180,8 @@ const vermerken = ${K.db(v.db, 'Als gelöscht vermerken', "$('Löschen gemeldet'
 const fertig = ${code('Aufräumen fertig', fertigJs)};
 
 export default workflow('${v.webhook}', '${v.name}')
-	.add(api).to(eingang).to(mitglied).to(anfrage)
+	.add(api).to(${wh.kette('eingang')})
+	.add(eingang).to(mitglied).to(anfrage)
 	.to(wasTun
 		.onCase(0, datenbank.to(nachDb).to(wieWeiter
 			.onCase(0, ${upSign.kette}.to(uploadMelden).to(antwort))

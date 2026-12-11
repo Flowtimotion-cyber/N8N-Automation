@@ -10,7 +10,11 @@ import vm from 'node:vm';
 import { C_Diktat } from '../n8n/C_Diktat.js';
 import { sdkBauen, VARIANTEN, libFuer, EINSTELLUNGEN } from '../n8n/bauen-diktat.mjs';
 import { schemaText } from '../server/pg-schema.mjs';
-import { workflowLaden, ausfuehren } from './n8n-simulator.mjs';
+import { workflowLaden, ausfuehren as ausfuehrenOhneWahl } from './n8n-simulator.mjs';
+import { mitWahl, webhookWeichePruefen } from './weiche-hilfen.mjs';
+
+// Weiche: die eigene Variante ist gewählt, wenn der Test nichts anderes angibt
+const ausfuehren = mitWahl(ausfuehrenOhneWahl);
 import { diktatAntwortMock, DIKTATE } from '../../vertrieb/dev/mock.mjs';
 
 // Klassen wie im n8n-Code-Knoten (mit dataBase der Variante); Supabase mit aufgehobener Sperre, um die Aufträge zu vergleichen
@@ -354,4 +358,8 @@ test('Portal: Adresse je Datenbank aus konfig.js', () => {
 	const mit = db => vm.runInNewContext(readFileSync(new URL('../../docs/team/konfig.js', import.meta.url), 'utf8').replace(/^\tconst DATENBANK = '[a-z]+';/m, "\tconst DATENBANK = '" + db + "';") + '\n;teamPortalKonfig()');
 	assert.equal(mit('supabase').n8n.webhooks.diktat.url, 'https://n8n.hm-storage.de/webhook/team-diktat');
 	assert.equal(mit('postgre').n8n.webhooks.diktat.url, 'https://n8n.hm-storage.de/webhook/team-diktat-pg');
+});
+
+test('Weiche: Aufruf der nicht gewählten Variante bekommt 409, fehlende Wahl 503 und Abbruch', async () => {
+	await webhookWeichePruefen(sdkBauen, { body: { token: 'ab'.repeat(16), aktion: 'liste', daten: {} }, kontext: { $execution: { mode: 'webhook' } } }, { name: 'diktat-weiche' });
 });

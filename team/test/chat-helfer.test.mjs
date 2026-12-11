@@ -10,7 +10,11 @@ import vm from 'node:vm';
 import { C_ChatHelfer } from '../n8n/C_ChatHelfer.js';
 import { sdkBauen, VARIANTEN } from '../n8n/bauen-chat-helfer.mjs';
 import { schemaText } from '../server/pg-schema.mjs';
-import { workflowLaden, ausfuehren } from './n8n-simulator.mjs';
+import { workflowLaden, ausfuehren as ausfuehrenOhneWahl } from './n8n-simulator.mjs';
+import { mitWahl, webhookWeichePruefen } from './weiche-hilfen.mjs';
+
+// Weiche: die eigene Variante ist gewählt, wenn der Test nichts anderes angibt
+const ausfuehren = mitWahl(ausfuehrenOhneWahl);
 import { helferAntwortMock, multipartLesen, MOCK_TRANSKRIPT } from '../../chat/dev/helfer-mock.mjs';
 
 // Kurzformen (Namen wie vor dem Umzug nach team/n8n, 02.12.2026)
@@ -156,4 +160,8 @@ test('Portal: Adresse und Meldung passen zum Workflow', () => {
 	assert.equal(mit('supabase').n8n.webhooks.chatHelfer.url, 'https://n8n.hm-storage.de/webhook/team-chat-helfer');
 	assert.equal(mit('postgre').n8n.webhooks.chatHelfer.url, 'https://n8n.hm-storage.de/webhook/team-chat-helfer-pg');
 	assert.match(html, /id="ch_kik"/); assert.match(html, /id="ch_mic"/);
+});
+
+test('Weiche: Aufruf der nicht gewählten Variante bekommt 409, fehlende Wahl 503 und Abbruch', async () => {
+	await webhookWeichePruefen(sdkBauen, { body: { token: 'ab'.repeat(16), aktion: 'liste', daten: {} }, kontext: { $execution: { mode: 'webhook' } } }, { name: 'chat-helfer-weiche' });
 });

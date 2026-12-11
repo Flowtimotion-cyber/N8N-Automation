@@ -13,7 +13,11 @@ import vm from 'node:vm';
 import { C_Werbung } from '../n8n/C_Werbung.js';
 import { sdkBauen, VARIANTEN } from '../n8n/bauen-werbung.mjs';
 import { schemaText } from '../server/pg-schema.mjs';
-import { workflowLaden, ausfuehren } from './n8n-simulator.mjs';
+import { workflowLaden, ausfuehren as ausfuehrenOhneWahl } from './n8n-simulator.mjs';
+import { mitWahl, webhookWeichePruefen } from './weiche-hilfen.mjs';
+
+// Weiche: die eigene Variante ist gewählt, wenn der Test nichts anderes angibt
+const ausfuehren = mitWahl(ausfuehrenOhneWahl);
 import { werbungMuster } from '../../werbung/dev/mock.mjs';
 
 const W = C_Werbung;
@@ -126,4 +130,8 @@ test('Workflow Supabase: Aufrufe wie vorher (team_mitglieder per token), echte D
 	assert.deepEqual([m.methode, m.url], ['GET', 'https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_mitglieder?select=mitglied_id,rolle,status,typ&token=eq.' + TIMO]);
 	assert.deepEqual([r.code, r.antwort.ok], [200, true]);
 	await assert.rejects(ausfuehren(workflowLaden(pfad('../n8n/' + VARIANTEN.supabase.gen)), { body: { token: TIMO }, antworten, kontext: { $getWorkflowStaticData: () => ({}) } }), /VORLÄUFIG gesperrt/);
+});
+
+test('Weiche: Aufruf der nicht gewählten Variante bekommt 409, fehlende Wahl 503 und Abbruch', async () => {
+	await webhookWeichePruefen(sdkBauen, { body: { token: 'ab'.repeat(16), aktion: 'liste', daten: {} }, kontext: { $execution: { mode: 'webhook' } } }, { name: 'werbung-weiche' });
 });
