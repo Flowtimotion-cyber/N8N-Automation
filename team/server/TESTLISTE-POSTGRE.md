@@ -1154,10 +1154,11 @@ Schreiben (nur Test-Einträge, danach löschen):
 - [x] **υ14** Chat: Gruppe „TEST υ“ **nur mit dir** anlegen; Nachricht mit Umlauten, ein Bild und ein PDF anhängen (S3), Vorschau und
   Herunterladen prüfen, Datei entfernen; danach die Gruppe verlassen/löschen. Falls ein Chat nur mit dir nicht geht: überspringen.  
   Befund 14.12.: ok. Beim Anlegen verlangt der Dialog ein weiteres Mitglied → Timo mit angelegt und gleich wieder entfernt.
-- [ ] **υ15** Social Media (S3): [Social Media] → Kasten „🌐 Öffentliche Medien für Beiträge“ → [+ Medium hochladen] → Bild
+- [x] **υ15** Social Media (S3): [Social Media] → Kasten „🌐 Öffentliche Medien für Beiträge“ → [+ Medium hochladen] → Bild
   „TEST υ“ hochladen, dessen Adresse kopieren. Dann [+ Beitrag] „TEST υ“ (Status „Idee“, **nicht** „Geplant“) → Adresse ins Feld
   „Medien“ einfügen → die Vorschau erscheint direkt unter dem Feld. Speichern, wieder öffnen, Beitrag und Medium löschen.  
-  (14.12.: erste Fassung dieses Schritts war unklar – im Beitrag gibt es kein Hochladen, nur das Feld für öffentliche Adressen.)
+  (14.12.: erste Fassung dieses Schritts war unklar – im Beitrag gibt es kein Hochladen, nur das Feld für öffentliche Adressen.)  
+  Befund 14.12.: ok.
 - [x] **υ16** Diktat: kurze Aufnahme („Test υ“), Text erscheint unter „Letzte Diktate“, Eintrag löschen (OpenAI, kleine Kosten).
 - [ ] **υ17** Portal-Assistent: Frage zu echten Daten, z. B. „Welche Aufgaben habe ich offen?“ → Antwort passt zu υ3 (OpenAI, kleine Kosten).  
   **Nicht bestanden (14.12.):** „Der Assistent konnte gerade nicht antworten.“ Lauf 216721: Daten aus `portal` richtig geladen, aber
@@ -1205,6 +1206,78 @@ bei veröffentlichten Workflows [Unpublish] → [Publish]):
 - [x] **φ6** (prüft Claude per n8n-API) Läufe von φ1–φ4 grün, Modell in der OpenAI-Antwort `gpt-6.1-terra`.
   ✔ 14.12.: alle grün, OpenAI meldet `gpt-6.1-terra`; `reasoning_effort`, `max_completion_tokens` und `json_object` werden angenommen.
 
-Später (vor dem Push): dieselben Workflows in der Supabase-Fassung (`*.supabase.workflow.json`), „TEAM: Office-API“
-(`office/n8n/office-api.workflow.json`) und die Office-Ausführer (`office/n8n/ausfuehrer-*.workflow.js`) einspielen.
+Die Supabase-Fassungen kommen mit der Weiche in Abschnitt χ. Das KI Office („TEAM: Office-API“, `office/n8n/office-api.workflow.json`,
+und die Office-Ausführer `office/n8n/ausfuehrer-*.workflow.js`) läuft zurzeit in keiner Fassung und kommt erst nach χ dran.
 Im KI Office zählt `gpt-6.1-terra` vorläufig als „günstig“ wie vorher gpt-5-mini – Preis noch nicht geprüft.
+
+## χ. Supabase-Fassungen mit Weiche einspielen (vor dem Push)
+
+Ziel: Beide Datenbanken laufen über dieselbe Weiche. Stehen n8n (`Portal_Einstellungen` → `DATENBANK`) und `docs/team/konfig.js`
+gleich, arbeitet die passende Fassung; weichen sie ab, antwortet die aufgerufene Fassung mit 409 („falsche Variante“), Zeitplan-Läufe
+enden still, der Kurs-Chat schweigt. Bei Übereinstimmung ändert die Weiche nichts am Verhalten.
+
+Die Dateien `team/n8n/out/*.supabase.workflow.json` bringen den ganzen Branch-Stand mit (nicht nur Weiche und Modell). Solange n8n auf
+`postgre` steht, bekommt das Live-Portal (GitHub Pages, Stand `main`, ruft nur die Supabase-Adressen) nach dem Einspielen 409. Das ist
+gewollt und stört nicht, solange Supabase gesperrt ist. Testen lassen sich die Supabase-Fassungen erst, wenn Supabase wieder erreichbar ist.
+
+**Stand 14.12.2026 (geprüft von Claude per n8n-API und Sicherung `n8n-sicherung/` vom 09.12.):** Von 32 Supabase-Fassungen sind 2 mit
+Weiche eingespielt (KOM: WhatsApp Eingang (Workflow A) und VERTRIEB: Reaktivierung Antwort, 11.12., Abschnitt σ). Die übrigen 30 laufen
+ohne Weiche im Stand von `main`. Alle 30 behalten beim Ersetzen ihre ID; die Querverweise in den Dateien stimmen (Doku-Wissen einlesen
+→ „einen Teil einlesen“ dTB9K0199tCS0KgR, Workflow A → Workflow B DVGX3cltu2qbqLJE, Workflow B nimmt nur Aufrufe von A ogODRRnEHNP5yg4B an).
+„TEAM: Diktat“ hat seit 14.12. 17:28 einen nicht veröffentlichten Entwurf (Inhalt wie bisher, noch gpt-5-mini) – wird durch den Import ersetzt.
+
+Einspielen: je Workflow den **bestehenden** ersetzen (gleiche ID). Der Import verliert die Settings, deshalb danach „…“ → [Settings]:
+**Error Workflow** „⚠️ Überwacher – Fehler-Benachrichtigung“, **Timezone** „Europe/Berlin“, dazu die Werte der Spalte „Settings“
+(„nicht speichern“ = Save successful production executions → „Do not save“) → [Save]. Danach den Veröffentlichungsstand **wie bisher**
+(Spalte „jetzt“): veröffentlichte [Unpublish] → [Publish], nicht veröffentlichte bleiben aus. Zugang überall „Supabase account“ bzw. wie bisher.
+
+| # | Datei (`team/n8n/out/…supabase.workflow.json`) | n8n-Workflow | ID | jetzt | Settings |
+|---|---|---|---|---|---|
+| 1 | portal-assistent | TEAM: Portal-Assistent (Fragen zu Firma und Portal) | TJ5E1KT5MvzxvoD9 | pub | – |
+| 2 | chat-helfer | TEAM: Chat-Helfer (Portal) | Udi7cuPyYwWUlWGT | pub | – |
+| 3 | diktat | TEAM: Diktat | Zvn018lfOXFuzenF | pub | nicht speichern, Timeout 300 s |
+| 4 | wa-antwort | KOM: WhatsApp Antwort (Workflow B) | DVGX3cltu2qbqLJE | pub | nicht speichern, Timeout 240 s, „This workflow can be called by“: nur ogODRRnEHNP5yg4B |
+| 5 | kurs-setup-assistent | KURS: Setup-Assistent (Chat mit Screenshots) | YTwDOUFSkeNnZ7DW | pub | nicht speichern |
+| 6 | chat | TEAM: Chat (Portal) | EjzNbDUU28ngwKQi | pub | – |
+| 7 | nachrichten | TEAM: Nachrichten (Portal) | 0tUWBdqqBPtnlfAj | pub | – |
+| 8 | chat-anhaenge | TEAM: Anhänge (Portal) | 26mU82EnBPDha4Fg | pub | – |
+| 9 | portal-api | TEAM: Portal-API v2 (Supabase, Agenten) | kMuDaDmT9rCN5Vs2 | pub | nicht speichern |
+| 10 | social | TEAM: Social-Upload | ZfStqgtH3IZugnv5 | pub | – |
+| 11 | social-kommentare | TEAM: Social-Kommentare (Portal) | 5ycEJzTTwsxgtLYN | aus | – |
+| 12 | vertrieb | TEAM: Vertrieb-Pipeline (Twenty) | cWDiokGOeQT5uFsY | pub | – |
+| 13 | wa-inbox | TEAM: WhatsApp-Inbox (Portal) | PUrXB6zVrUjUpbGh | pub | nicht speichern |
+| 14 | wa-vorlage | TEAM: WhatsApp-Vorlage senden (App) | OsLyyXUA3G4WyETH | pub | – |
+| 15 | wa-wissen | KOM: Bot-Wissen laden (manuell) | e40CBoDLw002S4yB | aus | – |
+| 16 | klassenbuch | TEAM: Klassenbuch (Notion → Portal) | nej6aYHT2S7Ztip2 | pub | – |
+| 17 | kurs-anfrage | KURS: Anfragen von der Kursseite (Zugang + Angebot) | Hlmy8QVmG3qoztMW | pub | nicht speichern |
+| 18 | kurs-community | KURS: Community (Fragen, Antworten, Nachricht an Dozent) | Ada8rALcoZZDCEKp | pub | nicht speichern |
+| 19 | kurs-wissen-teil | KURS: Doku-Wissen – einen Teil einlesen | dTB9K0199tCS0KgR | pub | nicht speichern, Timeout 1800 s |
+| 20 | kurs-wissen-einlesen | KURS: Doku-Wissen für den Assistenten einlesen | Fell1fHY9lAF4G7j | pub | nicht speichern, Timeout 3600 s |
+| 21 | web-statistik | TEAM: Webseiten-Statistik (Portal) | mkgTfndZQnmnpsdW | pub | – |
+| 22 | werbung | TEAM: ChatGPT-Werbung (Portal) | 0zGdfWautIznsbFU | pub | – |
+| 23 | wochenstand | TEAM: Wochenstand für den Portal-Assistenten | f0AG5NxtwzSyDr2c | pub | – |
+| 24 | stoerungswaechter | KURS: Störungswächter (Chat → Telegram + Portal-Aufgabe) | aZgKgrnuzjmG9Mjr | pub | nicht speichern |
+| 25 | zeiten-freigabe | TEAM: Arbeitszeiten – Freitag Bitte um Freigabe | QwVgLNfbjDtUOPqD | pub | – |
+| 26 | monatsabschluss | TEAM: Monatsabschluss Arbeitszeit | gV6jrDNtJhgKbqpp | pub | – |
+| 27 | wa-team | KOM: WhatsApp an Team bei neuer Aufgabe | QG7TlVF1CzjlmnDf | aus | nicht speichern |
+| 28 | wa-nachfassen | TEAM: WhatsApp-Nachfassen (automatisch) | 4cUBIoGJ8PtlwRK4 | pub | – |
+| 29 | ig-momentaufnahme | SOCIAL: Instagram Momentaufnahme täglich (Momentum) | AocTzMhjKY7hClg3 | pub | – |
+| 30 | klassenbuch-wochenlauf | Klassenbuch – Wochenlauf (Produktiv) | 9YrBs3HL74iKWUpB | pub | – |
+
+Nicht in χ: die Social-Hintergrundläufe (Veröffentlicher, Freigabe-Erinnerung, Plan & Änderungen) – davon gibt es nur PostgreSQL-Fassungen,
+die Supabase-Originale bleiben wie sie sind (siehe „Social-Hintergrund offen“). Das KI Office kommt nach χ.
+
+- [ ] **χ0** (Claude, sobald Supabase erreichbar ist) Schema in Supabase gegen den Branch prüfen. Seit `main` neu: `supabase/team_social_uploads_teilen.sql`
+  und danach `supabase/team_social_medien.sql` (beide „kann gefahrlos mehrfach laufen“); falls sie fehlen, im Supabase-SQL-Editor ausführen.
+- [ ] **χ1** Kurt: die 30 Workflows einspielen wie oben (Reihenfolge beliebig, die IDs bleiben gleich). Davor `npm run team:datenbank-wahl -- zeigen`
+  → „n8n: postgre   konfig.js: postgre“.
+- [ ] **χ2** (Claude per n8n-API) alle 30: Weiche vorhanden („Datenbank-Wahl lesen“), `gpt-5-mini` kommt nicht mehr vor, Settings wie in der Tabelle,
+  Veröffentlichungsstand wie bisher, IDs unverändert.
+- [ ] **χ3** Auf Supabase umstellen (erst wenn Supabase erreichbar ist): in `docs/team/konfig.js` `DATENBANK = 'supabase'`, dann
+  `npm run team:datenbank-wahl` → „n8n: postgre → supabase“. Portal lokal neu laden, Kurztest je Bereich: Anmelden, Aufgaben, Chat (Nachricht +
+  Anhang), Notiz, Social Media, Vertrieb, Kurs, Webseiten, Diktat, Portal-Assistent, „KI korrigieren“, Kurs-Chat über den TesterProxy.
+- [ ] **χ4** Abweichung: nur `konfig.js` zurück auf `'postgre'` (ohne `npm run team:datenbank-wahl`), Portal neu laden → das Portal meldet einen
+  Fehler (409 „falsche Variante“) statt Daten. Gegenprobe Zeitplan: n8n steht noch auf `supabase`, also endet ein PostgreSQL-Zeitplan-Lauf still
+  (z. B. „KURS: Störungswächter (…, PostgreSQL)“ → [Execute workflow] → hinter „Gewählte Variante?“ geht nichts weiter).
+- [ ] **χ5** Zurück: `npm run team:datenbank-wahl` mit `konfig.js` = `'postgre'` → „n8n: supabase → postgre“; `npm run team:datenbank-wahl -- zeigen`
+  → „n8n: postgre   konfig.js: postgre“.
