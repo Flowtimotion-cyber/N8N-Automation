@@ -5,7 +5,7 @@
 //
 // Ablauf: Browser (Team-Portal, Register Chat) schickt multipart: token, aktion (transkribieren | korrigieren), text, dauer_sek, datei (Audio)
 //   → Eingang → Mitglied prüfen (C_DataBase) → Anfrage prüfen (C_ChatHelfer.anfrage: alle aktiven Menschen, keine Agenten)
-//   → transkribieren: OpenAI gpt-4o-mini-transcribe → Text  |  korrigieren: OpenAI gpt-5-mini (JSON) → korrigierter Text
+//   → transkribieren: OpenAI gpt-4o-mini-transcribe → Text  |  korrigieren: OpenAI gpt-6.1-terra (JSON) → korrigierter Text
 //   → JSON ans Portal. Speichert nichts. Credentials: Datenbank (siehe C_DataBaseKnoten) und „OpenAI account“.
 // Die Supabase-Variante ist bis zum Test gegen Supabase „VORLÄUFIG gesperrt“; live läuft bis dahin die Fassung vom 23.11.2026
 // (gebaut vom früheren chat/n8n/bauen-helfer.mjs).

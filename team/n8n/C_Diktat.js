@@ -29,7 +29,7 @@ export class C_Diktat {
 	static ID = /^dk_[a-f0-9]{32}$/;
 	static KI_AKTIONEN = ['ki_liste', 'ki_lesen'];
 	static TRANSKRIPTION_MODELL = 'gpt-4o-mini-transcribe';  // ~0,003 USD je Sprechminute (Preisliste OpenAI, Stand 10/2026, geschätzt)
-	static BEREINIGUNG_MODELL = 'gpt-5-mini';                // wie der Kurs-Chat-Assistent; über dasselbe OpenAI-Credential in n8n
+	static BEREINIGUNG_MODELL = 'gpt-6.1-terra';                // wie der Kurs-Chat-Assistent; über dasselbe OpenAI-Credential in n8n
 	static KOSTEN_JE_MIN_USD = 0.003;
 	// Fachwörter und Namen, damit die Transkription sie richtig schreibt (wie das Wörterbuch in WhisperM)
 	static WOERTERBUCH = ['Momentum KI Akademie', 'KI Flow', 'KI-Führerschein', 'Bildungsgutschein', 'QCG', 'Qualifizierungschancengesetz', 'Agentur für Arbeit', 'Erhebungsbogen', 'Twenty', 'n8n', 'Hermes', 'Claude', 'Hermetikmarketing', 'Timo Merz', 'Weiterbildung', 'Fördercheck'];
@@ -273,7 +273,7 @@ export class C_Diktat {
 		const k = kontext || {};
 		const d = new Date(jetztIso || Date.now());
 		const datum = isNaN(d) ? '' : d.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' });
-		const kopf = (k.pc_ton ? '🖥️ Mitschnitt mit Computerton' : k.modus === 'gespraech' ? '🎙️ Gesprächsmitschnitt' : '🎙️ Diktat') + (k.name ? ' von ' + k.name : '') + (datum ? ' am ' + datum : '') + (k.dauer_sek ? ' (' + Math.round(k.dauer_sek / 60) + ' Min.)' : '') + ', KI-bereinigt';
+		const kopf = (k.pc_ton ? '🖥️ Mitschnitt mit Computerton' : k.modus === 'gespraech' ? '🎙️ Gesprächsmitschnitt' : '🎙️ Diktat') + (k.name ? ' von ' + k.name : '') + (datum ? ' am ' + datum : '') + (k.dauer_sek ? ' (' + Math.round(k.dauer_sek / 60) + ' Min.)' : '') + (erg.bereinigt ? ', KI-bereinigt' : '');
 		const teile = [kopf];
 		if (erg.zusammenfassung) teile.push('**Zusammenfassung:** ' + erg.zusammenfassung);
 		if (erg.punkte && erg.punkte.length) teile.push('**Wichtige Punkte:**\n' + erg.punkte.map(p => '- ' + p).join('\n'));

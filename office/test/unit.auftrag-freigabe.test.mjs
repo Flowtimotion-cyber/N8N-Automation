@@ -24,7 +24,7 @@ const NORMAL = ['marketing-texter', 'Social Media'];  // claude-sonnet-5-5
 const TEUER = ['angebots-pruefer', 'Vertrieb Herbst']; // claude-opus-5-5
 
 test('Kostenstufen: Modelle ordnen sich günstig, normal, teuer; freigabe_noetig überschreibt', () => {
-  for (const m of ['deepseek-v4-flash', 'gpt-5-mini', 'claude-haiku-5-5']) assert.equal(kostenstufe({ modell: m }), 'guenstig', m);
+  for (const m of ['deepseek-v4-flash', 'gpt-6.1-terra', 'claude-haiku-5-5']) assert.equal(kostenstufe({ modell: m }), 'guenstig', m);
   assert.equal(kostenstufe({ modell: 'claude-sonnet-5-5' }), 'normal');
   assert.equal(kostenstufe({ modell: 'claude-opus-5-5' }), 'teuer');
   assert.equal(kostenstufe({ modell: 'unbekannt-xyz' }), 'normal', 'Unbekanntes Modell gilt vorsichtig als normal');

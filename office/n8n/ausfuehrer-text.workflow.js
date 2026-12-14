@@ -16,7 +16,7 @@
 //  6) Jeder Fehler nach dem Lebenszeichen → run_beenden fehlgeschlagen mit Fehlertext.
 // Regeln: keine Zugangsdaten im Code, keine externen Aktionen, Werkzeuge nur aus der Registry-Allowlist des Agenten.
 // Hinweis Modell: In der Registry steht je Agent das vorgesehene Claude-Modell. Dieser n8n-Ausführer nutzt das OpenAI-Credential
-// (gpt-5-mini), weil in n8n kein Anthropic-Credential hinterlegt ist. Das tatsächlich genutzte Modell wird im Run (verbrauch.modell) gemeldet.
+// (gpt-6.1-terra), weil in n8n kein Anthropic-Credential hinterlegt ist. Das tatsächlich genutzte Modell wird im Run (verbrauch.modell) gemeldet.
 import { workflow, node, trigger, sticky, expr } from '@n8n/workflow-sdk';
 
 const OFFICE_API = 'https://n8n.hm-storage.de/webhook/office-api';
@@ -157,13 +157,13 @@ const einstellungen = node({ type: 'n8n-nodes-base.set', version: 3.4, config: {
   { id: 'e4', name: 'schluessel', type: 'string', value: expr('{{ $json.body?.rueckmelde_schluessel ?? "" }}') },
   { id: 'e5', name: 'office_api', type: 'string', value: OFFICE_API },
   { id: 'e6', name: 'supabase', type: 'string', value: SUPABASE },
-  { id: 'e7', name: 'modell', type: 'string', value: 'gpt-5-mini' },
+  { id: 'e7', name: 'modell', type: 'string', value: 'gpt-6.1-terra' },
   { id: 'e8', name: 'max_tokens', type: 'number', value: 6000 },
   { id: 'e9', name: 'preis_ein_usd_mio', type: 'number', value: 0.25 },
   { id: 'e10', name: 'preis_aus_usd_mio', type: 'number', value: 2 },
   { id: 'e11', name: 'usd_in_eur', type: 'number', value: 0.92 }
 ] }, options: {} }, position: [220, 300] },
-  output: [{ run_id: 'run_test', agent_id: 'marketing-texter', art: 'start', schluessel: 'nur-im-test', office_api: OFFICE_API, supabase: SUPABASE, modell: 'gpt-5-mini', max_tokens: 6000, preis_ein_usd_mio: 0.25, preis_aus_usd_mio: 2, usd_in_eur: 0.92 }] });
+  output: [{ run_id: 'run_test', agent_id: 'marketing-texter', art: 'start', schluessel: 'nur-im-test', office_api: OFFICE_API, supabase: SUPABASE, modell: 'gpt-6.1-terra', max_tokens: 6000, preis_ein_usd_mio: 0.25, preis_aus_usd_mio: 2, usd_in_eur: 0.92 }] });
 
 const startPruefen = node({ type: 'n8n-nodes-base.if', version: 2.2, config: { name: 'Start?', parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose', version: 2 }, conditions: [
   { leftValue: expr('{{ $json.art }}'), operator: { type: 'string', operation: 'equals' }, rightValue: 'start' },
@@ -201,10 +201,10 @@ const ereignisKontext = node({ type: 'n8n-nodes-base.httpRequest', version: 4.2,
 
 const modell = node({ type: 'n8n-nodes-base.httpRequest', version: 4.2, config: { name: 'Modell (OpenAI)', onError: 'continueErrorOutput', parameters: { method: 'POST', url: 'https://api.openai.com/v1/chat/completions', authentication: 'predefinedCredentialType', nodeCredentialType: 'openAiApi', sendBody: true, specifyBody: 'json',
   jsonBody: expr('{{ JSON.stringify({ model: $("Einstellungen").first().json.modell, max_completion_tokens: $("Einstellungen").first().json.max_tokens, messages: $("Auftrag vorbereiten").first().json.messages }) }}'), options: { timeout: 240000 } }, position: [2420, 200] },
-  output: [{ choices: [{ message: { content: '# …\n\n## Kurzfassung\n…' }, finish_reason: 'stop' }], usage: { prompt_tokens: 0, completion_tokens: 0 }, model: 'gpt-5-mini' }] });
+  output: [{ choices: [{ message: { content: '# …\n\n## Kurzfassung\n…' }, finish_reason: 'stop' }], usage: { prompt_tokens: 0, completion_tokens: 0 }, model: 'gpt-6.1-terra' }] });
 
 const antwortPruefen = node({ type: 'n8n-nodes-base.code', version: 2, config: { name: 'Antwort prüfen', onError: 'continueErrorOutput', parameters: { mode: 'runOnceForAllItems', language: 'javaScript', jsCode: CODE_ANTWORT }, position: [2640, 200] },
-  output: [{ text: '# …', titel: '…', kurz: '…', freigabe_noetig: false, modell: 'gpt-5-mini', tokens_ein: 0, tokens_aus: 0, kosten_eur: 0, inhalt_hash: null, groesse: 1, notiz_erlaubt: true, notiz_tool: 'notiz_speichern', notiz_titel: '…', notiz: {} }] });
+  output: [{ text: '# …', titel: '…', kurz: '…', freigabe_noetig: false, modell: 'gpt-6.1-terra', tokens_ein: 0, tokens_aus: 0, kosten_eur: 0, inhalt_hash: null, groesse: 1, notiz_erlaubt: true, notiz_tool: 'notiz_speichern', notiz_titel: '…', notiz: {} }] });
 
 const notizErlaubt = node({ type: 'n8n-nodes-base.if', version: 2.2, config: { name: 'Notiz erlaubt?', parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose', version: 2 }, conditions: [{ leftValue: expr('{{ $json.notiz_erlaubt }}'), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } }, position: [2860, 200] } });
 

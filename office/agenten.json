@@ -1,11 +1,11 @@
 {
-  "_kostenstufen": "Kostenstufe nach Modell (office/lib/kosten.js): günstig = deepseek-v4-flash, gpt-5-mini, claude-haiku-5-5; teuer = claude-opus-5-5; sonst normal. Optionales Feld freigabe_noetig überschreibt: true = Teammitglieder brauchen für diesen Agenten immer Timos Freigabe, false = nie wegen des Agenten.",
+  "_kostenstufen": "Kostenstufe nach Modell (office/lib/kosten.js): günstig = deepseek-v4-flash, gpt-6.1-terra, claude-haiku-5-5; teuer = claude-opus-5-5; sonst normal. Optionales Feld freigabe_noetig überschreibt: true = Teammitglieder brauchen für diesen Agenten immer Timos Freigabe, false = nie wegen des Agenten.",
   "_hinweis": "Agenten-Registry des KI Office (Startbestand). Produktiv liegt die Registry in Supabase (office_agenten) und wird über die Office-API gepflegt. Diese Datei ist Vorlage für supabase/team_office.sql und Testdaten des Testservers. mitglied_id verweist auf das Teammitglied (Token-Identität), über das der Executor spricht.",
   "modelle": {
     "claude-haiku-5-5": "Klassifikation, Status-Zusammenfassungen, Routinechecks: schnell, günstig, für eng umrissene Aufgaben mit klarem Erwartungsbild.",
     "claude-sonnet-5-5": "Texte, Code, Standardrecherche: gutes Verhältnis von Qualität und Kosten für den Großteil der Arbeit.",
     "claude-opus-5-5": "Architektur, Review, heikle Entscheidungen: wenn Fehler teuer sind und Abwägung wichtiger ist als Tempo.",
-    "gpt-5-mini": "Nur der bestehende Kurs-Chat-Assistent (n8n-Workflow TJ5E1KT5MvzxvoD9). Wird nicht geändert, nur dokumentiert.",
+    "gpt-6.1-terra": "Nur der bestehende Kurs-Chat-Assistent (n8n-Workflow TJ5E1KT5MvzxvoD9). Wird nicht geändert, nur dokumentiert.",
     "deepseek-v4-flash": "Sehr günstiges Modell für kleine, klar umrissene Aufgaben (Entwürfe, Sortieren, Kurzfassungen). Kostenstufe günstig: Teammitglieder starten damit kleine Aufträge ohne Freigabe."
   },
   "agenten": [

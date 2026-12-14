@@ -94,7 +94,8 @@ test('Aktivitätstext und Antwort', () => {
 	assert.equal(D.antwort('   ', '', {}, '').code, 422);
 	const roh = D.antwort('nur roh', 'kein json', { modus: 'gespraech' }, '2026-10-29T10:00:00Z');
 	assert.match(roh.antwort.aktivitaet, /Gesprächsmitschnitt/); assert.match(roh.antwort.aktivitaet, /Rohtranskript/); assert.equal(roh.antwort.bereinigt, false);
-	assert.match(D.aktivitaetBauen({ text: 'x' }, {}, 'kein datum'), /🎙️ Diktat, KI-bereinigt/);
+	assert.doesNotMatch(roh.antwort.aktivitaet, /KI-bereinigt/);
+	assert.match(D.aktivitaetBauen({ text: 'x', bereinigt: true }, {}, 'kein datum'), /🎙️ Diktat, KI-bereinigt/);
 });
 test('Lange Aufnahme: Stück (teil=1) nur bereinigen, ohne Zusammenfassung', () => {
 	const r = A(murat, { teil: '1', pc_ton: '1', modus: 'gespraech', dauer_sek: '300' }, datei);

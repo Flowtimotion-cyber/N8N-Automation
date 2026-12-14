@@ -7,7 +7,7 @@
 // chance_name, kontakt_name, art, modus, dauer_sek, teil, pc_ton, ki_lesen, vorlage … oder eine Verwaltungsaktion (aktion=liste|lesen|ki|zuordnen|loeschen,
 // für KI-Agenten ki_liste|ki_lesen)
 //   → Mitglied prüfen (C_DataBase) → Anfrage prüfen (C_Diktat.anfrage)
-//   → transkribieren: OpenAI gpt-4o-mini-transcribe → Transkript prüfen → Bereinigen und zusammenfassen (gpt-5-mini, JSON)
+//   → transkribieren: OpenAI gpt-4o-mini-transcribe → Transkript prüfen → Bereinigen und zusammenfassen (gpt-6.1-terra, JSON)
 //     → Antwort bauen → fertige Aufnahme: Diktate (Datenbank) speichern → Ergebnis → Antwort
 //   → zusammenfassen (lange Aufnahme, Text ohne Audio): direkt zu „Bereinigen und zusammenfassen“
 //   → db: Diktate (Datenbank) → Ergebnis → Antwort

@@ -44,7 +44,7 @@ export function sdkBauen() {
 	const W = C_DatenbankWahl;
 	const LIB = '// ===== C_DatenbankWahl.js =====\n' + readFileSync(new URL('./C_DatenbankWahl.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n').replace(/^export /gm, '').trim() + '\n';
 	const jsQuelle = js => 'LIB + ' + JSON.stringify(js);
-	const tabelle = `{ __rl: true, mode: 'id', value: ${JSON.stringify(W.TABELLE)}, cachedResultName: ${JSON.stringify(W.TABELLEN_NAME)} }`;
+	const tabelle = JSON.stringify(C_DataBaseKnoten.wahlTabelle());
 	const filter = `matchType: 'allConditions', filters: { conditions: [{ keyName: 'schluessel', condition: 'eq', keyValue: ${JSON.stringify(W.SCHLUESSEL)} }] }`;
 	// Das Geheimwort steht nur hier (Platzhalter im Repo, in der Importdatei vom Generator ersetzt)
 	const pruefen = `const GEHEIM = '${PLATZHALTER}';

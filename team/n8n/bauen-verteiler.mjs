@@ -55,7 +55,7 @@ export function sdkBauen(schluessel) {
 	const v = VERTEILER[schluessel];
 	if (!v) throw new Error('bauen-verteiler: unbekannter Verteiler „' + schluessel + '“');
 	const mitGet = v.ausloeser.some(a => a.methode === 'GET');
-	const tabelle = `{ __rl: true, mode: 'id', value: ${JSON.stringify(C_DatenbankWahl.TABELLE)}, cachedResultName: ${JSON.stringify(C_DatenbankWahl.TABELLEN_NAME)} }`;
+	const tabelle = JSON.stringify(C_DataBaseKnoten.wahlTabelle());
 	const antwortOpt = `{ timeout: 20000, response: { response: { fullResponse: true, neverError: true, responseFormat: 'text' } } }`;
 	const ausloeser = v.ausloeser.map((a, i) => `const ausloeser${i} = trigger({ type: 'n8n-nodes-base.webhook', version: 2.1, config: { name: ${JSON.stringify(a.name)}, parameters: { httpMethod: '${a.methode}', path: '${v.pfad}', responseMode: 'responseNode', options: { ${a.raw ? 'rawBody: true' : ''} } } } });`).join('\n');
 	const wenn = (name, ausdruck) => `ifElse({ version: 2.2, config: { name: ${JSON.stringify(name)}, parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' }, conditions: [{ leftValue: expr(${JSON.stringify('{{ ' + ausdruck + ' }}')}), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } } } })`;

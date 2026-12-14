@@ -120,7 +120,7 @@ import { workflow, node, trigger, ifElse, expr, newCredential } from '@n8n/workf
 const LIB = ${JSON.stringify(LIB)};
 
 const api = trigger({ type: 'n8n-nodes-base.webhook', version: 2.1, config: { name: 'Reaktivierung-Antwort', parameters: { httpMethod: 'POST', path: '${v.webhook}', responseMode: 'responseNode', options: {} } } });
-const tabelle = { __rl: true, mode: 'id', value: ${JSON.stringify(C_DatenbankWahl.TABELLE)}, cachedResultName: ${JSON.stringify(C_DatenbankWahl.TABELLEN_NAME)} };
+const tabelle = ${JSON.stringify(C_DataBaseKnoten.wahlTabelle())};
 const secretLesen = node({ type: 'n8n-nodes-base.dataTable', version: 1.1, config: { name: '${SECRET_WAHL_LESEN}', executeOnce: true, alwaysOutputData: true, parameters: { resource: 'row', operation: 'get', dataTableId: tabelle, matchType: 'allConditions', filters: { conditions: [{ keyName: 'schluessel', condition: 'eq', keyValue: '${C_ReaktivierungAntwort.SECRET_WAHL}' }] } } } });
 const eingang = ${code('Eingang prüfen', JS.eingang)};
 const anlegen = ifElse({ version: 2.2, config: { name: 'Aufgabe anlegen?', parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'strict' }, conditions: [{ leftValue: expr('{{ $json.aktion }}'), operator: { type: 'string', operation: 'equals' }, rightValue: 'anlegen' }], combinator: 'and' } } } });

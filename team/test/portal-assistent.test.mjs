@@ -145,7 +145,7 @@ test('Workflow PostgreSQL (PGlite): Zugang über team_laden, Wissen aus der Date
 	let gefragt;
 	const ok = await lauf({ token: 'b'.repeat(48), frage: 'Wann ist Kursstart?', verlauf: [{ rolle: 'user', text: 'Hallo' }] }, openai(b => { gefragt = b; }));
 	assert.deepEqual([ok.code, ok.antwort], [200, { ok: true, text: 'Antwort der KI' }]);
-	assert.deepEqual([gefragt.model, gefragt.messages.length, gefragt.messages[2]], ['gpt-5-mini', 3, { role: 'user', content: 'Wann ist Kursstart?' }]);
+	assert.deepEqual([gefragt.model, gefragt.messages.length, gefragt.messages[2]], ['gpt-6.1-terra', 3, { role: 'user', content: 'Wann ist Kursstart?' }]);
 	const sys = gefragt.messages[0].content;
 	assert.match(sys, /Du sprichst mit Ben Beispiel \(Rolle: dozent\)/);
 	assert.match(sys, /### Aktuelles \(Stand \d{4}-\d{2}-\d{2}\)\nKursstart am 12\.01\.2027\n\[Zeile mit Zugangsdaten entfernt\]/);

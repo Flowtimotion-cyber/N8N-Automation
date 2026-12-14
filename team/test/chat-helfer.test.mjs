@@ -39,7 +39,7 @@ test('Korrigieren: Text prüfen, Prompt schützt Inhalt und @-Markierungen', () 
 	assert.equal(helferAnfrage(kurt, { aktion: 'korrigieren', text: '   ' }).code, 400);
 	assert.equal(helferAnfrage(kurt, { aktion: 'korrigieren', text: 'x'.repeat(HELFER_TEXT_MAX + 1) }).code, 400);
 	const a = helferAnfrage(kurt, { aktion: 'korrigieren', text: 'hallo @kurt\r\nwie gehts' });
-	assert.equal(a.original, 'hallo @kurt\nwie gehts'); assert.equal(a.user, a.original); assert.equal(a.modell, 'gpt-5-mini');
+	assert.equal(a.original, 'hallo @kurt\nwie gehts'); assert.equal(a.user, a.original); assert.equal(a.modell, 'gpt-6.1-terra');
 	assert.match(a.system, /ausschließlich Rechtschreibung/); assert.match(a.system, /@-Markierungen/); assert.match(a.system, /Nichts hinzufügen/);
 });
 

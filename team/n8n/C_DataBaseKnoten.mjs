@@ -129,6 +129,13 @@ export class C_DataBaseKnoten {
 	//   ausloeser: Namen der Auslöser-Knoten; weitergegeben werden die Items des Auslösers, der gelaufen ist
 	// Ergebnis: { kopf, kette } wie speicher(): kopf = Deklarationen, kette = Ausdruck bis „Gewählte Variante?“ (mit .to(…) weiter).
 	// Alle Auslöser mit .to(<id>Lesen) verbinden.
+	// n8n-Projekt, in dem die Datentabelle Portal_Einstellungen liegt (für die Adresse im Modus „Liste“)
+	static PROJEKT = 'uWHCDM2TtULIfCc1';
+	// Auswahl der Datentabelle Portal_Einstellungen im Modus „Liste“: n8n zeigt dann den Namen statt der ID (wie beim Wählen von Hand)
+	static wahlTabelle() {
+		return { __rl: true, mode: 'list', value: C_DatenbankWahl.TABELLE, cachedResultName: C_DatenbankWahl.TABELLEN_NAME,
+			cachedResultUrl: '/projects/' + C_DataBaseKnoten.PROJEKT + '/datatables/' + C_DatenbankWahl.TABELLE };
+	}
 	static WEICHE_LESEN = 'Datenbank-Wahl lesen';
 	static WEICHE_PRUEFEN = 'Gewählte Variante?';
 
@@ -138,7 +145,7 @@ export class C_DataBaseKnoten {
 		C_DataBaseKnoten.weiche(kennung, ausloeser);	// prüft die Angaben
 		return [
 			{ name: C_DataBaseKnoten.WEICHE_LESEN, type: 'n8n-nodes-base.dataTable', typeVersion: 1.1, executeOnce: true, alwaysOutputData: true,
-				parameters: { resource: 'row', operation: 'get', dataTableId: { __rl: true, mode: 'id', value: C_DatenbankWahl.TABELLE, cachedResultName: C_DatenbankWahl.TABELLEN_NAME },
+				parameters: { resource: 'row', operation: 'get', dataTableId: C_DataBaseKnoten.wahlTabelle(),
 					matchType: 'allConditions', filters: { conditions: [{ keyName: 'schluessel', condition: 'eq', keyValue: C_DatenbankWahl.SCHLUESSEL }] } } },
 			{ name: C_DataBaseKnoten.WEICHE_PRUEFEN, type: 'n8n-nodes-base.code', typeVersion: 2,
 				parameters: { mode: 'runOnceForAllItems', jsCode: C_DataBaseKnoten.weicheJs(kennung, ausloeser) } }
@@ -168,7 +175,7 @@ return $(start).all();`;
 		if (!C_DatenbankWahl.WERTE.includes(kennung)) throw new Error('C_DataBaseKnoten.weiche: unbekannte Variante „' + kennung + '“');
 		if (!ausloeser || !ausloeser.length) throw new Error('C_DataBaseKnoten.weiche: Auslöser fehlen');
 		const js = C_DataBaseKnoten.weicheJs(kennung, ausloeser, { zusatz });
-		const tabelle = `{ __rl: true, mode: 'id', value: ${JSON.stringify(C_DatenbankWahl.TABELLE)}, cachedResultName: ${JSON.stringify(C_DatenbankWahl.TABELLEN_NAME)} }`;
+		const tabelle = JSON.stringify(C_DataBaseKnoten.wahlTabelle());
 		const kopf = `const ${id}Lesen = node({ type: 'n8n-nodes-base.dataTable', version: 1.1, config: { name: ${JSON.stringify(N.lesen)}, executeOnce: true, alwaysOutputData: true, ` +
 			`parameters: { resource: 'row', operation: 'get', dataTableId: ${tabelle}, matchType: 'allConditions', ` +
 			`filters: { conditions: [{ keyName: 'schluessel', condition: 'eq', keyValue: ${JSON.stringify(C_DatenbankWahl.SCHLUESSEL)} }] } } } });\n` +

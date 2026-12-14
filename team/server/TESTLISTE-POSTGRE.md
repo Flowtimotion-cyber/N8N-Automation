@@ -744,7 +744,10 @@ Befund bei ζ5: Die PostgreSQL-Varianten (und „KURS: Doku-Wissen für den Assi
   KURS: Doku-Wissen für den Assistenten einlesen · KURS: Doku-Wissen für den Assistenten einlesen (PostgreSQL) ·
   SOCIAL: Veröffentlicher Instagram (Momentum, PostgreSQL). Die übrigen 9 sind unveröffentlicht (Zeitzone per API am 11.12. geprüft:
   alle 14 „Europe/Berlin“) und bekommen die richtige Zeitzone, sobald sie veröffentlicht werden.
-- [ ] **θ3b** Am 12.12.: in n8n [Overview] → [Executions] → „TEAM: Anhänge (Portal, PostgreSQL, S3)“ startet um **03:40** und ist grün.
+- [x] **θ3b** Am 12.12.: in n8n [Overview] → [Executions] → „TEAM: Anhänge (Portal, PostgreSQL, S3)“ startet um **03:40** und ist grün.  
+  **Bestanden (per n8n-API am 14.12.2026 geprüft):** Anhänge lief am 12., 13. und 14.12. jeweils um 03:40 (02:40 UTC), alle grün.
+  Die Freigabe-Erinnerung (PostgreSQL) startete an denselben Tagen um 08:31 mit „Europe/Berlin (UTC+01:00)“. Sie endet rot, aber nur
+  wegen der gewollten Sperre im Knoten „VORLÄUFIG gesperrt“ (PostgreSQL-Hintergrundlauf noch ungetestet).
 - [ ] **θ4** Offen, nach und nach beim nächsten Neuimport: die übrigen Portal-Workflows ohne Zeitplan (Zeitzone betrifft dort nur
   Datumsausdrücke wie `$now`) ebenfalls auf „Europe/Berlin“ stellen.
 
@@ -1103,3 +1106,105 @@ Einspielen:
   Befund 11.12.: 503; R-PG Lauf 212695 „Secret-Wahl: „xyz“ ist kein eingebautes Secret.“ Der Verteiler V-R meldet den 503 als
   5xx ebenfalls (Lauf 212694, Überwacher): zwei Meldungen für einen Fehler, so gebaut (Gruppe D).
 - [x] **τ5** Zurück: `wert` auf `secret`; `… TEST_T6 --verteiler` → 200.
+
+## υ. Lokaler Betrieb mit der echten Datenbank `portal` (ab 14.12.2026)
+
+Stand: Credential „Postgres account“ zeigt auf **`portal`** (echte Daten aus dem Supabase-Dump vom 09.12.), Wahl `DATENBANK` = postgre,
+`GHL_SECRET` = secret (echte GoHighLevel-Aufrufe → 401), „KOM: WhatsApp Eingang (Workflow A, PostgreSQL)“ **unveröffentlicht**
+(echte WhatsApps von Kunden → 404, Meta stellt später erneut zu). Nur Kurt arbeitet damit über den TesterProxy; das öffentliche Portal
+und die Kursseiten rufen weiter die Supabase-Workflows auf (Supabase gesperrt).
+
+**Regeln:** Es sind echte Daten der Kollegen. Lesen ist frei. Schreiben nur mit eigenen Test-Einträgen, die mit **„TEST υ“** beginnen und
+am Ende wieder gelöscht werden; dabei niemanden außer dir als Bearbeiter, Empfänger oder Chat-Mitglied eintragen (die Kollegen sehen es
+sonst nach dem Umstieg). **Nichts** an Kunden senden (WhatsApp-Inbox und Vorlagen nur ansehen). Bei einem Fehler: Uhrzeit, Register,
+Meldung notieren – die Ausführung lese ich per n8n-API.
+
+**Erwartet und kein Fehler:** Dateien, die noch in Supabase-Storage liegen (ältere Chat-Anhänge, Social-Medien), laden nicht – der Umzug
+der Dateien steht noch aus. „KI Office“ hängt weiter an Supabase.
+
+Vorher:
+- [x] **υ0a** `npm run team:datenbank-wahl -- zeigen` → „n8n: postgre   konfig.js: postgre“.
+- [x] **υ0b** Portal über den TesterProxy mit Strg+F5 neu laden (konfig.js: `datenbank: 'portal'`); oben keine Fehlermeldung.
+
+Lesen (Daten vollständig umgezogen?):
+- [x] **υ1** Anmeldung: Name, Rolle und Bild stimmen; Menü oben rechts → „Meine Daten“ zeigt deine echten Angaben.  
+  Befund 14.12.: E-Mail und WhatsApp-Nummer stimmen; **kein Bild** (Thema für später, nicht vordringlich).
+- [x] **υ2** [Übersicht] und [Übersicht] → [Dashboard]: Zahlen plausibel (offene Aufgaben, Arbeitszeit), keine Meldung, auch nicht nach 2 Minuten.
+- [x] **υ3** [Aufgaben]: die Liste entspricht dem Stand, den du kennst (auch erledigte und die anderer Kollegen); eine ältere Aufgabe
+  öffnen → Beschreibung, Bearbeiter, Fälligkeit und Kommentare vollständig, Umlaute richtig.
+- [x] **υ4** [Projekte] und [Notizen]: vorhandene Einträge da, Inhalte vollständig.
+- [x] **υ5** [Arbeitszeit]: deine Einträge der letzten Monate da, Summen plausibel; Admin-Sicht der anderen (falls du Admin bist).
+- [x] **υ6** [Team]: alle Mitglieder mit Rolle; Nachrichten-Posteingang: ältere Nachrichten da, ungelesen/gelesen stimmt.
+- [x] **υ7** [Chat]: deine Chats mit Verlauf; Namen, @-Markierungen und Reaktionen richtig. Ältere Anhänge: Laden schlägt fehl (erwartet,
+  siehe oben) – die Seite darf dabei aber nicht hängen oder eine Fehlermeldung oben zeigen.  
+  Befund 14.12.: ok. Markieren allein schwer prüfbar: Wer sich im Chat selbst markiert, bekommt keine Nachricht (so gebaut,
+  `team_chat.sql`: Absender ausgenommen); wer sich in einer Notiz selbst markiert, bekommt eine. Uneinheitlich, aber wie in Supabase.
+- [x] **υ8** [Social Media]: Kalender mit den Beiträgen, Ideen, Kommentaren; Bilder aus Supabase fehlen (erwartet).
+- [x] **υ9** [WhatsApp] (nur ansehen!): echte Gespräche mit Verlauf bis 09.12.; **nichts senden**, keine Vorlage auswählen.
+- [x] **υ10** [Diktat] → „Letzte Diktate“, [Vertrieb], [Kurs & Teilnehmer], [Übersicht] → [Dashboard] → [Webseiten],
+  [ChatGPT-Werbung]: laden ohne Fehler („Mitglied prüfen“ läuft jetzt gegen `portal`).  
+  Befund 14.12.: ok. „Letzte Diktate“ war leer, ein neues Diktat erscheint dort. [ChatGPT-Werbung] gibt es nur für die Rolle
+  „admin“ (`ADS_ROLLEN` in index.html) – als Kurt (Dozent/Technik) richtig ausgeblendet; mit einem Admin-Zugang nachholen.
+
+Schreiben (nur Test-Einträge, danach löschen):
+- [x] **υ11** Aufgabe „TEST υ Aufgabe“ anlegen, **dich selbst** als Bearbeiter; ändern, kommentieren, erledigt, löschen.
+- [x] **υ12** Notiz „TEST υ Notiz“ anlegen, löschen, aus dem Papierkorb wiederherstellen, wieder löschen (bleibt 30 Tage im
+  Papierkorb und verschwindet dann von selbst; einen Knopf „endgültig löschen“ gibt es nicht).
+- [x] **υ13** Arbeitszeit: Eintrag „TEST υ“ für heute erfassen, ändern, löschen (Summe danach wie vorher).
+- [x] **υ14** Chat: Gruppe „TEST υ“ **nur mit dir** anlegen; Nachricht mit Umlauten, ein Bild und ein PDF anhängen (S3), Vorschau und
+  Herunterladen prüfen, Datei entfernen; danach die Gruppe verlassen/löschen. Falls ein Chat nur mit dir nicht geht: überspringen.  
+  Befund 14.12.: ok. Beim Anlegen verlangt der Dialog ein weiteres Mitglied → Timo mit angelegt und gleich wieder entfernt.
+- [ ] **υ15** Social Media (S3): [Social Media] → Kasten „🌐 Öffentliche Medien für Beiträge“ → [+ Medium hochladen] → Bild
+  „TEST υ“ hochladen, dessen Adresse kopieren. Dann [+ Beitrag] „TEST υ“ (Status „Idee“, **nicht** „Geplant“) → Adresse ins Feld
+  „Medien“ einfügen → die Vorschau erscheint direkt unter dem Feld. Speichern, wieder öffnen, Beitrag und Medium löschen.  
+  (14.12.: erste Fassung dieses Schritts war unklar – im Beitrag gibt es kein Hochladen, nur das Feld für öffentliche Adressen.)
+- [x] **υ16** Diktat: kurze Aufnahme („Test υ“), Text erscheint unter „Letzte Diktate“, Eintrag löschen (OpenAI, kleine Kosten).
+- [ ] **υ17** Portal-Assistent: Frage zu echten Daten, z. B. „Welche Aufgaben habe ich offen?“ → Antwort passt zu υ3 (OpenAI, kleine Kosten).  
+  **Nicht bestanden (14.12.):** „Der Assistent konnte gerade nicht antworten.“ Lauf 216721: Daten aus `portal` richtig geladen, aber
+  OpenAI antwortet „The model `gpt-5-mini` has been deprecated … model_not_found“ – OpenAI hat gpt-5-mini am **11.12.2026 abgeschaltet**
+  (empfohlener Nachfolger `gpt-6.1-terra`). Kein Datenbank-Fehler; betrifft alle Workflows mit gpt-5-mini (auch die Supabase-Fassungen).
+
+Danach (prüft Claude per n8n-API):
+- [ ] **υ18** Alle Läufe der PostgreSQL-Workflows seit der Umstellung grün; keine Meldung von „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“.
+- [ ] **υ19** Am 15.12.: „TEAM: Anhänge (Portal, PostgreSQL, S3)“ läuft um 03:40 gegen `portal` grün.
+- [ ] **υ20** Keine „TEST υ“-Einträge mehr übrig (Kurt per psql: `select … where titel like 'TEST υ%'` in den betroffenen Tabellen).
+
+Nicht in υ (bewusst): WhatsApp senden (Inbox, Vorlagen, an Team, Nachfassen), Meta-Eingang, GoHighLevel, Instagram-Veröffentlichung,
+Zeitplan-Workflows mit Nachrichten an Menschen. Diese kommen vor dem Push in einem eigenen Abschnitt.
+
+## φ. Neues OpenAI-Modell `gpt-6.1-terra` (Ersatz für das abgeschaltete `gpt-5-mini`)
+
+OpenAI hat `gpt-5-mini` am 11.12.2026 abgeschaltet (Befund υ17). Im Repo steht jetzt überall `gpt-6.1-terra` (laut OpenAI der Nachfolger);
+alle Workflows sind neu gebaut. Ob das Modell unsere Aufrufe so annimmt (`reasoning_effort: 'low'`, `max_completion_tokens`,
+`response_format: json_object`), zeigen erst diese Tests. Die Spracherkennung `gpt-4o-mini-transcribe` bleibt (läuft bis 26.02.2027).
+
+Einspielen (PostgreSQL-Varianten, je den **bestehenden** Workflow ersetzen; danach „…“ → [Settings]: Timezone „Europe/Berlin“,
+Error Workflow „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“ → [Save]; Zugänge „Postgres account“ und „OpenAI account“ prüfen;
+bei veröffentlichten Workflows [Unpublish] → [Publish]):
+1. `team/n8n/out/portal-assistent.postgre.workflow.json` → „TEAM: Portal-Assistent (Fragen zu Firma und Portal, PostgreSQL)“
+2. `team/n8n/out/chat-helfer.postgre.workflow.json` → „TEAM: Chat-Helfer (Portal, PostgreSQL)“
+3. `team/n8n/out/diktat.postgre.workflow.json` → „TEAM: Diktat (PostgreSQL)“
+4. `team/n8n/out/wa-antwort.postgre.workflow.json` → „KOM: WhatsApp Antwort (Workflow B, PostgreSQL)“
+5. `team/n8n/out/kurs-setup-assistent.postgre.workflow.json` → „KURS: Setup-Assistent (Chat mit Screenshots, PostgreSQL)“
+
+- [x] **φ1** υ17 wiederholen: Portal-Assistent „Welche Aufgaben habe ich offen?“ → Antwort passt zu deinen Aufgaben.
+  ✔ 14.12.: ok (Lauf 216784).
+- [x] **φ2** Chat-Helfer: in der Gruppe „TEST υ“ (nur du) Haken „KI korrigieren“, „ich glaube das ich morgen komme“ senden →
+  korrigierte Fassung steht im Feld.
+  ✔ 14.12.: ok, „Ich glaube, dass ich morgen komme“ (Lauf 216799).
+- [x] **φ3** Diktat: kurze Aufnahme → bereinigter Text und Zusammenfassung erscheinen. (υ16 lief zwar ohne Meldung, die Bereinigung
+  mit gpt-5-mini kann dabei aber schon nicht mehr gegriffen haben – ich prüfe beide Läufe in φ6.)
+  ✔ 14.12.: bereinigt und zusammengefasst (Lauf 216894).
+  **Befund υ16:** Lauf 216319 bekam von OpenAI „model_not_found“ und fiel still auf das Rohtranskript zurück (Portal meldet
+  „Rohtranskript, die KI-Bereinigung war nicht verfügbar“, so gewollt). Die Aktivitätszeile behauptete trotzdem „KI-bereinigt“ –
+  behoben in `C_Diktat.aktivitaetBauen` (Zusatz nur noch bei `bereinigt`); wirkt nach dem nächsten Import von `diktat.*.workflow.json`.
+- [x] **φ4** Kurs-Setup-Assistent (PostgreSQL): über den TesterProxy eine Kursseite öffnen, im Chat unten rechts eine Frage stellen → Antwort.
+  ✔ 14.12.: ok (u. a. Lauf 216967).
+- [ ] **φ5** WhatsApp-Bot (Workflow B, PostgreSQL): **nur simuliert** wie in P (`wa-test.mjs`) – geht erst, wenn Workflow A wieder
+  veröffentlicht ist und mit dem TEST-Secret arbeitet; bis dahin zurückgestellt.
+- [x] **φ6** (prüft Claude per n8n-API) Läufe von φ1–φ4 grün, Modell in der OpenAI-Antwort `gpt-6.1-terra`.
+  ✔ 14.12.: alle grün, OpenAI meldet `gpt-6.1-terra`; `reasoning_effort`, `max_completion_tokens` und `json_object` werden angenommen.
+
+Später (vor dem Push): dieselben Workflows in der Supabase-Fassung (`*.supabase.workflow.json`), „TEAM: Office-API“
+(`office/n8n/office-api.workflow.json`) und die Office-Ausführer (`office/n8n/ausfuehrer-*.workflow.js`) einspielen.
+Im KI Office zählt `gpt-6.1-terra` vorläufig als „günstig“ wie vorher gpt-5-mini – Preis noch nicht geprüft.

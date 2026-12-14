@@ -6,7 +6,7 @@
 //  2) Eigener Zugang: Token des Mitglieds agent-claude aus team_mitglieder (Supabase-Credential, nie im Workflow), Rückmelde-Schlüssel
 //     muss zum Run passen (office_run_schluessel) – sonst wird der Aufruf verworfen.
 //  3) lebenszeichen → laden (nur die Projekte des Agenten) → Wochenstand deterministisch bauen (kein Modell).
-//  4) Optional gpt-5-mini zur sprachlichen Glättung (Einstellungen.glaettung, Standard false; Zahlenprüfung, sonst verworfen).
+//  4) Optional gpt-6.1-terra zur sprachlichen Glättung (Einstellungen.glaettung, Standard false; Zahlenprüfung, sonst verworfen).
 //  5) Notiz ins Projekt des Runs (Werkzeug notiz_speichern), Ereignisse (aufgaben_lesen, notiz_speichern), Artefakt (bericht), run_beenden abgeschlossen.
 //  6) Jeder Fehler nach dem Lebenszeichen → run_beenden fehlgeschlagen mit Fehlertext.
 // Regeln: keine Zugangsdaten im Code, keine externen Aktionen, Werkzeuge nur aus der Registry-Allowlist des Agenten.
@@ -77,7 +77,7 @@ const kennzahlen = { stand: heute, aufgaben_gesamt: A.length, offen: offen.lengt
 return [{ json: { titel, text, kurz, kennzahlen, projekt, notiz_id: 'n_office_wochenstand_' + kw.j + 'w' + String(kw.w).padStart(2, '0'), heute, n8n_execution_id: $execution.id } }];
 `;
 
-const CODE_GLAETTUNG = `// Antwort von gpt-5-mini übernehmen – nur wenn alle Zahlen unverändert sind. Sonst bleibt der deterministische Text.
+const CODE_GLAETTUNG = `// Antwort von gpt-6.1-terra übernehmen – nur wenn alle Zahlen unverändert sind. Sonst bleibt der deterministische Text.
 const W = $('Wochenstand bauen').first().json;
 const E = $('Einstellungen').first().json;
 const r = $input.first().json || {};
@@ -139,9 +139,9 @@ const einstellungen = node({ type: 'n8n-nodes-base.set', version: 3.4, config: {
   { id: 'e6', name: 'office_api', type: 'string', value: OFFICE_API },
   { id: 'e7', name: 'supabase', type: 'string', value: SUPABASE },
   { id: 'e8', name: 'glaettung', type: 'boolean', value: false },
-  { id: 'e9', name: 'modell', type: 'string', value: 'gpt-5-mini' }
+  { id: 'e9', name: 'modell', type: 'string', value: 'gpt-6.1-terra' }
 ] }, options: {} }, position: [220, 300] },
-  output: [{ run_id: 'run_test', agent_id: 'verwaltung-status', art: 'start', schluessel: 'nur-im-test', mitglied_id: 'agent-claude', office_api: OFFICE_API, supabase: SUPABASE, glaettung: false, modell: 'gpt-5-mini' }] });
+  output: [{ run_id: 'run_test', agent_id: 'verwaltung-status', art: 'start', schluessel: 'nur-im-test', mitglied_id: 'agent-claude', office_api: OFFICE_API, supabase: SUPABASE, glaettung: false, modell: 'gpt-6.1-terra' }] });
 
 const startPruefen = node({ type: 'n8n-nodes-base.if', version: 2.2, config: { name: 'Start?', parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose', version: 2 }, conditions: [
   { leftValue: expr('{{ $json.art }}'), operator: { type: 'string', operation: 'equals' }, rightValue: 'start' },
@@ -175,12 +175,12 @@ const ereignisGelesen = node({ type: 'n8n-nodes-base.httpRequest', version: 4.2,
 
 const glaettungAn = node({ type: 'n8n-nodes-base.if', version: 2.2, config: { name: 'Glättung an?', parameters: { conditions: { options: { caseSensitive: true, leftValue: '', typeValidation: 'loose', version: 2 }, conditions: [{ leftValue: expr('{{ $("Einstellungen").first().json.glaettung }}'), operator: { type: 'boolean', operation: 'true', singleValue: true } }], combinator: 'and' } }, position: [2200, 200] } });
 
-const glaettung = node({ type: 'n8n-nodes-base.httpRequest', version: 4.2, config: { name: 'Glättung (gpt-5-mini)', onError: 'continueRegularOutput', parameters: { method: 'POST', url: 'https://api.openai.com/v1/chat/completions', authentication: 'predefinedCredentialType', nodeCredentialType: 'openAiApi', sendBody: true, specifyBody: 'json',
+const glaettung = node({ type: 'n8n-nodes-base.httpRequest', version: 4.2, config: { name: 'Glättung (gpt-6.1-terra)', onError: 'continueRegularOutput', parameters: { method: 'POST', url: 'https://api.openai.com/v1/chat/completions', authentication: 'predefinedCredentialType', nodeCredentialType: 'openAiApi', sendBody: true, specifyBody: 'json',
   jsonBody: expr('{{ JSON.stringify({ model: $("Einstellungen").first().json.modell, max_completion_tokens: 6000, messages: [ { role: "system", content: "Du glättest einen deutschen Statusbericht sprachlich (Markdown bleibt erhalten). Ändere keine Zahlen, Daten, Namen, Projektnamen oder Listeneinträge. Füge nichts hinzu, lass nichts weg, bewerte niemanden. Antworte nur mit dem Bericht." }, { role: "user", content: $("Wochenstand bauen").first().json.text } ] }) }}'), options: { timeout: 90000 } }, position: [2420, 80] },
-  output: [{ choices: [{ message: { content: '# …' } }], usage: { prompt_tokens: 0, completion_tokens: 0 }, model: 'gpt-5-mini' }] });
+  output: [{ choices: [{ message: { content: '# …' } }], usage: { prompt_tokens: 0, completion_tokens: 0 }, model: 'gpt-6.1-terra' }] });
 
 const glaettungUebernehmen = node({ type: 'n8n-nodes-base.code', version: 2, config: { name: 'Glättung übernehmen', parameters: { mode: 'runOnceForAllItems', language: 'javaScript', jsCode: CODE_GLAETTUNG }, position: [2640, 80] },
-  output: [{ text: '# …', glaettung: { aktiv: true, hinweis: 'Glättung übernommen', modell: 'gpt-5-mini', tokens_ein: 0, tokens_aus: 0 } }] });
+  output: [{ text: '# …', glaettung: { aktiv: true, hinweis: 'Glättung übernommen', modell: 'gpt-6.1-terra', tokens_ein: 0, tokens_aus: 0 } }] });
 
 const berichtFestlegen = node({ type: 'n8n-nodes-base.code', version: 2, config: { name: 'Bericht festlegen', onError: 'continueErrorOutput', parameters: { mode: 'runOnceForAllItems', language: 'javaScript', jsCode: CODE_BERICHT }, position: [2860, 200] },
   output: [{ text: '# …', titel: 'Wochenstand KW 42/2026', kurz: '…', projekt: 'Momentum Office', glaettung: { aktiv: false }, groesse: 1, inhalt_hash: null, notiz_titel: '…', notiz: {} }] });
@@ -208,7 +208,7 @@ const fehlertext = node({ type: 'n8n-nodes-base.code', version: 2, config: { nam
 const fehlerMelden = node({ type: 'n8n-nodes-base.httpRequest', version: 4.2, config: { name: 'Run fehlgeschlagen melden', onError: 'continueRegularOutput', parameters: { method: 'POST', url: OFFICE_API, sendBody: true, specifyBody: 'json', jsonBody: expr('{{ JSON.stringify({ token: $json.token, aktion: "run_beenden", daten: { run_id: $json.run_id, status: "fehlgeschlagen", fehler: $json.fehler } }) }}'), options: { timeout: 30000, response: { response: { fullResponse: true, neverError: true } } } }, position: [3300, 520] },
   output: [{ statusCode: 200, body: { ok: true } }] });
 
-const hinweise = sticky('## TEAM: Office-Ausführer verwaltung-status\nErster echter Ausführer des KI Office (docs/office/ARCHITEKTUR.md Abschnitt 10). Quelle: office/n8n/ausfuehrer-verwaltung-status.workflow.js.\n\n**Zugang:** Der Token des Mitglieds agent-claude wird zur Laufzeit aus team_mitglieder gelesen (Supabase-Credential). Der Rückmelde-Schlüssel aus dem Aufruf muss zu office_run_schluessel passen, sonst wird der Aufruf verworfen.\n\n**Deterministisch:** Der Wochenstand entsteht ohne Modell. „Glättung“ (gpt-5-mini) ist in „Einstellungen“ standardmäßig AUS und kostet Geld, wenn eingeschaltet.\n\n**Keine externen Aktionen.** Werkzeuge: aufgaben_lesen, notiz_speichern (Registry-Allowlist).', [], { color: 4, width: 460, height: 300, position: [0, -40] });
+const hinweise = sticky('## TEAM: Office-Ausführer verwaltung-status\nErster echter Ausführer des KI Office (docs/office/ARCHITEKTUR.md Abschnitt 10). Quelle: office/n8n/ausfuehrer-verwaltung-status.workflow.js.\n\n**Zugang:** Der Token des Mitglieds agent-claude wird zur Laufzeit aus team_mitglieder gelesen (Supabase-Credential). Der Rückmelde-Schlüssel aus dem Aufruf muss zu office_run_schluessel passen, sonst wird der Aufruf verworfen.\n\n**Deterministisch:** Der Wochenstand entsteht ohne Modell. „Glättung“ (gpt-6.1-terra) ist in „Einstellungen“ standardmäßig AUS und kostet Geld, wenn eingeschaltet.\n\n**Keine externen Aktionen.** Werkzeuge: aufgaben_lesen, notiz_speichern (Registry-Allowlist).', [], { color: 4, width: 460, height: 300, position: [0, -40] });
 
 export default workflow('team-office-ausfuehrer-verwaltung-status', 'TEAM: Office-Ausführer verwaltung-status')
   .add(hinweise)

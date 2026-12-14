@@ -134,7 +134,7 @@ export function kundenAnfrage(promptVorlage, wissen, e) {
   const system = String(promptVorlage).replace(/\{\{(\w+)\}\}/g, (m, k) => (k in ersetzen ? ersetzen[k] : m)) + '\n\n---\n\n# WISSENSBASIS\n\n' + wissen;
   const messages = [{ role: 'system', content: system }].concat(verlaufAlsChat(e.verlauf, null, 20));
   if (!messages.some(m => m.role === 'user')) messages.push({ role: 'user', content: textFuerKi(n) || 'Hallo' });
-  return { model: 'gpt-5-mini', reasoning_effort: 'low', max_completion_tokens: 2500, response_format: { type: 'json_object' }, messages };
+  return { model: 'gpt-6.1-terra', reasoning_effort: 'low', max_completion_tokens: 2500, response_format: { type: 'json_object' }, messages };
 }
 
 const PREIS = /(\d[\d.,]*\s?(€|eur\b|euro))|((€|eur)\s?\d)/i;

@@ -17,7 +17,7 @@ export class C_PortalAssistent {
 	static GEHEIM = /(passw|kennw|password|pwd|\bpw\b|token|api[\s_-]?key|secret|geheim|zugangsdaten|login\s*:|pin\s*:)/i;
 	// Wer außer Admins die Stunden aller sehen darf
 	static STUNDEN_SICHT = ['m_murat'];
-	static MODELL = { model: 'gpt-5-mini', reasoning_effort: 'low', max_completion_tokens: 2500 };
+	static MODELL = { model: 'gpt-6.1-terra', reasoning_effort: 'low', max_completion_tokens: 2500 };
 
 	static FIRMA = `GRUNDWISSEN MOMENTUM (gilt nur, wenn im Firmenwissen oben nichts Neueres steht)
 - Momentum KI Akademie: Weiterbildung zu KI und Automation, Webseite momentum-ki-akademie.de (gebaut mit Lovable), Instagram @momentumkiakademie. Die GmbH „Momentum KI Akademie“ wird gerade gegründet; die Kurse sollen über sie nach AZAV zertifiziert werden (geförderte Weiterbildung).

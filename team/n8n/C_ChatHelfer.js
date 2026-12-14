@@ -20,7 +20,7 @@ export class C_ChatHelfer {
 	static AUDIO_BYTES          = 25 * 1024 * 1024;           // Grenze der OpenAI-Transkription
 	static AUDIO_SEK            = 5 * 60;                     // Sprachnachricht im Chat: bis 5 Minuten
 	static TRANSKRIPTION_MODELL = 'gpt-4o-mini-transcribe';   // wie „TEAM: Diktat“, ca. 0,003 USD je Sprechminute
-	static KORREKTUR_MODELL     = 'gpt-5-mini';               // wie Diktat-Bereinigung und Kurs-Assistent
+	static KORREKTUR_MODELL     = 'gpt-6.1-terra';               // wie Diktat-Bereinigung und Kurs-Assistent
 	static KOSTEN_JE_MIN_USD    = 0.003;
 	// Fachwörter und Namen, damit die Transkription sie richtig schreibt
 	static WOERTERBUCH = ['Momentum KI Akademie', 'Team-Portal', 'KI Office', 'KI-Führerschein', 'Bildungsgutschein', 'QCG', 'Agentur für Arbeit', 'Twenty', 'n8n', 'Supabase', 'Hermes', 'Claude', 'Codex', 'Hermetikmarketing', 'Weiterbildung', 'WhatsApp', 'Instagram', 'Reel'];
