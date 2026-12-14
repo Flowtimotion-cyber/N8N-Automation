@@ -50,7 +50,8 @@ async function seite(vp, name, wer, vorlageAntwort) {
     r.fulfill({ status: res.status, contentType: 'application/json', body: await res.text() });
   });
   p.inbox = []; p.vorlagen = [];
-  await p.route(/webhook\/team-inbox$/, r => {
+  // team-inbox bzw. team-inbox-pg: je nach DATENBANK in docs/team/konfig.js
+  await p.route(/webhook\/team-inbox(-pg)?$/, r => {
     const b = JSON.parse(r.request().postData()); p.inbox.push(b);
     const j = b.aktion === 'liste' ? { ok: true, gespraeche: liste() } : b.aktion === 'verlauf' ? verlauf(b.daten.konversation_id) : { ok: true };
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(j) });
