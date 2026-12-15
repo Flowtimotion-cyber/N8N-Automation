@@ -209,7 +209,7 @@ test('Markierung @Vorname: neu markierte Personen (auch man selbst) bekommen ein
 	assert.equal(z.msgs[0].absender, 'm_timo');
 	assert.deepEqual(z.msgs[0].empfaenger.slice().sort(), ['m_kurt', 'm_lillien', 'm_timo']);
 	await p.waitForSelector('#msgsIco.rot');
-	assert.equal(z.msgs[0].text, '**Timo (Test)** hat Dich [hier](https://flowtimotion-cyber.github.io/N8N-Automation/team/#/notiz/n_mark) markiert.\n\nNotiz: „Planung Workshop“');
+	assert.equal(z.msgs[0].text, '**Timo (Test)** hat Dich [hier](' + S.base + '/team/#/notiz/n_mark) markiert.\n\nNotiz: „Planung Workshop“');
 	assert.equal(gespeichert.length, 1);
 	await p.close();
 
@@ -250,7 +250,8 @@ test('Markierung: erneutes Speichern mit denselben Markierungen schickt nichts, 
 	await p.waitForFunction(() => /benachrichtigt/.test(document.querySelector('#toast').textContent));
 	const z = await zustand();
 	assert.equal(z.msgs.length, 1); assert.deepEqual(z.msgs[0].empfaenger, ['m_murat']);
-	assert.match(z.msgs[0].text, /\(https:\/\/flowtimotion-cyber\.github\.io\/N8N-Automation\/team\/#\/notiz\/n_3\)/);
+	// lokal zeigt der Link auf den lokalen Server (PORTAL in docs/team/index.html), im Echtbetrieb auf KONFIG.adressen.portal
+	assert.ok(z.msgs[0].text.includes('(' + S.base + '/team/#/notiz/n_3)'), z.msgs[0].text);
 	await p.close();
 	assert.deepEqual(fehler, []);
 });

@@ -426,8 +426,10 @@ dialog.voll{width:96vw!important;max-width:96vw;height:94vh;max-height:94vh}
 .adst th button:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
 .adst td{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .adst th:first-child,.adst td:first-child{text-align:left;position:sticky;left:0;background:#fff;white-space:normal;min-width:150px;max-width:240px;overflow-wrap:anywhere}
-#wa{display:grid;grid-template-columns:320px 1fr;gap:14px;align-items:start}
-.wa-liste{background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden;max-height:calc(100vh - 220px);display:flex;flex-direction:column}
+.wa-oben{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 12px;margin-bottom:14px}.wa-oben .sub{grid-column:1/-1;margin:0}
+/* Höhe von Chat und WhatsApp: vom unteren Rand des Kopfs (--wa-oben, misst waHoehe) bis knapp über den Fensterrand */
+div.wa{--wa-h:calc(100vh - var(--wa-oben,204px) - 16px);display:grid;grid-template-columns:320px 1fr;gap:14px;align-items:start}
+.wa-liste{background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden;max-height:var(--wa-h);display:flex;flex-direction:column}
 .wa-liste .wl-kopf{padding:10px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
 .wa-liste .wl-items{overflow-y:auto}
 .wa-it{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:#fff;padding:10px 12px;cursor:pointer;font:inherit;color:inherit}
@@ -436,7 +438,7 @@ dialog.voll{width:96vw!important;max-width:96vw;height:94vh;max-height:94vh}
 .wa-it .n small{font-weight:400;color:var(--mut);font-size:12px;white-space:nowrap}
 .wa-it .l{color:var(--mut);font-size:13px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wa-it .m{display:flex;gap:4px;margin-top:5px;flex-wrap:wrap}
-.wa-chat{background:#fff;border:1px solid var(--line);border-radius:16px;display:flex;flex-direction:column;height:calc(100vh - 220px);min-height:420px;overflow:hidden}
+.wa-chat{background:#fff;border:1px solid var(--line);border-radius:16px;display:flex;flex-direction:column;height:var(--wa-h);min-height:420px;overflow:hidden}
 .wa-chat .wc-kopf{padding:10px 14px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:linear-gradient(90deg,#F4F1FD,#EEF4FF)}
 .wa-chat .wc-kopf b{font-size:15px}.wa-chat .wc-kopf .muted{font-size:12.5px}
 .wa-chat .wc-sum{padding:8px 14px;font-size:13px;color:var(--mut);border-bottom:1px solid var(--line);background:#FCFBFF}
@@ -510,12 +512,13 @@ dialog.voll{width:96vw!important;max-width:96vw;height:94vh;max-height:94vh}
 @media (max-width:600px){#ch_form{flex-wrap:wrap}#ch_form textarea{order:-1;flex:1 1 100%}#ch_form #ch_senden{margin-left:auto}.ch-dz{max-width:100%}}
 body[data-tab="chat"] #kiBtn{display:none}
 body[data-tab="whatsapp"] #kiBtn{display:none}
-@media (max-width:820px){#wa{grid-template-columns:1fr}#wa.offen .wa-liste{display:none}#wa:not(.offen) .wa-chat{display:none}.wa-zurueck{display:inline-flex}.wa-chat{height:calc(100vh - 170px)}}
+@media (max-width:820px){div.wa{grid-template-columns:1fr}div.wa.offen .wa-liste{display:none}div.wa:not(.offen) .wa-chat{display:none}.wa-zurueck{display:inline-flex}}
+@media (max-width:480px){#ch_zur+span{flex-basis:100%!important}}
 </style></head>
 <body>
 <div id="app"><div class="loading">Lade Team-Portal …</div></div>
 <!-- Konfiguration (n8n-Webhooks, Supabase, Adressen, Einstellungen). Nach Änderungen an konfig.js die Versionsnummer erhöhen. -->
-<script src="konfig.js?v=16"></script>
+<script src="konfig.js?v=17"></script>
 <!-- Meldungen (Hinweise, Warnungen, Fehler). Nach Änderungen an C_Meldung.js die Versionsnummer erhöhen. -->
 <script src="C_Meldung.js?v=2"></script>
 <dialog id="dlg"><div class="dlg" id="dlgInner"></div></dialog>
@@ -2182,12 +2185,20 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 		CH.listeTimer = setInterval(() => { if (document.visibilityState === 'visible') chatLaden(true); }, CHAT_LISTE_TAKT_MS);
 	}
 
+	// Abstand von Chat bzw. WhatsApp zum Seitenanfang messen: Der Kopf darüber ist je nach Fensterbreite verschieden hoch
+	function waHoehe() {
+		const el = $('div.wa'); if (!el) return;
+		el.style.setProperty('--wa-oben', Math.round(el.getBoundingClientRect().top + window.scrollY) + 'px');
+	}
+	window.addEventListener('resize', waHoehe);
 	function vChat() {
-		$('#main').innerHTML = '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap"><div><h1>Chat</h1><p class="sub">Gruppen-, Direkt- und Projekt-Chats. Nur wer im Chat ist, sieht ihn. Mit <b>@Vorname</b> markierst du jemanden.</p></div>' +
-			'<span style="display:flex;gap:8px"><button class="btn sec" id="ch_neuLaden" title="Neu laden">↻</button><button class="btn" id="ch_neu">+ Neuer Chat</button></span></div>' +
+		$('#main').innerHTML = '<div class="wa-oben"><h1>Chat</h1>' +
+			'<span style="display:flex;gap:8px"><button class="btn sec" id="ch_neuLaden" title="Neu laden">↻</button><button class="btn" id="ch_neu">+ Neuer Chat</button></span>' +
+			'<p class="sub">Gruppen-, Direkt- und Projekt-Chats. Nur wer im Chat ist, sieht ihn. Mit <b>@Vorname</b> markierst du jemanden.</p></div>' +
 			'<div class="wa' + (CH.offen ? ' offen' : '') + '" id="ch"><div class="wa-liste" id="ch_liste"></div><div class="wa-chat" id="ch_chat"></div></div>';
 		$('#ch_neu').onclick = () => chNeuDialog();
 		$('#ch_neuLaden').onclick = () => { chatLaden(); if (CH.offen) chVerlaufLaden(CH.offen, true); };
+		waHoehe();
 		chListeZeigen(); chChatZeigen();
 		if (!CH.liste) chatLaden();
 		if (CH.offen) chVerlaufLaden(CH.offen, true);
@@ -2509,7 +2520,7 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 				((n.whatsapp || []).length ? '<span title="Per WhatsApp benachrichtigt: ' + esc((n.whatsapp || []).map(x => mitglied(x).name).join(', ')) + '">📲</span> ' : '') + esc(isNaN(d) ? '' : d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })) + '</span></div>';
 		}).join('');
 		const offeneA = c.projekt ? D.aufgaben.filter(a => a.projekt === c.projekt && a.status !== 'Erledigt').sort(sortAufgaben) : [];
-		el.innerHTML = '<div class="wc-kopf"><button type="button" class="btn ghost wa-zurueck" id="ch_zur">‹ Chats</button><span style="flex:1;min-width:0"><b>' + chArtSymbol(c) + ' ' + esc(chTitel(c)) + '</b> ' +
+		el.innerHTML = '<div class="wc-kopf"><button type="button" class="btn sec wa-zurueck" id="ch_zur">‹ Zur Chat-Liste</button><span style="flex:1;min-width:0"><b>' + chArtSymbol(c) + ' ' + esc(chTitel(c)) + '</b> ' +
 			'<span class="muted">' + esc((c.mitglieder || []).map(x => x === D.ich.mitglied_id ? 'du' : (mitglied(x).name || '').split(' ')[0]).join(', ')) + '</span></span>' +
 			(c.projekt ? '<span class="chip"><i class="pdot" style="background:' + esc(projektFarbe(c.projekt)) + '"></i>' + esc(c.projekt) + '</span>' : '') +
 			'<button type="button" class="btn ghost" id="ch_einst" title="Personen, Projekt, KI-Zugriff">⚙ Einstellungen</button></div>' +
@@ -2746,10 +2757,12 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 	}
 	function vWhatsapp() {
 		if (!darfVertrieb()) { $('#main').innerHTML = '<div class="card"><p>Die WhatsApp-Inbox sehen Timo, die Dozenten und das Vertriebsteam.</p></div>'; return; }
-		$('#main').innerHTML = '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap"><div><h1>WhatsApp</h1><p class="sub">Alle Gespräche mit HermetikFlow (+49 177 3051079). Antwortest du hier, pausiert der Bot in diesem Gespräch.</p></div>' +
-			'<button class="btn sec" id="wa_neu" title="Neu laden">↻</button></div>' +
+		$('#main').innerHTML = '<div class="wa-oben"><h1>WhatsApp</h1>' +
+			'<button class="btn sec" id="wa_neu" title="Neu laden">↻</button>' +
+			'<p class="sub">Alle Gespräche mit HermetikFlow (+49 177 3051079). Antwortest du hier, pausiert der Bot in diesem Gespräch.</p></div>' +
 			'<div class="wa' + (WA.offen ? ' offen' : '') + '" id="wa"><div class="wa-liste" id="wa_liste"></div><div class="wa-chat" id="wa_chat"></div></div>';
 		$('#wa_neu').onclick = () => { waLaden(); if (WA.offen) waOeffnen(WA.offen, true); };
+		waHoehe();
 		waListeZeigen(); waChatZeigen();
 		if (!WA.liste && !WA.laedt) waLaden();
 		waTakt();
