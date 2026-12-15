@@ -14,7 +14,7 @@
 			"main": [
 				[
 					{
-						"node": "Setup-Assistent",
+						"node": "Teilnehmer-Angaben lesen",
 						"type": "main",
 						"index": 0
 					}
@@ -86,6 +86,17 @@
 					}
 				]
 			]
+		},
+		"Teilnehmer-Angaben lesen": {
+			"main": [
+				[
+					{
+						"node": "Setup-Assistent",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
 		}
 	},
 	"nodes": [
@@ -113,12 +124,26 @@
 			"webhookId": "55498f00-289d-43ca-899e-f23fbf4c0d69"
 		},
 		{
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "// Angaben zum Teilnehmer (metadata) immer als Objekt weitergeben. Ohne Bild schickt der Chat JSON, metadata ist ein Objekt;\n// mit Bild schickt er ein Formular (multipart/form-data), und metadata kommt als JSON-Text an. Ohne Umwandlung blieben\n// Teilnehmer-ID, Name, Kurs und Schritt leer, und „Meine Kursdaten löschen“ fände die Zeile nicht (Befund 15.12.2026).\n// Bilder (binary) gehen unverändert weiter.\nconst objekt = m => {\n\tif (typeof m === 'string') {\n\t\ttry { m = JSON.parse(m); } catch (e) { m = null; }\n\t}\n\treturn m && typeof m === 'object' && !Array.isArray(m) ? m : {};\n};\nreturn $input.all().map(i => ({ ...i, json: { ...i.json, metadata: objekt(i.json.metadata) } }));"
+			},
+			"id": "fde6a305-4ea9-448d-afa4-9aaaf98c633c",
+			"name": "Teilnehmer-Angaben lesen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				224,
+				300
+			]
+		},
+		{
 			"id": "24630e21-dfd7-4e60-ab6a-7285b85780db",
 			"name": "Setup-Assistent",
 			"type": "@n8n/n8n-nodes-langchain.agent",
 			"typeVersion": 3.1,
 			"position": [
-				300,
+				524,
 				300
 			],
 			"parameters": {
@@ -137,7 +162,7 @@
 			"type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
 			"typeVersion": 1.3,
 			"position": [
-				200,
+				424,
 				520
 			],
 			"parameters": {
@@ -163,7 +188,7 @@
 			"type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
 			"typeVersion": 1.4,
 			"position": [
-				380,
+				604,
 				520
 			],
 			"parameters": {
@@ -177,7 +202,7 @@
 			"type": "n8n-nodes-base.dataTable",
 			"typeVersion": 1.1,
 			"position": [
-				600,
+				824,
 				300
 			],
 			"parameters": {
@@ -188,12 +213,12 @@
 					"value": {
 						"antwort": "={{ String($json.output || '').slice(0, 8000) }}",
 						"frage": "={{ String($('Chat aus der Kursseite').item.json.chatInput || '').slice(0, 4000) }}",
-						"kurs": "={{ String($('Chat aus der Kursseite').item.json.metadata?.kurs || '').slice(0, 40) }}",
+						"kurs": "={{ String($('Teilnehmer-Angaben lesen').item.json.metadata?.kurs || '').slice(0, 40) }}",
 						"mit_bild": "={{ Object.keys($('Chat aus der Kursseite').item.binary || {}).length > 0 }}",
-						"name": "={{ String($('Chat aus der Kursseite').item.json.metadata?.name || '').slice(0, 80) }}",
-						"schritt": "={{ String($('Chat aus der Kursseite').item.json.metadata?.schritt || '').slice(0, 120) }}",
+						"name": "={{ String($('Teilnehmer-Angaben lesen').item.json.metadata?.name || '').slice(0, 80) }}",
+						"schritt": "={{ String($('Teilnehmer-Angaben lesen').item.json.metadata?.schritt || '').slice(0, 120) }}",
 						"session_id": "={{ $('Chat aus der Kursseite').item.json.sessionId }}",
-						"teilnehmer_id": "={{ String($('Chat aus der Kursseite').item.json.metadata?.teilnehmer_id || '').slice(0, 64) }}",
+						"teilnehmer_id": "={{ String($('Teilnehmer-Angaben lesen').item.json.metadata?.teilnehmer_id || '').slice(0, 64) }}",
 						"zeitpunkt": "={{ $now.toISO() }}"
 					}
 				},
@@ -214,7 +239,7 @@
 			"type": "n8n-nodes-base.set",
 			"typeVersion": 3.4,
 			"position": [
-				840,
+				1064,
 				300
 			],
 			"parameters": {
@@ -239,7 +264,7 @@
 			"type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
 			"typeVersion": 1.3,
 			"position": [
-				560,
+				784,
 				520
 			],
 			"parameters": {
@@ -269,7 +294,7 @@
 			"type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
 			"typeVersion": 1.2,
 			"position": [
-				560,
+				784,
 				700
 			],
 			"parameters": {

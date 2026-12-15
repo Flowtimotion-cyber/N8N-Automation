@@ -5,6 +5,7 @@
 // Start: npm run team:bauen-kurs-wissen   → team/n8n/out/<name>.<variante>.workflow.json zum Import
 //
 // Quelle: die Live-Fassungen aus n8n, wörtlich gesichert als team/n8n/<name>.supabase.vorlage.json (bis 09.12.2026 gab es sie nur in n8n).
+// Seither geändert: kurs-setup-assistent hat den Knoten „Teilnehmer-Angaben lesen“ (15.12.2026, Angaben zum Teilnehmer auch bei Nachrichten mit Bild).
 // Die Tabelle kurs_wissen ist nur ein Suchindex über öffentliche Doku (n8n, Claude Code, Codex), den der Sonntagslauf jede Woche neu
 // erzeugt. Darum wird sie beim Umzug nicht kopiert, sondern in PostgreSQL neu eingelesen (Erweiterung pgvector, siehe
 // team/server/PG-DATENBANK-EINRICHTEN.md).

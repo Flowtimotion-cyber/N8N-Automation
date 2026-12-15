@@ -1291,10 +1291,26 @@ die Supabase-Originale bleiben wie sie sind (siehe „Social-Hintergrund offen�
 
 - [ ] **χ0** (Claude, sobald Supabase erreichbar ist) Schema in Supabase gegen den Branch prüfen. Seit `main` neu: `supabase/team_social_uploads_teilen.sql`
   und danach `supabase/team_social_medien.sql` (beide „kann gefahrlos mehrfach laufen“); falls sie fehlen, im Supabase-SQL-Editor ausführen.
-- [ ] **χ1** Kurt: die 30 Workflows einspielen wie oben (Reihenfolge beliebig, die IDs bleiben gleich). Davor `npm run team:datenbank-wahl -- zeigen`
+- [x] **χ1** Kurt: die 30 Workflows einspielen wie oben (Reihenfolge beliebig, die IDs bleiben gleich). Davor `npm run team:datenbank-wahl -- zeigen`
   → „n8n: postgre   konfig.js: postgre“.
-- [ ] **χ2** (Claude per n8n-API) alle 30: Weiche vorhanden („Datenbank-Wahl lesen“), `gpt-5-mini` kommt nicht mehr vor, Settings wie in der Tabelle,
+  ✔ 15.12.: alle 30 eingespielt. **Befund:** Bei 8 (Nr. 1, 2, 3, 6, 7, 12, 13, 14) hießen Knoten nach dem ersten Import „…1“ (z. B.
+  „Chat-API1“), vermutlich weil die alten Knoten noch auf der Fläche lagen. Der Code sucht die alten Namen und wäre bei `supabase`
+  abgebrochen. Neu importiert, jetzt ok. Darum vor jedem Import die Fläche leeren: [Strg+A], [Entf], dann „Import from File…“.
+- [x] **χ2** (Claude per n8n-API) alle 30: Weiche vorhanden („Datenbank-Wahl lesen“), `gpt-5-mini` kommt nicht mehr vor, Settings wie in der Tabelle,
   Veröffentlichungsstand wie bisher, IDs unverändert.
+  ✔ 15.12.: alle 30 ok, Knoten, Code und Zugänge wie in den gebauten Dateien. Ohne eigene Weiche, so gebaut: Nr. 4 (Workflow B, wird nur von
+  Workflow A aufgerufen, der die Weiche hat) und Nr. 15 (Bot-Wissen, nur Handstart; schreibt unabhängig von der Wahl nach Supabase).
+  Nr. 2, 6, 7, 8, 22 und 25 stehen auf „nicht speichern“ (wie vorher, die Tabelle zeigt dort „–“). Nr. 5: n8n verwirft beim Import die
+  Optionen für Datei-Upload und `reasoningEffort` (PostgreSQL-Fassung ebenso). Screenshot im Kurs-Chat geht trotzdem: 15.12. mit der
+  PostgreSQL-Fassung getestet (Lauf 218889), Bild richtig beschrieben.
+  **Befund:** Bei Nachrichten mit Bild kommt `metadata` als Text statt als Objekt an. In Kurs_Chatfragen bleiben dann teilnehmer_id,
+  name, kurs und schritt leer, der Assistent kennt den Kurs nicht, und „Meine Kursdaten löschen“ (sucht nach teilnehmer_id) findet die Zeile
+  nicht. Betrifft beide Fassungen; die Ausdrücke standen schon in der Sicherung vom 09.12. so.
+  Korrigiert mit dem neuen Knoten „Teilnehmer-Angaben lesen“ (`npm run test:team:kurs-wissen` grün); wirkt nach dem Import:
+- [x] **χ2b** Kurt: `kurs-setup-assistent.supabase` (YTwDOUFSkeNnZ7DW) und `…postgre` (Dwsv77kpwgloqaqR) neu importieren, im Kurs-Chat eine Frage
+  ohne und eine mit Bild stellen; in Kurs_Chatfragen die Zeilen 14 und 65 löschen. Claude prüft: beide neuen Zeilen mit teilnehmer_id, name, kurs, schritt.
+  ✔ 15.12.: beide Fassungen richtig eingespielt; PostgreSQL-Fassung mit Bild (Lauf 219068) und ohne Bild (219070) grün, beide Zeilen vollständig.
+  Die Supabase-Fassung wird in χ3 mitgetestet (Kurs-Chat auch mit Bild).
 - [ ] **χ3** Auf Supabase umstellen (erst wenn Supabase erreichbar ist): in `docs/team/konfig.js` `DATENBANK = 'supabase'`, dann
   `npm run team:datenbank-wahl` → „n8n: postgre → supabase“. Portal lokal neu laden, Kurztest je Bereich: Anmelden, Aufgaben, Chat (Nachricht +
   Anhang), Notiz, Social Media, Vertrieb, Kurs, Webseiten, Diktat, Portal-Assistent, „KI korrigieren“, Kurs-Chat über den TesterProxy.

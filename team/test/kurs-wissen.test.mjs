@@ -125,6 +125,27 @@ test('Weiche: nur die gewählte Variante läuft weiter', () => {
 	assert.deepEqual(weicheLaufen(teil, 'postgre', { 'Teil empfangen': auftrag }), []);
 });
 
+test('Setup-Assistent: Teilnehmer-Angaben kommen mit und ohne Bild an', () => {
+	const NAME = 'Teilnehmer-Angaben lesen';
+	const angaben = { teilnehmer_id: 't_1', name: 'Test', kurs: 'Modul 1.1', schritt: 'Level 1' };
+	for (const kennung of VARIANTEN) {
+		const wf = bauen('assistent', kennung);
+		assert.deepEqual(ziele(wf, PRUEFEN), [NAME]);
+		assert.deepEqual(ziele(wf, NAME), ['Setup-Assistent']);
+		const lesen = item => JSON.parse(JSON.stringify(vm.runInNewContext('(function () {\n' + knoten(wf, NAME).parameters.jsCode + '\n})()', { $input: { all: () => [item] } })))[0];
+		// ohne Bild: Objekt; mit Bild (Formular): JSON-Text, das Bild bleibt erhalten
+		const ohne = { json: { chatInput: 'Hallo', sessionId: 's1', metadata: angaben }, pairedItem: { item: 0 } };
+		assert.deepEqual(lesen(ohne), ohne);
+		const bild = { data0: { mimeType: 'image/png', id: 'x' } };
+		assert.deepEqual(lesen({ ...ohne, json: { ...ohne.json, metadata: JSON.stringify(angaben) }, binary: bild }), { ...ohne, binary: bild });
+		// fehlt oder ist unbrauchbar: leeres Objekt statt Abbruch
+		for (const m of [undefined, null, '', 'kaputt{', '[1]', '"text"', 7]) assert.deepEqual(lesen({ json: { chatInput: 'Hallo', metadata: m } }).json, { chatInput: 'Hallo', metadata: {} });
+		// gespeichert wird aus dem neuen Knoten, nicht aus dem Auslöser
+		const werte = knoten(wf, 'Frage speichern').parameters.columns.value;
+		for (const k of Object.keys(angaben)) assert.ok(werte[k].includes("$('" + NAME + "').item.json.metadata?." + k), k);
+	}
+});
+
 test('konfig.js und Kursseiten: Chat-Adresse je Variante', () => {
 	const konfig = repo('docs/team/konfig.js');
 	for (const kennung of VARIANTEN) {
