@@ -62,7 +62,8 @@ function teamPortalKonfig() {
 	// Für jede Variante gibt es einen eigenen n8n-Workflow (gebaut von team/n8n/bauen.mjs bzw. bauen-social.mjs); das Portal spricht nur
 	// den hier gewählten an. Zur Variante 'postgre' gehört beim Social-Bereich der eigene Medienspeicher (S3) statt Supabase-Storage.
 	// Ist dessen Workflow in n8n nicht eingerichtet, zeigt das Portal eine Fehlermeldung und stoppt.
-	const DATENBANK = 'supabase'; // 'postgre';
+//	const DATENBANK = 'supabase'; // using Supabase
+	const DATENBANK = 'postgre';	// using PostgreSQL
 	// Eigene PostgreSQL-Datenbank (Variante 'postgre'). Alle Postgres-Knoten aller Workflows benutzen EIN n8n-Credential (zugang);
 	// die Generatoren (team/n8n/bauen.mjs, bauen-social.mjs, C_DataBaseKnoten.mjs) tragen es ein.
 	// Umschalten auf eine andere Datenbank: in n8n im Credential „Postgres account“ das Feld Database ändern (gilt sofort für alle
@@ -73,7 +74,7 @@ function teamPortalKonfig() {
 	//   portal       Echtbetrieb (nach dem Umzug der Daten aus Supabase)
 	// Sollen später zwei Datenbanken gleichzeitig laufen (Echtbetrieb und Test), braucht es ein zweites Credential und eigene Testkopien
 	// der Workflows; dann hier „zugang“ je Bau angeben.
-	const POSTGRE = { datenbank: 'portal_dev', zugang: 'Postgres account' };
+	const POSTGRE = { datenbank: 'portal', zugang: 'Postgres account' };
 	const PORTAL_API = {
 		supabase: { name: 'Supabase',   url: N8N_WEBHOOK_BASIS + 'team-api-v2',    workflow: 'TEAM: Portal-API v2 (Supabase, Agenten)',   id: 'kMuDaDmT9rCN5Vs2' },
 		postgre:  { name: 'PostgreSQL (' + POSTGRE.datenbank + ')', url: N8N_WEBHOOK_BASIS + 'team-api-v2-pg', workflow: 'TEAM: Portal-API v2 (PostgreSQL, Agenten)', id: '' }
