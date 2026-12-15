@@ -1,10 +1,10 @@
 {
 	"id": "ErURqDdsVzuEF8ab",
 	"name": "Klassenbuch Teams – Themen & Zusammenfassung (Kurs Dez 2026)",
-	"active": false,
+	"active": true,
 	"isArchived": false,
-	"versionId": "485af192-66ec-4256-bffb-f127a022d61f",
-	"updatedAt": "2026-12-07T20:56:41.147Z",
+	"versionId": "7bf598a8-984a-406a-9eb7-c21d8f5310de",
+	"updatedAt": "2026-12-15T09:10:52.185Z",
 	"tags": [],
 	"settings": {
 		"executionOrder": "v1",
@@ -12,18 +12,11 @@
 		"timezone": "Europe/Berlin",
 		"errorWorkflow": "pka7MaqDJwuhjHpY",
 		"saveManualExecutions": true,
-		"saveDataSuccessExecution": "all"
+		"saveDataSuccessExecution": "all",
+		"binaryMode": "separate"
 	},
 	"nodes": [
 		{
-			"id": "6559ef35-092d-4b84-8cf4-4a7d906255f7",
-			"name": "Freitag 17:30",
-			"type": "n8n-nodes-base.scheduleTrigger",
-			"typeVersion": 1.3,
-			"position": [
-				0,
-				112
-			],
 			"parameters": {
 				"rule": {
 					"interval": [
@@ -37,19 +30,18 @@
 						}
 					]
 				}
-			}
+			},
+			"id": "6559ef35-092d-4b84-8cf4-4a7d906255f7",
+			"name": "Freitag 17:30",
+			"type": "n8n-nodes-base.scheduleTrigger",
+			"typeVersion": 1.3,
+			"position": [
+				0,
+				112
+			]
 		},
 		{
-			"id": "318608ca-f764-4931-8dc6-fa022660a4fb",
-			"name": "Konfiguration",
-			"type": "n8n-nodes-base.set",
-			"typeVersion": 3.4,
-			"position": [
-				224,
-				208
-			],
 			"parameters": {
-				"mode": "manual",
 				"assignments": {
 					"assignments": [
 						{
@@ -62,7 +54,7 @@
 							"id": "url",
 							"name": "joinWebUrl",
 							"type": "string",
-							"value": ""
+							"value": "https://teams.microsoft.com/meet/317018234356156?p=tdUPdyFfAQ8rpsChjT"
 						},
 						{
 							"id": "von",
@@ -86,14 +78,23 @@
 							"id": "ign",
 							"name": "ignorieren",
 							"type": "string",
-							"value": "Timo Merz"
+							"value": "Timo Merz, Meral Celik, Lillien Longin"
 						}
 					]
 				},
 				"options": {}
-			}
+			},
+			"id": "318608ca-f764-4931-8dc6-fa022660a4fb",
+			"name": "Konfiguration",
+			"type": "n8n-nodes-base.set",
+			"typeVersion": 3.4,
+			"position": [
+				224,
+				208
+			]
 		},
 		{
+			"parameters": {},
 			"id": "241d3f99-8d0b-423c-b200-9317837cfeeb",
 			"name": "Manuell",
 			"type": "n8n-nodes-base.manualTrigger",
@@ -101,10 +102,12 @@
 			"position": [
 				0,
 				304
-			],
-			"parameters": {}
+			]
 		},
 		{
+			"parameters": {
+				"jsCode": "// Claude Code 07.12.2026: Bricht ab, solange Organisator oder Teams-Link fehlen. Schreibt nichts.\nconst c=$input.first().json;\nconst fehlt=[];\nif(!String(c.organizerId||'').trim()) fehlt.push('organizerId (Entra-Objekt-ID des Kurs-Organisators)');\nif(!String(c.joinWebUrl||'').trim()) fehlt.push('joinWebUrl (Teams-Link der Kurs-Serie)');\nif(fehlt.length) throw new Error('Konfiguration unvollständig: '+fehlt.join(', ')+'. Es wurde NICHTS ins Klassenbuch geschrieben.');\nreturn [{json:c}];"
+			},
 			"id": "c66d3817-04ac-49da-91ed-9f3f41e82903",
 			"name": "Konfiguration prüfen",
 			"type": "n8n-nodes-base.code",
@@ -112,20 +115,9 @@
 			"position": [
 				448,
 				208
-			],
-			"parameters": {
-				"jsCode": "// Claude Code 07.12.2026: Bricht ab, solange Organisator oder Teams-Link fehlen. Schreibt nichts.\nconst c=$input.first().json;\nconst fehlt=[];\nif(!String(c.organizerId||'').trim()) fehlt.push('organizerId (Entra-Objekt-ID des Kurs-Organisators)');\nif(!String(c.joinWebUrl||'').trim()) fehlt.push('joinWebUrl (Teams-Link der Kurs-Serie)');\nif(fehlt.length) throw new Error('Konfiguration unvollständig: '+fehlt.join(', ')+'. Es wurde NICHTS ins Klassenbuch geschrieben.');\nreturn [{json:c}];"
-			}
+			]
 		},
 		{
-			"id": "408e8a85-6912-48a2-87e2-ae9b1c398953",
-			"name": "Teilnehmer-Liste lesen",
-			"type": "n8n-nodes-base.notion",
-			"typeVersion": 3,
-			"position": [
-				672,
-				208
-			],
 			"parameters": {
 				"resource": "databasePage",
 				"operation": "getAll",
@@ -137,6 +129,14 @@
 				"returnAll": true,
 				"options": {}
 			},
+			"id": "408e8a85-6912-48a2-87e2-ae9b1c398953",
+			"name": "Teilnehmer-Liste lesen",
+			"type": "n8n-nodes-base.notion",
+			"typeVersion": 3,
+			"position": [
+				672,
+				208
+			],
 			"credentials": {
 				"notionApi": {
 					"id": "DfG1Stn3CzVxMVrg",
@@ -145,14 +145,6 @@
 			}
 		},
 		{
-			"id": "cc1f0b1c-e701-47b2-b26b-d100e8fb58b4",
-			"name": "Klassenbuch lesen",
-			"type": "n8n-nodes-base.notion",
-			"typeVersion": 3,
-			"position": [
-				896,
-				208
-			],
 			"parameters": {
 				"resource": "databasePage",
 				"operation": "getAll",
@@ -164,15 +156,38 @@
 				"returnAll": true,
 				"options": {}
 			},
+			"id": "cc1f0b1c-e701-47b2-b26b-d100e8fb58b4",
+			"name": "Klassenbuch lesen",
+			"type": "n8n-nodes-base.notion",
+			"typeVersion": 3,
+			"position": [
+				896,
+				208
+			],
+			"executeOnce": true,
 			"credentials": {
 				"notionApi": {
 					"id": "DfG1Stn3CzVxMVrg",
 					"name": "Notion account"
 				}
-			},
-			"executeOnce": true
+			}
 		},
 		{
+			"parameters": {
+				"url": "=https://graph.microsoft.com/v1.0/users/{{ $('Konfiguration prüfen').first().json.organizerId }}/onlineMeetings",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "oAuth2Api",
+				"sendQuery": true,
+				"queryParameters": {
+					"parameters": [
+						{
+							"name": "$filter",
+							"value": "={{ (u => /\\/meet\\/([0-9]+)/.test(u) ? \"joinMeetingIdSettings/joinMeetingId eq '\" + u.match(/\\/meet\\/([0-9]+)/)[1] + \"'\" : \"JoinWebUrl eq '\" + u + \"'\")($('Konfiguration prüfen').first().json.joinWebUrl) }}"
+						}
+					]
+				},
+				"options": {}
+			},
 			"id": "1df839b8-b161-4b10-8efe-dbe9f3c34aec",
 			"name": "Kurs-Besprechung finden",
 			"type": "n8n-nodes-base.httpRequest",
@@ -181,26 +196,18 @@
 				1120,
 				208
 			],
-			"parameters": {
-				"method": "GET",
-				"url": "=https://graph.microsoft.com/v1.0/users/{{ $('Konfiguration prüfen').first().json.organizerId }}/onlineMeetings",
-				"authentication": "genericCredentialType",
-				"genericAuthType": "oAuth2Api",
-				"sendQuery": true,
-				"specifyQuery": "keypair",
-				"queryParameters": {
-					"parameters": [
-						{
-							"name": "$filter",
-							"value": "=JoinWebUrl eq '{{ $('Konfiguration prüfen').first().json.joinWebUrl }}'"
-						}
-					]
-				},
-				"options": {}
-			},
-			"executeOnce": true
+			"executeOnce": true,
+			"credentials": {
+				"oAuth2Api": {
+					"id": "b4Yvwqksz4EcNysB",
+					"name": "Microsoft Graph – Tempakademie (App)"
+				}
+			}
 		},
 		{
+			"parameters": {
+				"jsCode": "// Claude Code 07.12.2026: Genau eine Besprechung zum Teams-Link erwartet, sonst Abbruch ohne Schreiben.\nconst liste=($input.first().json.value)||[];\nif(liste.length!==1) throw new Error('Zum Teams-Link wurden '+liste.length+' Besprechungen gefunden (erwartet: 1). Link und Organisator in \"Konfiguration\" prüfen. Es wurde NICHTS geschrieben.');\nconst c=$('Konfiguration prüfen').first().json;\nreturn [{json:{meetingId:liste[0].id, organizerId:c.organizerId}}];"
+			},
 			"id": "41af47f4-ddcf-4168-aec9-1127c4ba13e9",
 			"name": "Meeting-ID prüfen",
 			"type": "n8n-nodes-base.code",
@@ -208,22 +215,10 @@
 			"position": [
 				1344,
 				208
-			],
-			"parameters": {
-				"jsCode": "// Claude Code 07.12.2026: Genau eine Besprechung zum Teams-Link erwartet, sonst Abbruch ohne Schreiben.\nconst liste=($input.first().json.value)||[];\nif(liste.length!==1) throw new Error('Zum Teams-Link wurden '+liste.length+' Besprechungen gefunden (erwartet: 1). Link und Organisator in \"Konfiguration\" prüfen. Es wurde NICHTS geschrieben.');\nconst c=$('Konfiguration prüfen').first().json;\nreturn [{json:{meetingId:liste[0].id, organizerId:c.organizerId}}];"
-			}
+			]
 		},
 		{
-			"id": "90af0cf9-22da-4c6f-a015-10612aa18152",
-			"name": "Transkripte holen",
-			"type": "n8n-nodes-base.httpRequest",
-			"typeVersion": 4.4,
-			"position": [
-				1568,
-				208
-			],
 			"parameters": {
-				"method": "GET",
 				"url": "=https://graph.microsoft.com/v1.0/users/{{ $json.organizerId }}/onlineMeetings/{{ $json.meetingId }}/transcripts",
 				"authentication": "genericCredentialType",
 				"genericAuthType": "oAuth2Api",
@@ -239,9 +234,26 @@
 						}
 					}
 				}
+			},
+			"id": "90af0cf9-22da-4c6f-a015-10612aa18152",
+			"name": "Transkripte holen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.4,
+			"position": [
+				1568,
+				208
+			],
+			"credentials": {
+				"oAuth2Api": {
+					"id": "b4Yvwqksz4EcNysB",
+					"name": "Microsoft Graph – Tempakademie (App)"
+				}
 			}
 		},
 		{
+			"parameters": {
+				"jsCode": "// Claude Code 07.12.2026: Je Kurstag das längste Teams-Transkript wählen. Nur Tage mit Klassenbuch-Zeile und leerem Thema (spart KI-Kosten).\n// Tage mit leerem Thema ohne Transkript -> Hinweis an Timo (kein Fehler).\n// 14.12.2026 (Timo: kleine Telegram-Info nach jedem Lauf): Kopfzeile mit KW; ist nichts zu tun, kommt trotzdem eine kurze Meldung. Ohne Namen und Uhrzeiten.\nconst NL=String.fromCharCode(10);\nfunction flatKey(k){ return 'property_'+k.toString().toLowerCase().replace(/[^a-z0-9äöüß]+/g,'_'); }\nfunction getVal(o,k){ const fk=flatKey(k); let v=(o[k]!==undefined&&o[k]!==null)?o[k]:o[fk]; if(v&&typeof v==='object'){ if(v.start)return v.start; if(Array.isArray(v))return v.map(x=>(x&&(x.plain_text||x.name))||'').join(', '); if(v.name)return v.name; } if(v===undefined){ const p=(o.properties||{})[k]; if(p&&p.type==='rich_text') return (p.rich_text||[]).map(t=>t.plain_text).join(''); if(p&&p.type==='date') return p.date?p.date.start:''; } return v; }\nconst c=$('Konfiguration prüfen').first().json;\nconst m=$('Meeting-ID prüfen').first().json;\nconst kw=DateTime.fromISO(c.bis,{zone:'Europe/Berlin'}).weekNumber;\nconst kopf='📘 Themen & Zusammenfassung KW '+kw+' (Teams-Kurs)';\nconst pageByDate={};\nfor(const it of $('Klassenbuch lesen').all()){ const o=it.json; let dv=getVal(o,'Datum'); if(!dv)continue; dv=String(dv).slice(0,10); let id=o.id||''; if(!id&&o.url){ const p=String(o.url).split('-'); id=p[p.length-1]; } const thema=(getVal(o,'Thema')||'').toString().trim(); pageByDate[dv]={id, themaFilled: thema.length>0}; }\nconst alle=[]; for(const it of $input.all()){ for(const t of (it.json.value||[])) alle.push(t); }\nconst best={}; let imZeitraum=0;\nfor(const t of alle){ if(!t.createdDateTime) continue; const d=DateTime.fromISO(t.createdDateTime,{zone:'utc'}).setZone('Europe/Berlin').toFormat('yyyy-MM-dd'); if(d<c.von||d>c.bis) continue; imZeitraum++; const dur=t.endDateTime?(new Date(t.endDateTime).getTime()-new Date(t.createdDateTime).getTime()):0; if(!best[d]||dur>best[d].dur) best[d]={id:t.id,dur}; }\nconst out=[];\nfor(const d of Object.keys(best).sort()){ const pg=pageByDate[d]; if(!pg||!pg.id||pg.themaFilled) continue; out.push({json:{aktion:'laden', datum:d, transcriptId:best[d].id, existing_page_id:pg.id, organizerId:m.organizerId, meetingId:m.meetingId}}); }\nconst fmt=d=>d.slice(8,10)+'.'+d.slice(5,7)+'.';\nconst fehlend=Object.keys(pageByDate).filter(d=>d>=c.von&&d<=c.bis&&!pageByDate[d].themaFilled&&!best[d]).sort();\nif(fehlend.length>0){\n  let text=kopf+NL+'Kein Teams-Transkript für: '+fehlend.map(fmt).join(', ')+NL+'Dort ist das Thema noch leer – bitte von Hand eintragen.'+NL+(out.length? out.length+' Kurstag(e) werden aus Transkripten gefüllt.'+NL:'')+'Teams-Transkripte im Zeitraum '+fmt(c.von)+'–'+fmt(c.bis)+': '+imZeitraum;\n  if(imZeitraum===0) text+=NL+'Prüfen: Läuft im Kurs-Termin die Transkription, und ist der Graph-Zugriff auf Transkripte im Teams Admin Center freigeschaltet?';\n  out.push({json:{aktion:'hinweis', text, fehlend, geplant:out.length, transkripte:imZeitraum}});\n}\nif(out.length===0) out.push({json:{aktion:'hinweis', text:kopf+': nichts offen. Alle Kurstage im Zeitraum '+fmt(c.von)+'–'+fmt(c.bis)+' haben schon ein Thema (Transkripte: '+imZeitraum+').', fehlend:[], geplant:0, transkripte:imZeitraum}});\nreturn out;"
+			},
 			"id": "5a98d331-113f-4dbd-b0d9-b7acd9f49735",
 			"name": "Tage planen",
 			"type": "n8n-nodes-base.code",
@@ -249,26 +261,16 @@
 			"position": [
 				1792,
 				208
-			],
-			"parameters": {
-				"jsCode": "// Claude Code 07.12.2026: Je Kurstag das längste Teams-Transkript wählen. Nur Tage mit Klassenbuch-Zeile und leerem Thema (spart KI-Kosten).\n// Tage mit leerem Thema ohne Transkript -> Hinweis an Timo (kein Fehler).\nconst NL=String.fromCharCode(10);\nfunction flatKey(k){ return 'property_'+k.toString().toLowerCase().replace(/[^a-z0-9äöüß]+/g,'_'); }\nfunction getVal(o,k){ const fk=flatKey(k); let v=(o[k]!==undefined&&o[k]!==null)?o[k]:o[fk]; if(v&&typeof v==='object'){ if(v.start)return v.start; if(Array.isArray(v))return v.map(x=>(x&&(x.plain_text||x.name))||'').join(', '); if(v.name)return v.name; } if(v===undefined){ const p=(o.properties||{})[k]; if(p&&p.type==='rich_text') return (p.rich_text||[]).map(t=>t.plain_text).join(''); if(p&&p.type==='date') return p.date?p.date.start:''; } return v; }\nconst c=$('Konfiguration prüfen').first().json;\nconst m=$('Meeting-ID prüfen').first().json;\nconst pageByDate={};\nfor(const it of $('Klassenbuch lesen').all()){ const o=it.json; let dv=getVal(o,'Datum'); if(!dv)continue; dv=String(dv).slice(0,10); let id=o.id||''; if(!id&&o.url){ const p=String(o.url).split('-'); id=p[p.length-1]; } const thema=(getVal(o,'Thema')||'').toString().trim(); pageByDate[dv]={id, themaFilled: thema.length>0}; }\nconst alle=[]; for(const it of $input.all()){ for(const t of (it.json.value||[])) alle.push(t); }\nconst best={}; let imZeitraum=0;\nfor(const t of alle){ if(!t.createdDateTime) continue; const d=DateTime.fromISO(t.createdDateTime,{zone:'utc'}).setZone('Europe/Berlin').toFormat('yyyy-MM-dd'); if(d<c.von||d>c.bis) continue; imZeitraum++; const dur=t.endDateTime?(new Date(t.endDateTime).getTime()-new Date(t.createdDateTime).getTime()):0; if(!best[d]||dur>best[d].dur) best[d]={id:t.id,dur}; }\nconst out=[];\nfor(const d of Object.keys(best).sort()){ const pg=pageByDate[d]; if(!pg||!pg.id||pg.themaFilled) continue; out.push({json:{aktion:'laden', datum:d, transcriptId:best[d].id, existing_page_id:pg.id, organizerId:m.organizerId, meetingId:m.meetingId}}); }\nconst fmt=d=>d.slice(8,10)+'.'+d.slice(5,7)+'.';\nconst fehlend=Object.keys(pageByDate).filter(d=>d>=c.von&&d<=c.bis&&!pageByDate[d].themaFilled&&!best[d]).sort();\nif(fehlend.length>0){\n  let text='📘 Klassenbuch-Themen Teams-Kurs ('+$now.toFormat('dd.MM.yyyy')+')'+NL+'Kein Teams-Transkript für: '+fehlend.map(fmt).join(', ')+NL+'Dort ist das Thema noch leer – bitte von Hand eintragen.'+NL+(out.length? out.length+' Kurstag(e) werden aus Transkripten gefüllt.'+NL:'')+'Teams-Transkripte im Zeitraum '+fmt(c.von)+'–'+fmt(c.bis)+': '+imZeitraum;\n  if(imZeitraum===0) text+=NL+'Prüfen: Läuft im Kurs-Termin die Transkription, und ist der Graph-Zugriff auf Transkripte im Teams Admin Center freigeschaltet?';\n  out.push({json:{aktion:'hinweis', text, fehlend, geplant:out.length, transkripte:imZeitraum}});\n}\nreturn out;"
-			}
+			]
 		},
 		{
-			"id": "0e2cee2e-2f84-4608-bf04-b6578a6474a4",
-			"name": "Transkript laden oder Hinweis?",
-			"type": "n8n-nodes-base.if",
-			"typeVersion": 2.2,
-			"position": [
-				2016,
-				208
-			],
 			"parameters": {
 				"conditions": {
 					"options": {
 						"caseSensitive": true,
 						"leftValue": "",
-						"typeValidation": "strict"
+						"typeValidation": "strict",
+						"version": 1
 					},
 					"conditions": [
 						{
@@ -283,24 +285,22 @@
 					"combinator": "and"
 				},
 				"options": {}
-			}
+			},
+			"id": "0e2cee2e-2f84-4608-bf04-b6578a6474a4",
+			"name": "Transkript laden oder Hinweis?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				2016,
+				208
+			]
 		},
 		{
-			"id": "fc1c83e3-4f13-4c38-969a-63e9effc967d",
-			"name": "Transkript laden",
-			"type": "n8n-nodes-base.httpRequest",
-			"typeVersion": 4.4,
-			"position": [
-				2240,
-				112
-			],
 			"parameters": {
-				"method": "GET",
 				"url": "=https://graph.microsoft.com/v1.0/users/{{ $json.organizerId }}/onlineMeetings/{{ $json.meetingId }}/transcripts/{{ $json.transcriptId }}/content",
 				"authentication": "genericCredentialType",
 				"genericAuthType": "oAuth2Api",
 				"sendQuery": true,
-				"specifyQuery": "keypair",
 				"queryParameters": {
 					"parameters": [
 						{
@@ -324,9 +324,27 @@
 					},
 					"timeout": 60000
 				}
+			},
+			"id": "fc1c83e3-4f13-4c38-969a-63e9effc967d",
+			"name": "Transkript laden",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.4,
+			"position": [
+				2240,
+				112
+			],
+			"credentials": {
+				"oAuth2Api": {
+					"id": "b4Yvwqksz4EcNysB",
+					"name": "Microsoft Graph – Tempakademie (App)"
+				}
 			}
 		},
 		{
+			"parameters": {
+				"mode": "runOnceForEachItem",
+				"jsCode": "// Claude Code 07.12.2026: VTT -> reiner Text. Datenschutz: Sprecher und bekannte Namen werden VOR der KI durch Pseudonyme ersetzt\n// (Dozent, Person A, Person B ...), E-Mail-Adressen entfernt. Namen unbekannter Personen im gesprochenen Text können durchrutschen.\n// 07.12.2026: Teams-Anzeigename teilt das Pseudonym der Person; E-Mails werden vor dem Namenstausch entfernt (Fund aus Zwei-Tage-Test).\nconst NL=String.fromCharCode(10); const CR=String.fromCharCode(13);\nconst plan=$('Tage planen').item.json;\nconst cfg=$('Konfiguration prüfen').first().json;\nconst norm=s=>String(s||'').trim().toLowerCase().split(' ').filter(Boolean).join(' ');\nconst nk=s=>String(s||'').toLowerCase().replace(/^property_/,'').replace(/[^a-z0-9äöüß]+/g,'_').replace(/^_+|_+$/g,'');\nfunction getVal(o,k){ if(o[k]!==undefined&&o[k]!==null&&typeof o[k]!=='object') return o[k]; const want=nk(k); for(const key of Object.keys(o)){ if(key.indexOf('property_')===0&&nk(key)===want&&o[key]!==undefined&&o[key]!==null){ const v=o[key]; if(v&&typeof v==='object'){ if(Array.isArray(v))return v.map(x=>(x&&(x.plain_text||x.name))||'').join(', '); return v.name||''; } return v; } } const p=(o.properties||{})[k]; if(p&&p.type==='title') return (p.title||[]).map(t=>t.plain_text).join(''); if(p&&p.type==='rich_text') return (p.rich_text||[]).map(t=>t.plain_text).join(''); return undefined; }\nconst dozentNamen=new Set([cfg.dozent].concat(String(cfg.ignorieren||'').split(',')).map(norm).filter(Boolean));\nconst segs=[];\nfor(const zeile of String($json.vtt||'').split(NL)){ const l=zeile.split(CR).join('').trim(); if(!l||l==='WEBVTT'||l.indexOf('-->')>=0||l.indexOf('NOTE')===0||/^[0-9]+$/.test(l)) continue; let sp='', tx=l; if(l.indexOf('<v ')===0&&l.indexOf('>')>0){ const i=l.indexOf('>'); sp=l.slice(3,i).trim(); tx=l.slice(i+1); } tx=tx.split('</v>').join('').trim(); if(!tx) continue; if(segs.length&&segs[segs.length-1].sp===sp) segs[segs.length-1].tx+=' '+tx; else segs.push({sp,tx}); }\nconst pseudo={}; let n=0; const buchst='ABCDEFGHIJKLMNOPQRSTUVWXYZ';\nfunction kuerzel(name){ const k=norm(name); if(!k) return ''; if(dozentNamen.has(k)) return 'Dozent'; if(!pseudo[k]){ pseudo[k]='Person '+(n<26?buchst[n]:String(n+1)); n++; } return pseudo[k]; }\nconst namen=[];\nfor(const it of $('Teilnehmer-Liste lesen').all()){ const o=it.json; const name=String(getVal(o,'Name')||'').trim(); if(!name) continue; const p=kuerzel(name); namen.push([name,p]); for(const a of String(getVal(o,'Teams-Anzeigename')||'').split(',').map(s=>s.trim()).filter(Boolean)){ if(!pseudo[norm(a)]&&!dozentNamen.has(norm(a))) pseudo[norm(a)]=p; namen.push([a,p]); } }\nfor(const s of segs){ if(s.sp){ const p=kuerzel(s.sp); namen.push([s.sp,p]); s.sp=p; } }\nfor(const d of dozentNamen) namen.push([d,'Dozent']);\nconst teile=[]; for(const [voll,p] of namen){ teile.push([voll,p]); for(const t of voll.split(' ')){ const w=t.replace(/[^A-Za-zÄÖÜäöüß-]/g,''); if(w.length>=3) teile.push([w,p]); } }\nteile.sort((a,b)=>b[0].length-a[0].length);\nconst wortz=ch=>/[a-z0-9äöüß]/.test(ch||'');\nfunction ersetze(text,name,ersatz){ const lt=text.toLowerCase(), ln=name.toLowerCase(); if(!ln) return text; let out='', i=0; while(true){ const j=lt.indexOf(ln,i); if(j<0){ out+=text.slice(i); break; } if(wortz(lt[j-1])||wortz(lt[j+ln.length])){ out+=text.slice(i,j+ln.length); i=j+ln.length; continue; } out+=text.slice(i,j)+ersatz; i=j+ln.length; } return out; }\nlet text=segs.map(s=>(s.sp?s.sp+': ':'')+s.tx).join(NL);\ntext=text.replace(/[^ ]+@[^ ]+[.][a-z]{2,}/gi,'[E-Mail]');\nfor(const [w,p] of teile) text=ersetze(text,w,p);\nconst MAX=250000; const gekuerzt=text.length>MAX; if(gekuerzt) text=text.slice(0,MAX);\nreturn {json:{datum:plan.datum, existing_page_id:plan.existing_page_id, text, zeichen:text.length, abschnitte:segs.length, gekuerzt}};"
+			},
 			"id": "d00de117-365a-49cd-9676-3c31794dafdc",
 			"name": "Transkript bereinigen",
 			"type": "n8n-nodes-base.code",
@@ -334,21 +352,9 @@
 			"position": [
 				2464,
 				112
-			],
-			"parameters": {
-				"mode": "runOnceForEachItem",
-				"jsCode": "// Claude Code 07.12.2026: VTT -> reiner Text. Datenschutz: Sprecher und bekannte Namen werden VOR der KI durch Pseudonyme ersetzt\n// (Dozent, Person A, Person B ...), E-Mail-Adressen entfernt. Namen unbekannter Personen im gesprochenen Text können durchrutschen.\n// 07.12.2026: Teams-Anzeigename teilt das Pseudonym der Person; E-Mails werden vor dem Namenstausch entfernt (Fund aus Zwei-Tage-Test).\nconst NL=String.fromCharCode(10); const CR=String.fromCharCode(13);\nconst plan=$('Tage planen').item.json;\nconst cfg=$('Konfiguration prüfen').first().json;\nconst norm=s=>String(s||'').trim().toLowerCase().split(' ').filter(Boolean).join(' ');\nconst nk=s=>String(s||'').toLowerCase().replace(/^property_/,'').replace(/[^a-z0-9äöüß]+/g,'_').replace(/^_+|_+$/g,'');\nfunction getVal(o,k){ if(o[k]!==undefined&&o[k]!==null&&typeof o[k]!=='object') return o[k]; const want=nk(k); for(const key of Object.keys(o)){ if(key.indexOf('property_')===0&&nk(key)===want&&o[key]!==undefined&&o[key]!==null){ const v=o[key]; if(v&&typeof v==='object'){ if(Array.isArray(v))return v.map(x=>(x&&(x.plain_text||x.name))||'').join(', '); return v.name||''; } return v; } } const p=(o.properties||{})[k]; if(p&&p.type==='title') return (p.title||[]).map(t=>t.plain_text).join(''); if(p&&p.type==='rich_text') return (p.rich_text||[]).map(t=>t.plain_text).join(''); return undefined; }\nconst dozentNamen=new Set([cfg.dozent].concat(String(cfg.ignorieren||'').split(',')).map(norm).filter(Boolean));\nconst segs=[];\nfor(const zeile of String($json.vtt||'').split(NL)){ const l=zeile.split(CR).join('').trim(); if(!l||l==='WEBVTT'||l.indexOf('-->')>=0||l.indexOf('NOTE')===0||/^[0-9]+$/.test(l)) continue; let sp='', tx=l; if(l.indexOf('<v ')===0&&l.indexOf('>')>0){ const i=l.indexOf('>'); sp=l.slice(3,i).trim(); tx=l.slice(i+1); } tx=tx.split('</v>').join('').trim(); if(!tx) continue; if(segs.length&&segs[segs.length-1].sp===sp) segs[segs.length-1].tx+=' '+tx; else segs.push({sp,tx}); }\nconst pseudo={}; let n=0; const buchst='ABCDEFGHIJKLMNOPQRSTUVWXYZ';\nfunction kuerzel(name){ const k=norm(name); if(!k) return ''; if(dozentNamen.has(k)) return 'Dozent'; if(!pseudo[k]){ pseudo[k]='Person '+(n<26?buchst[n]:String(n+1)); n++; } return pseudo[k]; }\nconst namen=[];\nfor(const it of $('Teilnehmer-Liste lesen').all()){ const o=it.json; const name=String(getVal(o,'Name')||'').trim(); if(!name) continue; const p=kuerzel(name); namen.push([name,p]); for(const a of String(getVal(o,'Teams-Anzeigename')||'').split(',').map(s=>s.trim()).filter(Boolean)){ if(!pseudo[norm(a)]&&!dozentNamen.has(norm(a))) pseudo[norm(a)]=p; namen.push([a,p]); } }\nfor(const s of segs){ if(s.sp){ const p=kuerzel(s.sp); namen.push([s.sp,p]); s.sp=p; } }\nfor(const d of dozentNamen) namen.push([d,'Dozent']);\nconst teile=[]; for(const [voll,p] of namen){ teile.push([voll,p]); for(const t of voll.split(' ')){ const w=t.replace(/[^A-Za-zÄÖÜäöüß-]/g,''); if(w.length>=3) teile.push([w,p]); } }\nteile.sort((a,b)=>b[0].length-a[0].length);\nconst wortz=ch=>/[a-z0-9äöüß]/.test(ch||'');\nfunction ersetze(text,name,ersatz){ const lt=text.toLowerCase(), ln=name.toLowerCase(); if(!ln) return text; let out='', i=0; while(true){ const j=lt.indexOf(ln,i); if(j<0){ out+=text.slice(i); break; } if(wortz(lt[j-1])||wortz(lt[j+ln.length])){ out+=text.slice(i,j+ln.length); i=j+ln.length; continue; } out+=text.slice(i,j)+ersatz; i=j+ln.length; } return out; }\nlet text=segs.map(s=>(s.sp?s.sp+': ':'')+s.tx).join(NL);\ntext=text.replace(/[^ ]+@[^ ]+[.][a-z]{2,}/gi,'[E-Mail]');\nfor(const [w,p] of teile) text=ersetze(text,w,p);\nconst MAX=250000; const gekuerzt=text.length>MAX; if(gekuerzt) text=text.slice(0,MAX);\nreturn {json:{datum:plan.datum, existing_page_id:plan.existing_page_id, text, zeichen:text.length, abschnitte:segs.length, gekuerzt}};"
-			}
+			]
 		},
 		{
-			"id": "40fc1b43-e6a3-4908-b292-1790864b6bc5",
-			"name": "Thema + Zusammenfassung erzeugen",
-			"type": "@n8n/n8n-nodes-langchain.chainLlm",
-			"typeVersion": 1.9,
-			"position": [
-				2688,
-				112
-			],
 			"parameters": {
 				"promptType": "define",
 				"text": "=Kurstag {{ $json.datum }}. Transkript (pseudonymisiert):\n\n{{ $json.text }}",
@@ -356,7 +362,6 @@
 				"messages": {
 					"messageValues": [
 						{
-							"type": "SystemMessagePromptTemplate",
 							"message": "Du schreibst Klassenbuch-Einträge für den Weiterbildungskurs \"KI Tools und digitale Marketingstrategien\". Du bekommst das bereinigte, pseudonymisierte Transkript eines Kurstags. Personen heißen darin \"Dozent\", \"Person A\", \"Person B\" usw.\n\nLiefere zwei Felder:\n- thema: 3 bis 8 Wörter, die die ein bis zwei Hauptthemen des Tages benennen. Sachlich, ohne Modul-, Kapitel- oder Lektionsnummern.\n- zusammenfassung: 3 bis 5 Sätze in natürlichem Deutsch, was inhaltlich behandelt, gezeigt und geübt wurde. Abwechslungsreich formulieren, nicht mit \"In dieser Sitzung\" oder \"Heute\" beginnen.\n\nRegeln: Keine Namen und keine Pseudonyme (kein \"Dozent\", kein \"Person A\"). Keine Bewertung einzelner Personen, keine privaten, beruflichen oder gesundheitlichen Details von Teilnehmenden, keine Anwesenheitsangaben. Nur, was im Transkript tatsächlich vorkommt; nichts erfinden, nichts ausschmücken."
 						}
 					]
@@ -366,25 +371,34 @@
 					"delayBetweenBatches": 1000
 				}
 			},
+			"id": "40fc1b43-e6a3-4908-b292-1790864b6bc5",
+			"name": "Thema + Zusammenfassung erzeugen",
+			"type": "@n8n/n8n-nodes-langchain.chainLlm",
+			"typeVersion": 1.9,
+			"position": [
+				2736,
+				336
+			],
 			"disabled": true
 		},
 		{
-			"id": "72d90964-6a20-4f16-9b42-cd8c6cde736b",
-			"name": "KI-Modell (Anbieter mit AVV)",
-			"type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
-			"typeVersion": 1.3,
-			"position": [
-				2704,
-				336
-			],
 			"parameters": {
 				"model": {
 					"__rl": true,
 					"mode": "list",
 					"value": "gpt-5-mini"
 				},
+				"builtInTools": {},
 				"options": {}
 			},
+			"id": "72d90964-6a20-4f16-9b42-cd8c6cde736b",
+			"name": "KI-Modell (Anbieter mit AVV)",
+			"type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+			"typeVersion": 1.3,
+			"position": [
+				2752,
+				560
+			],
 			"credentials": {
 				"openAiApi": {
 					"id": "rkuYTCGaH7Maoaf2",
@@ -394,44 +408,35 @@
 			"disabled": true
 		},
 		{
+			"parameters": {
+				"jsonSchemaExample": "{ \"thema\": \"Prompting-Grundlagen und eigene Custom GPTs\", \"zusammenfassung\": \"Drei bis fünf Sätze, was behandelt und geübt wurde.\" }"
+			},
 			"id": "c7682029-34b7-42fe-9020-9d64e73bb237",
 			"name": "Format Thema + Zusammenfassung",
 			"type": "@n8n/n8n-nodes-langchain.outputParserStructured",
 			"typeVersion": 1.3,
 			"position": [
-				2832,
-				336
+				2880,
+				560
 			],
-			"parameters": {
-				"schemaType": "fromJson",
-				"jsonSchemaExample": "{ \"thema\": \"Prompting-Grundlagen und eigene Custom GPTs\", \"zusammenfassung\": \"Drei bis fünf Sätze, was behandelt und geübt wurde.\" }"
-			},
 			"disabled": true
 		},
 		{
+			"parameters": {
+				"mode": "runOnceForEachItem",
+				"jsCode": "// Claude Code 07.12.2026: KI-Ergebnis dem Kurstag zuordnen (über die Item-Verknüpfung, nicht über die Reihenfolge) und prüfen.\nconst quelle=$('Transkript bereinigen').item.json;\nconst o=$json.output||{};\nconst thema=String(o.thema||'').trim();\nconst zus=String(o.zusammenfassung||'').trim();\nif(!thema||!zus) throw new Error('KI hat für '+quelle.datum+' kein vollständiges Thema/keine Zusammenfassung geliefert. Für diesen Lauf wurde nichts geschrieben.');\nconst verboten=/(person [a-z][^a-z]|dozent|[0-9]+[.][0-9]+[ ]|modul [0-9])/i;\nif(verboten.test(thema+' '+zus+' ')) throw new Error('KI-Text für '+quelle.datum+' enthält Pseudonym, Dozent oder Modulnummer. Nichts geschrieben, bitte Text von Hand prüfen.');\nreturn {json:{existing_page_id:quelle.existing_page_id, datum:quelle.datum, thema:thema.slice(0,200), zusammenfassung:zus.slice(0,1900)}};"
+			},
 			"id": "58ebfdfc-4422-45c9-bb00-6ce66f2ae2a9",
 			"name": "Ergebnis prüfen",
 			"type": "n8n-nodes-base.code",
 			"typeVersion": 2,
 			"position": [
-				3040,
-				112
+				3088,
+				336
 			],
-			"parameters": {
-				"mode": "runOnceForEachItem",
-				"jsCode": "// Claude Code 07.12.2026: KI-Ergebnis dem Kurstag zuordnen (über die Item-Verknüpfung, nicht über die Reihenfolge) und prüfen.\nconst quelle=$('Transkript bereinigen').item.json;\nconst o=$json.output||{};\nconst thema=String(o.thema||'').trim();\nconst zus=String(o.zusammenfassung||'').trim();\nif(!thema||!zus) throw new Error('KI hat für '+quelle.datum+' kein vollständiges Thema/keine Zusammenfassung geliefert. Für diesen Lauf wurde nichts geschrieben.');\nconst verboten=/(person [a-z][^a-z]|dozent|[0-9]+[.][0-9]+[ ]|modul [0-9])/i;\nif(verboten.test(thema+' '+zus+' ')) throw new Error('KI-Text für '+quelle.datum+' enthält Pseudonym, Dozent oder Modulnummer. Nichts geschrieben, bitte Text von Hand prüfen.');\nreturn {json:{existing_page_id:quelle.existing_page_id, datum:quelle.datum, thema:thema.slice(0,200), zusammenfassung:zus.slice(0,1900)}};"
-			},
 			"disabled": true
 		},
 		{
-			"id": "67a508a2-b89e-4467-8b3d-313c6efd10e1",
-			"name": "Thema schreiben",
-			"type": "n8n-nodes-base.notion",
-			"typeVersion": 3,
-			"position": [
-				3264,
-				112
-			],
 			"parameters": {
 				"resource": "databasePage",
 				"operation": "update",
@@ -454,6 +459,14 @@
 				},
 				"options": {}
 			},
+			"id": "67a508a2-b89e-4467-8b3d-313c6efd10e1",
+			"name": "Thema schreiben",
+			"type": "n8n-nodes-base.notion",
+			"typeVersion": 3,
+			"position": [
+				3312,
+				336
+			],
 			"credentials": {
 				"notionApi": {
 					"id": "DfG1Stn3CzVxMVrg",
@@ -463,48 +476,49 @@
 			"disabled": true
 		},
 		{
-			"id": "ac3aef6b-f98c-424f-a314-3dfe1225f9bd",
-			"name": "Hinweis an Timo",
-			"type": "n8n-nodes-base.telegram",
-			"typeVersion": 1.2,
-			"position": [
-				2240,
-				304
-			],
 			"parameters": {
-				"resource": "message",
-				"operation": "sendMessage",
 				"chatId": "1535402553",
 				"text": "={{ $json.text }}",
 				"additionalFields": {
 					"appendAttribution": false
 				}
 			},
+			"id": "ac3aef6b-f98c-424f-a314-3dfe1225f9bd",
+			"name": "Hinweis an Timo",
+			"type": "n8n-nodes-base.telegram",
+			"typeVersion": 1.2,
+			"position": [
+				2224,
+				416
+			],
+			"webhookId": "9b46eb2a-bb80-46de-8924-210212465c40",
 			"credentials": {
 				"telegramApi": {
 					"id": "hZktbgIoaHaiDLB7",
 					"name": "Telegram Dialyse"
 				}
-			},
-			"webhookId": "9b46eb2a-bb80-46de-8924-210212465c40"
+			}
 		},
 		{
+			"parameters": {
+				"content": "## Klassenbuch Teams – Themen & Zusammenfassung (Kurs Dez 2026)\nNachbau von jy87xzZHMKGZYMU1 für Teams. Freitag 17:30 (eine Stunde nach dem Wochenlauf) oder manuell.\n\n**Übergangslösung (Timo 07.12.2026):** Kein KI-Knoten. n8n holt die Transkripte, ersetzt Namen und E-Mails durch Pseudonyme und meldet per Telegram, welche Kurstage bereit sind. **Claude Code** liest die Ausführung (Knoten \"Transkript bereinigen\") und schreibt Thema + Zusammenfassung nach Notion. Die grauen KI-Knoten sind deaktiviert und kommen beim sauberen Aufbau wieder dran.\n\n**Vor dem ersten Lauf:**\n- organizerId + joinWebUrl in \"Konfiguration\".\n- Credential \"Microsoft Graph – Tempakademie (App)\".\n- Teams Admin Center: Transkription + Graph-Zugriff auf Transkripte an.\n\nKein Transkript = kein Fehler, sondern Telegram-Hinweis. Status setzt nur Timo.",
+				"height": 224,
+				"width": 832,
+				"color": 6
+			},
 			"id": "96254b76-8b5e-40ab-a3da-f824bdf8fc6b",
 			"name": "Sticky Note 754ae89f",
 			"type": "n8n-nodes-base.stickyNote",
 			"typeVersion": 1,
 			"position": [
-				192,
-				112
-			],
-			"parameters": {
-				"content": "## Klassenbuch Teams – Themen & Zusammenfassung (Kurs Dez 2026)\nNachbau von jy87xzZHMKGZYMU1 für Teams. Freitag 17:30 (eine Stunde nach dem Wochenlauf) oder manuell.\n\n**Übergangslösung (Timo 07.12.2026):** Kein KI-Knoten. n8n holt die Transkripte, ersetzt Namen und E-Mails durch Pseudonyme und meldet per Telegram, welche Kurstage bereit sind. **Claude Code** liest die Ausführung (Knoten \"Transkript bereinigen\") und schreibt Thema + Zusammenfassung nach Notion. Die grauen KI-Knoten sind deaktiviert und kommen beim sauberen Aufbau wieder dran.\n\n**Vor dem ersten Lauf:**\n- organizerId + joinWebUrl in \"Konfiguration\".\n- Credential \"Microsoft Graph – Tempakademie (App)\".\n- Teams Admin Center: Transkription + Graph-Zugriff auf Transkripte an.\n\nKein Transkript = kein Fehler, sondern Telegram-Hinweis. Status setzt nur Timo.",
-				"color": 6,
-				"width": 832,
-				"height": 224
-			}
+				144,
+				-192
+			]
 		},
 		{
+			"parameters": {
+				"jsCode": "// Claude Code 07.12.2026 (Timo: vorerst Claude Code statt KI-Knoten): Die pseudonymisierten Transkripte bleiben in dieser Ausführung.\n// Claude Code liest sie über die n8n-Verbindung (Knoten \"Transkript bereinigen\") und schreibt Thema + Zusammenfassung nach Notion.\n// 14.12.2026: Kopfzeile mit KW (Telegram-Info an Timo).\nconst NL=String.fromCharCode(10);\nconst tage=$input.all().map(i=>i.json);\nconst kw=DateTime.fromISO($('Konfiguration prüfen').first().json.bis,{zone:'Europe/Berlin'}).weekNumber;\nconst fmt=d=>String(d||'').slice(8,10)+'.'+String(d||'').slice(5,7)+'.';\nconst ok=tage.filter(t=>t.text&&t.zeichen>=200);\nconst kurz=tage.filter(t=>!t.text||t.zeichen<200);\nlet text='📘 Themen & Zusammenfassung KW '+kw+' (Teams-Kurs): '+ok.length+' Kurstag(e) bereit für Thema + Zusammenfassung';\nif(ok.length) text+=' ('+ok.map(t=>fmt(t.datum)).join(', ')+')';\ntext+='.'+NL+'In Claude Code sagen: Klassenbuch Teams – Themen schreiben (Ausführung '+$execution.id+').';\nif(kurz.length) text+=NL+'Leeres oder sehr kurzes Transkript: '+kurz.map(t=>fmt(t.datum)).join(', ')+' – bitte prüfen.';\nif(tage.some(t=>t.gekuerzt)) text+=NL+'Achtung: Mindestens ein Transkript wurde gekürzt.';\nreturn [{json:{aktion:'claude', text, ausfuehrung:$execution.id, tage:tage.map(t=>({datum:t.datum, existing_page_id:t.existing_page_id, zeichen:t.zeichen, gekuerzt:t.gekuerzt}))}}];"
+			},
 			"id": "78614fda-151a-49a1-86ac-00d1ad448903",
 			"name": "Für Claude Code bereitstellen",
 			"type": "n8n-nodes-base.code",
@@ -512,10 +526,7 @@
 			"position": [
 				2688,
 				-96
-			],
-			"parameters": {
-				"jsCode": "// Claude Code 07.12.2026 (Timo: vorerst Claude Code statt KI-Knoten): Die pseudonymisierten Transkripte bleiben in dieser Ausführung.\n// Claude Code liest sie über die n8n-Verbindung (Knoten \"Transkript bereinigen\") und schreibt Thema + Zusammenfassung nach Notion.\nconst NL=String.fromCharCode(10);\nconst tage=$input.all().map(i=>i.json);\nconst fmt=d=>String(d||'').slice(8,10)+'.'+String(d||'').slice(5,7)+'.';\nconst ok=tage.filter(t=>t.text&&t.zeichen>=200);\nconst kurz=tage.filter(t=>!t.text||t.zeichen<200);\nlet text='📘 Klassenbuch Teams-Kurs: '+ok.length+' Kurstag(e) warten auf Thema + Zusammenfassung';\nif(ok.length) text+=' ('+ok.map(t=>fmt(t.datum)).join(', ')+')';\ntext+='.'+NL+'In Claude Code sagen: Klassenbuch Teams – Themen schreiben (Ausführung '+$execution.id+').';\nif(kurz.length) text+=NL+'Leeres oder sehr kurzes Transkript: '+kurz.map(t=>fmt(t.datum)).join(', ')+' – bitte prüfen.';\nif(tage.some(t=>t.gekuerzt)) text+=NL+'Achtung: Mindestens ein Transkript wurde gekürzt.';\nreturn [{json:{aktion:'claude', text, ausfuehrung:$execution.id, tage:tage.map(t=>({datum:t.datum, existing_page_id:t.existing_page_id, zeichen:t.zeichen, gekuerzt:t.gekuerzt}))}}];"
-			}
+			]
 		}
 	],
 	"connections": {

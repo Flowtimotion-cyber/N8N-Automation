@@ -3,8 +3,8 @@
 	"name": "KURS: Doku-Wissen für den Assistenten einlesen (PostgreSQL)",
 	"active": true,
 	"isArchived": false,
-	"versionId": "920bb942-7a44-499c-bea8-48ce0fce4159",
-	"updatedAt": "2026-12-09T17:26:38.682Z",
+	"versionId": "a5fd5de0-b93f-4817-8100-c7964c66d0e8",
+	"updatedAt": "2026-12-10T10:31:19.901Z",
 	"tags": [],
 	"settings": {
 		"executionOrder": "v1",
@@ -12,18 +12,19 @@
 		"timeSavedMode": "fixed",
 		"errorWorkflow": "wmaJLBzQVG17KRny",
 		"callerPolicy": "workflowsFromSameOwner",
-		"availableInMCP": true
+		"availableInMCP": true,
+		"timezone": "Europe/Berlin"
 	},
 	"nodes": [
 		{
 			"parameters": {},
-			"id": "1b790292-5436-4c1c-9e05-a01252430067",
+			"id": "a3ac1d33-58e6-4d4a-bd5c-73f1046cc000",
 			"name": "Von Hand starten",
 			"type": "n8n-nodes-base.manualTrigger",
 			"typeVersion": 1,
 			"position": [
-				224,
-				32
+				1440,
+				496
 			]
 		},
 		{
@@ -32,13 +33,13 @@
 				"query": "do $$ begin if to_regclass('public.kurs_wissen') is not null then delete from kurs_wissen; end if; end $$;",
 				"options": {}
 			},
-			"id": "7d350991-199e-4562-9796-b9b7bf0f64fa",
+			"id": "328ebf85-4c4b-4232-8e89-51e2764de898",
 			"name": "Alte Einträge löschen",
 			"type": "n8n-nodes-base.postgres",
 			"typeVersion": 2.6,
 			"position": [
-				736,
-				144
+				2112,
+				640
 			],
 			"executeOnce": true,
 			"alwaysOutputData": true,
@@ -60,26 +61,26 @@
 					]
 				}
 			},
-			"id": "e3bf5361-144c-4843-bb31-aea8168cb4f3",
+			"id": "50971efa-0db4-4b91-9067-8b025e91475f",
 			"name": "Jeden Sonntag 3 Uhr",
 			"type": "n8n-nodes-base.scheduleTrigger",
 			"typeVersion": 1.3,
 			"position": [
-				224,
-				224
+				1440,
+				688
 			]
 		},
 		{
 			"parameters": {
 				"jsCode": "// Jede Zeile = eine kleine Portion, die der Unter-Workflow einzeln einliest\nconst q = [];\nconst n8n = ['https://docs.n8n.io/llms-full.txt'];\nfor (let i = 1; i < 20; i++) n8n.push('https://docs.n8n.io/llms-full.txt/' + i);\nfor (const url of n8n) {\n  q.push({ quelle: 'n8n', url, von: 0, bis: 40 });\n  q.push({ quelle: 'n8n', url, von: 40, bis: 80 });\n  q.push({ quelle: 'n8n', url, von: 80, bis: 100000 });\n}\nfor (let v = 0; v < 250; v += 25) q.push({ quelle: 'claude-code', url: 'https://code.claude.com/docs/llms-full.txt', von: v, bis: v + 25 });\nq.push({ quelle: 'codex', url: 'https://learn.chatgpt.com/docs/codex-manual.md', von: 0, bis: 9 });\nq.push({ quelle: 'codex', url: 'https://learn.chatgpt.com/docs/codex-manual.md', von: 9, bis: 100000 });\nreturn q.map(json => ({ json }));"
 			},
-			"id": "763250fd-06f2-4f56-bd01-ead8976f6dd3",
+			"id": "ac167d7e-0d9e-4df3-9377-2c6ca15823c7",
 			"name": "Quellen festlegen",
 			"type": "n8n-nodes-base.code",
 			"typeVersion": 2,
 			"position": [
-				896,
-				144
+				2336,
+				640
 			],
 			"executeOnce": true
 		},
@@ -87,13 +88,13 @@
 			"parameters": {
 				"options": {}
 			},
-			"id": "6ba4912f-55b0-404b-bb4e-8c5d967f14d9",
+			"id": "4b487086-3f29-406d-b6fe-a655b901c682",
 			"name": "Nächste Quelle",
 			"type": "n8n-nodes-base.splitInBatches",
 			"typeVersion": 3,
 			"position": [
-				1056,
-				144
+				2560,
+				640
 			]
 		},
 		{
@@ -158,13 +159,13 @@
 					"waitForSubWorkflow": true
 				}
 			},
-			"id": "bf64414a-7c8e-43f4-bbc2-68415183bc30",
+			"id": "ac24bdcf-9b1a-45cb-8ae9-12ffaa91cd9b",
 			"name": "Portion einlesen",
 			"type": "n8n-nodes-base.executeWorkflow",
 			"typeVersion": 1.2,
 			"position": [
-				1280,
-				144
+				2784,
+				640
 			],
 			"alwaysOutputData": true,
 			"onError": "continueRegularOutput"
@@ -193,10 +194,10 @@
 			"typeVersion": 1.1,
 			"executeOnce": true,
 			"alwaysOutputData": true,
-			"id": "47716b20-478e-4d2d-8950-def55bed8b79",
+			"id": "453205c9-e374-4f6a-b30a-bbff172f4e14",
 			"position": [
-				400,
-				144
+				1664,
+				640
 			]
 		},
 		{
@@ -206,10 +207,10 @@
 			"name": "Gewählte Variante?",
 			"type": "n8n-nodes-base.code",
 			"typeVersion": 2,
-			"id": "c2f54233-a4b0-48da-88ac-ee7d62f99adb",
+			"id": "d4cc2a9b-307a-4fea-b641-6f21a2270eb0",
 			"position": [
-				576,
-				144
+				1888,
+				640
 			]
 		}
 	],

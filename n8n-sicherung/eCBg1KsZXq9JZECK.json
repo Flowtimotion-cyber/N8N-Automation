@@ -1,0 +1,422 @@
+{
+	"id": "eCBg1KsZXq9JZECK",
+	"name": "Klassenbuch Teams – Stundenkonto-Seiten (Kurs Dez 2026)",
+	"active": true,
+	"isArchived": false,
+	"versionId": "e4b6dfb6-fead-4921-8748-b26c4593a5d8",
+	"updatedAt": "2026-12-14T19:34:06.877Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true,
+		"errorWorkflow": "pka7MaqDJwuhjHpY",
+		"timezone": "Europe/Berlin",
+		"saveManualExecutions": true
+	},
+	"nodes": [
+		{
+			"id": "ae62b03d-410c-4ec6-98ce-308c2b6eb858",
+			"name": "Täglich 19:00",
+			"type": "n8n-nodes-base.scheduleTrigger",
+			"typeVersion": 1.3,
+			"position": [
+				0,
+				80
+			],
+			"parameters": {
+				"rule": {
+					"interval": [
+						{
+							"field": "days",
+							"daysInterval": 1,
+							"triggerAtHour": 19,
+							"triggerAtMinute": 0
+						}
+					]
+				}
+			}
+		},
+		{
+			"id": "3ba35222-620c-4446-badc-c04ca899fec8",
+			"name": "Konfiguration",
+			"type": "n8n-nodes-base.set",
+			"typeVersion": 3.4,
+			"position": [
+				224,
+				192
+			],
+			"parameters": {
+				"mode": "manual",
+				"assignments": {
+					"assignments": [
+						{
+							"id": "test",
+							"name": "testSeiten",
+							"type": "string",
+							"value": ""
+						}
+					]
+				},
+				"options": {}
+			}
+		},
+		{
+			"id": "08700ec0-a19f-4a1a-8d4c-8dd32e0a96c8",
+			"name": "Manuell testen",
+			"type": "n8n-nodes-base.manualTrigger",
+			"typeVersion": 1,
+			"position": [
+				0,
+				272
+			],
+			"parameters": {}
+		},
+		{
+			"id": "3941cf71-5ccf-4de5-acd2-450460098247",
+			"name": "Teilnehmer-Liste lesen",
+			"type": "n8n-nodes-base.notion",
+			"typeVersion": 3,
+			"position": [
+				448,
+				192
+			],
+			"parameters": {
+				"resource": "databasePage",
+				"operation": "getAll",
+				"dataSourceId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "42f4ec11-e152-811a-807f-000b2ffa9cda"
+				},
+				"returnAll": true,
+				"options": {}
+			},
+			"credentials": {
+				"notionApi": {
+					"id": "DfG1Stn3CzVxMVrg",
+					"name": "Notion account"
+				}
+			},
+			"executeOnce": true
+		},
+		{
+			"id": "319120d7-5e57-45fc-a2ac-9dfd9f23694a",
+			"name": "Klassenbuch lesen",
+			"type": "n8n-nodes-base.notion",
+			"typeVersion": 3,
+			"position": [
+				672,
+				192
+			],
+			"parameters": {
+				"resource": "databasePage",
+				"operation": "getAll",
+				"dataSourceId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "42f4ec11-e152-818f-94a8-000b8eb8dfc4"
+				},
+				"returnAll": true,
+				"options": {}
+			},
+			"credentials": {
+				"notionApi": {
+					"id": "DfG1Stn3CzVxMVrg",
+					"name": "Notion account"
+				}
+			},
+			"executeOnce": true
+		},
+		{
+			"id": "ab3d7d22-2e54-441e-9825-be7643fbb383",
+			"name": "Konten berechnen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				896,
+				192
+			],
+			"parameters": {
+				"jsCode": "// Claude Code 14.12.2026: Persoenliche Stundenkonten aus dem Teams-Klassenbuch. Nur Kurstage mit Status \"🟢 freigegeben\" (Freigabe nur durch Timo).\n// Quelle je Tag: Feld \"Stundenkonto-Daten (intern)\" (schreibt der Wochenlauf v0CiyfjQVZURVOJU). Zielseite je Person: Teilnehmer-Feld \"Stundenkonto-Seite\".\n// Rechnung: Soll = Summe erreichbare Minuten, Ist = voller Tag zaehlt ganz, Fehltag zaehlt die echten Minuten. Fehlzeit = Summe fehlender Minuten an Fehltagen.\n// nachgeholt = Teams-Minuten in der Nachholzeit (13-15 Uhr), hoechstens so viel wie Fehlzeit. offen = Fehlzeit - nachgeholt.\n// Testmodus: \"testSeiten\" (JSON Name -> Seiten-ID) gesetzt = nur diese Personen, auf diese Testseiten, ALLE Tage (auch nicht freigegebene). Danach leeren.\nconst NL=String.fromCharCode(10);\nconst FREI='🟢 freigegeben';\nconst nk=s=>String(s||'').toLowerCase().replace(/^property_/,'').replace(/[^a-z0-9äöüß]+/g,'_').replace(/^_+|_+$/g,'');\nfunction unwrap(v){ if(v&&typeof v==='object'){ if(Array.isArray(v))return v.map(x=>(x&&(x.plain_text||x.name))||'').join(''); if(v.start)return v.start; if(v.name)return v.name; return ''; } return v; }\nfunction getVal(o,k){ if(o[k]!==undefined&&o[k]!==null) return unwrap(o[k]); const want=nk(k); for(const key of Object.keys(o)){ if(key.indexOf('property_')===0&&nk(key)===want&&o[key]!==undefined&&o[key]!==null) return unwrap(o[key]); } return undefined; }\nconst txt=v=>(v===undefined||v===null)?'':String(v).trim();\nconst idAus=u=>{ const all=String(u||'').replace(/-/g,'').match(/[0-9a-f]{32}/gi); return all?all[all.length-1].toLowerCase():''; };\nconst hm=min=>{ const m=Math.max(0,Math.round(min)); return Math.floor(m/60)+':'+String(m%60).padStart(2,'0')+' Std'; };\nconst cfg=$('Konfiguration').first().json;\nlet test={}; const ts=txt(cfg.testSeiten);\nif(ts){ try{ test=JSON.parse(ts); }catch(e){ throw new Error('Konfiguration „testSeiten“ ist kein gültiges JSON. Es wurde NICHTS geschrieben.'); } }\nconst testmodus=Object.keys(test).length>0;\nconst roster=[];\nfor(const it of $('Teilnehmer-Liste lesen').all()){ const o=it.json; const name=txt(getVal(o,'Name')); if(!name) continue; const rolle=txt(getVal(o,'Rolle')); const a=getVal(o,'Aktiv'); const aktiv=(a===true||a==='true'||a==='__YES__'); if(rolle!=='Teilnehmer'||!aktiv) continue; const ab=txt(getVal(o,'Dabei ab')).slice(0,10); const seite=testmodus?txt(test[name]):idAus(getVal(o,'Stundenkonto-Seite')); if(!seite) continue; roster.push({name,ab,pageId:idAus(seite)||seite}); }\nif(testmodus){ for(const n of Object.keys(test)){ if(!roster.some(p=>p.name===n)) throw new Error('Testmodus: „'+n+'“ ist keine aktive Teilnehmerin/kein aktiver Teilnehmer. Es wurde NICHTS geschrieben.'); } }\nconst zeilen=$('Klassenbuch lesen').all();\nif(zeilen.length===0) throw new Error('Doppel-Schutz: Das Klassenbuch konnte nicht gelesen werden (0 Zeilen). Es wurde NICHTS geschrieben.');\nconst tage=[];\nfor(const it of zeilen){ const o=it.json; const datum=txt(getVal(o,'Datum')).slice(0,10); if(!datum) continue; const status=txt(getVal(o,'Status')); if(!testmodus&&status!==FREI) continue; const roh=txt(getVal(o,'Stundenkonto-Daten (intern)')); if(!roh) continue; let j; try{ j=JSON.parse(roh); }catch(e){ throw new Error('Stundenkonto-Daten vom '+datum+' sind kein gültiges JSON. Es wurde NICHTS geschrieben.'); } if(j.d!==datum) throw new Error('Stundenkonto-Daten vom '+datum+' gehören zu '+j.d+'. Es wurde NICHTS geschrieben.'); tage.push({datum, kurstag:txt(getVal(o,'Kurstag'))||datum, p:j.p||[]}); }\ntage.sort((a,b)=>a.datum<b.datum?-1:1);\nconst fmt=d=>d.slice(8,10)+'.'+d.slice(5,7)+'.'+d.slice(0,4);\nconst out=[];\nfor(const person of roster){\n  let soll=0, ist=0, fehl=0, nh=0; const zeilenP=[];\n  for(const t of tage){ if(person.ab&&t.datum<person.ab) continue; const e=t.p.find(x=>x.n===person.name); if(!e) continue;\n    const voll=e.w==='voll'; soll+=e.s; ist+=voll?e.s:e.m; fehl+=voll?0:e.f; nh+=e.nh||0;\n    const teile=[t.kurstag];\n    teile.push(e.t?('Teams '+e.t):'in Teams nicht da');\n    if(e.nt) teile.push('nachgetragen '+e.nt+(e.v?' ('+e.v+')':''));\n    teile.push(voll?('gewertet: ✅ voll ('+e.r+')'):('gewertet: ❌ Fehlzeit '+e.f+' Min (nachholen)'));\n    if(e.nh>0) teile.push('Nachholzeit 13–15 Uhr: '+e.nh+' Min');\n    zeilenP.push({key:t.kurstag, text:teile.join(' · ')}); }\n  const nachgeholt=Math.min(nh,fehl); const offen=fehl-nachgeholt;\n  const n=zeilenP.length;\n  let summary;\n  if(n===0) summary='Stand: noch keine freigegebenen Kurstage.';\n  else { const erste=tage.find(t=>t.p.some(x=>x.n===person.name)&&(!person.ab||t.datum>=person.ab)); const letzte=[...tage].reverse().find(t=>t.p.some(x=>x.n===person.name)&&(!person.ab||t.datum>=person.ab));\n    summary='Stand: '+$now.setZone('Europe/Berlin').toFormat('dd.MM.yyyy')+' · '+n+' Kurstag'+(n===1?'':'e')+' ('+fmt(erste.datum)+' bis '+fmt(letzte.datum)+')'+NL+'Soll: '+hm(soll)+' · Ist: '+hm(ist)+' · Fehlzeit: '+hm(fehl)+' · nachgeholt: '+hm(nachgeholt)+' · offen: '+hm(offen); }\n  out.push({json:{name:person.name, pageId:person.pageId, summary, tage:zeilenP, testmodus, freigegebene_tage:tage.length}});\n}\nreturn out;\n"
+			},
+			"executeOnce": true
+		},
+		{
+			"id": "6b5a5302-4efd-4c5a-a8f1-45d741fca729",
+			"name": "Protokoll",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1344,
+				0
+			],
+			"parameters": {
+				"jsCode": "// Claude Code 14.12.2026: Zusammenfassung des Laufs. Notion antwortet beim Aktualisieren mit einem Block, beim Anhaengen mit einer Liste.\nconst z={bloecke_aktualisiert:0, anhaengen_aufrufe:0}; for(const it of $input.all()){ if(it.json.object==='list') z.anhaengen_aufrufe++; else z.bloecke_aktualisiert++; }\nreturn [{json:{schreibvorgaenge:$input.all().length, je_art:z}}];"
+			}
+		},
+		{
+			"id": "d5407a01-3c61-4772-a070-848b230ff1b8",
+			"name": "Seite lesen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.4,
+			"position": [
+				1344,
+				192
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "=https://api.notion.com/v1/blocks/{{ $json.pageId }}/children",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "notionApi",
+				"sendQuery": true,
+				"queryParameters": {
+					"parameters": [
+						{
+							"name": "page_size",
+							"value": "100"
+						}
+					]
+				},
+				"sendHeaders": true,
+				"headerParameters": {
+					"parameters": [
+						{
+							"name": "Notion-Version",
+							"value": "2022-06-28"
+						}
+					]
+				},
+				"options": {
+					"pagination": {
+						"pagination": {
+							"paginationMode": "updateAParameterInEachRequest",
+							"parameters": {
+								"parameters": [
+									{
+										"type": "qs",
+										"name": "start_cursor",
+										"value": "={{ $response.body.next_cursor }}"
+									}
+								]
+							},
+							"paginationCompleteWhen": "other",
+							"completeExpression": "={{ !$response.body.has_more }}",
+							"limitPagesFetched": true,
+							"maxRequests": 50
+						}
+					}
+				}
+			},
+			"credentials": {
+				"notionApi": {
+					"id": "DfG1Stn3CzVxMVrg",
+					"name": "Notion account"
+				}
+			}
+		},
+		{
+			"id": "572e9ae4-e732-4849-b7d7-c215d801f35a",
+			"name": "Änderungen planen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1568,
+				192
+			],
+			"parameters": {
+				"jsCode": "// Claude Code 14.12.2026: Vergleicht die Seite mit dem Soll-Stand. Kommentare bleiben erhalten: es wird NIE ein Block geloescht,\n// nur der Uebersichts-Absatz (\"Stand: ...\") und vorhandene Tageszeilen werden im Block selbst aktualisiert, neue Tage unten angehaengt.\nconst p=$('Je Person').itemMatching(0).json;\nconst blocks=[]; for(const it of $input.all()){ for(const b of (it.json.results||[])) blocks.push(b); }\nif(!blocks.length) throw new Error('Seite von '+p.name+' ist leer oder nicht lesbar (Integration „n8n Klassenbuch“ auf der Seite freigegeben?). Es wurde NICHTS geschrieben.');\nconst txt=b=>{ const o=b[b.type]||{}; return (o.rich_text||[]).map(r=>r.plain_text).join(''); };\nconst uebersicht=blocks.filter(b=>b.type==='paragraph'&&txt(b).indexOf('Stand:')===0);\nif(uebersicht.length!==1) throw new Error('Seite von '+p.name+': '+uebersicht.length+' Absätze mit „Stand:“ gefunden (erwartet: 1). Es wurde NICHTS geschrieben.');\nif(!blocks.some(b=>b.type==='heading_2'&&txt(b).trim()==='Kurstage')) throw new Error('Seite von '+p.name+': Überschrift „Kurstage“ fehlt. Es wurde NICHTS geschrieben.');\nconst rt=s=>[{type:'text',text:{content:s}}];\nconst API='https://api.notion.com/v1/blocks/';\nconst ops=[{method:'PATCH', url:API+uebersicht[0].id, body:{paragraph:{rich_text:rt(p.summary)}}, art:'uebersicht'}];\nconst vorhanden={};\nfor(const b of blocks){ if(b.type!=='bulleted_list_item') continue; const key=txt(b).split(' · ')[0]; if(vorhanden[key]) throw new Error('Seite von '+p.name+': Tag „'+key+'“ steht doppelt. Es wurde NICHTS geschrieben.'); vorhanden[key]=b; }\nconst neu=[]; let geaendert=0;\nfor(const d of p.tage){ const b=vorhanden[d.key]; if(b){ if(txt(b)!==d.text){ ops.push({method:'PATCH', url:API+b.id, body:{bulleted_list_item:{rich_text:rt(d.text)}}, art:'tag_aktualisiert'}); geaendert++; } } else neu.push(d); }\nfor(let i=0;i<neu.length;i+=100) ops.push({method:'PATCH', url:API+p.pageId+'/children', body:{children:neu.slice(i,i+100).map(d=>({object:'block',type:'bulleted_list_item',bulleted_list_item:{rich_text:rt(d.text)}}))}, art:'tage_angehaengt', anzahl:Math.min(100,neu.length-i)});\nreturn ops.map(o=>({json:Object.assign({person:p.name, bloecke_gelesen:blocks.length, neue_tage:neu.length, geaenderte_tage:geaendert}, o)}));\n"
+			}
+		},
+		{
+			"id": "00446cfb-2173-4fb3-a383-16ab95f74390",
+			"name": "Notion schreiben",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.4,
+			"position": [
+				1792,
+				272
+			],
+			"parameters": {
+				"method": "PATCH",
+				"url": "={{ $json.url }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "notionApi",
+				"sendHeaders": true,
+				"headerParameters": {
+					"parameters": [
+						{
+							"name": "Notion-Version",
+							"value": "2022-06-28"
+						}
+					]
+				},
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify($json.body) }}",
+				"options": {
+					"batching": {
+						"batch": {
+							"batchSize": 1,
+							"batchInterval": 400
+						}
+					}
+				}
+			},
+			"credentials": {
+				"notionApi": {
+					"id": "DfG1Stn3CzVxMVrg",
+					"name": "Notion account"
+				}
+			}
+		},
+		{
+			"id": "2653807c-18e3-4e37-98e8-486716fcffb7",
+			"name": "Je Person",
+			"type": "n8n-nodes-base.splitInBatches",
+			"typeVersion": 3,
+			"position": [
+				1120,
+				192
+			],
+			"parameters": {
+				"batchSize": 1,
+				"options": {}
+			}
+		},
+		{
+			"id": "8de18101-5025-40f1-bb39-6f37787b5e69",
+			"name": "Notiz",
+			"type": "n8n-nodes-base.stickyNote",
+			"typeVersion": 1,
+			"position": [
+				624,
+				384
+			],
+			"parameters": {
+				"content": "## Stundenkonto-Seiten (Kurs Dez 2026)\nSchreibt je Teilnehmer die Seite „Mein Stundenkonto – Name“ (Teilnehmer-Feld „Stundenkonto-Seite“). **Nur Kurstage mit Status 🟢 freigegeben** (setzt nur Timo). Täglich 19:00 oder manuell.\n\n- Übersicht (Absatz „Stand: …“) und Tageszeilen werden im Block aktualisiert, neue Tage unten angehängt. Es wird nie ein Block gelöscht, Kommentare der Teilnehmenden bleiben.\n- Testmodus: „testSeiten“ in Konfiguration = JSON {Name: Seiten-ID}. Schreibt dann ALLE Tage auf die Testseiten. Danach wieder leeren!\n- Keine Datenbank-Ansicht und keine Links auf den Seiten.",
+				"color": 6,
+				"width": 640,
+				"height": 300
+			}
+		}
+	],
+	"connections": {
+		"Täglich 19:00": {
+			"main": [
+				[
+					{
+						"node": "Konfiguration",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Konfiguration": {
+			"main": [
+				[
+					{
+						"node": "Teilnehmer-Liste lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Manuell testen": {
+			"main": [
+				[
+					{
+						"node": "Konfiguration",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Teilnehmer-Liste lesen": {
+			"main": [
+				[
+					{
+						"node": "Klassenbuch lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Klassenbuch lesen": {
+			"main": [
+				[
+					{
+						"node": "Konten berechnen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Konten berechnen": {
+			"main": [
+				[
+					{
+						"node": "Je Person",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Seite lesen": {
+			"main": [
+				[
+					{
+						"node": "Änderungen planen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Änderungen planen": {
+			"main": [
+				[
+					{
+						"node": "Notion schreiben",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Notion schreiben": {
+			"main": [
+				[
+					{
+						"node": "Je Person",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Je Person": {
+			"main": [
+				[
+					{
+						"node": "Protokoll",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Seite lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

@@ -7,7 +7,7 @@
 // (team/n8n/bauen-verteiler.mjs). Er reicht jeden Aufruf unverändert an wa-eingang-sb oder wa-eingang-pg weiter, je nach Datenbank-Wahl.
 // Beide Varianten haben hinter jedem Auslöser eine Webhook-Weiche („… (GET)“, „… (POST)“): Aufruf der nicht gewählten Variante → 409,
 // Wahl fehlt → 503 und Abbruch. Importiert wird für Supabase NICHT der Bau aus dem SDK (VORLÄUFIG gesperrt), sondern der Live-Workflow
-// ogODRRnEHNP5yg4B (Sicherung n8n-sicherung/ogODRRnEHNP5yg4B.json) mit neuer Adresse wa-eingang-sb und den beiden Weichen.
+// ogODRRnEHNP5yg4B (Stand vor der Weiche: team/n8n/wa-eingang.live.vorlage.json) mit neuer Adresse wa-eingang-sb und den beiden Weichen.
 //
 // GET  (Meta richtet den Webhook ein): Verify vorbereiten → Verify-Token prüfen (kom_wa_verify_ok) → Token auswerten → Token und Modus ok?
 //      → Challenge zurück (200) bzw. 403 Verifizierung
@@ -46,7 +46,7 @@ export const EINSTELLUNGEN = { executionOrder: 'v1', availableInMCP: true, timez
 // Auslöser und Namenszusatz ihrer Weiche
 export const AUSLOESER = [{ name: 'WA Verifizierung (GET)', zusatz: ' (GET)', id: 'wg' }, { name: 'WA Eingang (POST)', zusatz: ' (POST)', id: 'wp' }];
 // Live-Workflow (ohne Geheimnisse, deshalb im Repo) → Supabase-Fassung zum Import
-export const LIVE = join(hier, '..', '..', 'n8n-sicherung', 'ogODRRnEHNP5yg4B.json');
+export const LIVE = join(hier, 'wa-eingang.live.vorlage.json');
 
 /** Supabase-Fassung zum Import: Live-Workflow mit Adresse wa-eingang-sb und Weiche hinter beiden Auslösern. */
 export function supabaseAusLive(live = JSON.parse(readFileSync(LIVE, 'utf8'))) {

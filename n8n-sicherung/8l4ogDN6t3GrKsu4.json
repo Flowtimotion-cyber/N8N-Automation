@@ -4,7 +4,7 @@
 	"active": false,
 	"isArchived": false,
 	"versionId": "e76c1446-be60-4b85-8c9f-33d1f07cc8ad",
-	"updatedAt": "2026-12-09T12:40:29.966Z",
+	"updatedAt": "2026-12-10T10:46:03.670Z",
 	"tags": [],
 	"settings": {
 		"executionOrder": "v1",
@@ -12,7 +12,8 @@
 		"timeSavedMode": "fixed",
 		"errorWorkflow": "wmaJLBzQVG17KRny",
 		"callerPolicy": "workflowsFromSameOwner",
-		"availableInMCP": true
+		"availableInMCP": true,
+		"timezone": "Europe/Berlin"
 	},
 	"nodes": [
 		{

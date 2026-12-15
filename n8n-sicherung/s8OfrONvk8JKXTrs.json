@@ -4,12 +4,16 @@
 	"active": false,
 	"isArchived": false,
 	"versionId": "f6ccac97-5083-4c10-ac89-c66ee9247023",
-	"updatedAt": "2026-10-31T14:11:16.843Z",
+	"updatedAt": "2026-12-10T10:53:58.981Z",
 	"tags": [],
 	"settings": {
 		"executionOrder": "v1",
 		"availableInMCP": true,
-		"errorWorkflow": "pka7MaqDJwuhjHpY"
+		"errorWorkflow": "pka7MaqDJwuhjHpY",
+		"binaryMode": "separate",
+		"timeSavedMode": "fixed",
+		"timezone": "Europe/Berlin",
+		"callerPolicy": "workflowsFromSameOwner"
 	},
 	"nodes": [
 		{

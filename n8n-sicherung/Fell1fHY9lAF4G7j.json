@@ -3,8 +3,8 @@
 	"name": "KURS: Doku-Wissen für den Assistenten einlesen",
 	"active": true,
 	"isArchived": false,
-	"versionId": "45994b5c-cc77-4783-a957-81529a176852",
-	"updatedAt": "2026-10-31T14:10:12.957Z",
+	"versionId": "45425d13-3a0e-47d5-a406-4c92d26a0a54",
+	"updatedAt": "2026-12-15T13:00:38.535Z",
 	"tags": [],
 	"settings": {
 		"executionOrder": "v1",
@@ -12,36 +12,39 @@
 		"saveDataSuccessExecution": "none",
 		"executionTimeout": 3600,
 		"saveDataErrorExecution": "all",
-		"errorWorkflow": "pka7MaqDJwuhjHpY"
+		"errorWorkflow": "pka7MaqDJwuhjHpY",
+		"binaryMode": "separate",
+		"timeSavedMode": "fixed",
+		"timezone": "Europe/Berlin",
+		"callerPolicy": "workflowsFromSameOwner"
 	},
 	"nodes": [
 		{
-			"id": "d6692262-6ce6-4415-aab1-ee707096fe2c",
+			"parameters": {},
+			"id": "1372dc02-443e-4a4b-b542-592a1b91cd95",
 			"name": "Von Hand starten",
 			"type": "n8n-nodes-base.manualTrigger",
 			"typeVersion": 1,
 			"position": [
-				0,
-				192
-			],
-			"parameters": {}
+				-1184,
+				672
+			]
 		},
 		{
-			"id": "0292f947-ab28-49df-9fa3-d22ff816cfb0",
-			"name": "Alte Einträge löschen",
-			"type": "n8n-nodes-base.supabase",
-			"typeVersion": 1,
-			"position": [
-				672,
-				336
-			],
 			"parameters": {
-				"resource": "row",
 				"operation": "delete",
 				"tableId": "kurs_wissen",
 				"filterType": "string",
 				"filterString": "=and=(id.gte.{{ $json.von }},id.lt.{{ $json.bis }})"
 			},
+			"id": "b0adabb8-1f95-4a89-a185-98b3103c838d",
+			"name": "Alte Einträge löschen",
+			"type": "n8n-nodes-base.supabase",
+			"typeVersion": 1,
+			"position": [
+				-960,
+				1024
+			],
 			"executeOnce": false,
 			"alwaysOutputData": true,
 			"credentials": {
@@ -52,73 +55,54 @@
 			}
 		},
 		{
-			"id": "5aa066d8-f240-41f9-9fef-e313c7b7fa7a",
-			"name": "Jeden Sonntag 3 Uhr",
-			"type": "n8n-nodes-base.scheduleTrigger",
-			"typeVersion": 1.3,
-			"position": [
-				0,
-				384
-			],
 			"parameters": {
 				"rule": {
 					"interval": [
 						{
 							"field": "weeks",
-							"triggerAtDay": [
-								0
-							],
 							"triggerAtHour": 3
 						}
 					]
 				}
-			}
+			},
+			"id": "6305a5a8-210e-4cd9-aadf-2992ff786cba",
+			"name": "Jeden Sonntag 3 Uhr",
+			"type": "n8n-nodes-base.scheduleTrigger",
+			"typeVersion": 1.3,
+			"position": [
+				-1184,
+				864
+			]
 		},
 		{
-			"id": "0816b540-4c4b-43f2-9d97-fc853dee0b17",
+			"parameters": {
+				"jsCode": "// Jede Zeile = eine kleine Portion, die der Unter-Workflow einzeln einliest\nconst q = [];\nconst n8n = ['https://docs.n8n.io/llms-full.txt'];\nfor (let i = 1; i < 20; i++) n8n.push('https://docs.n8n.io/llms-full.txt/' + i);\nfor (const url of n8n) {\n  q.push({ quelle: 'n8n', url, von: 0, bis: 40 });\n  q.push({ quelle: 'n8n', url, von: 40, bis: 80 });\n  q.push({ quelle: 'n8n', url, von: 80, bis: 100000 });\n}\nfor (let v = 0; v < 250; v += 25) q.push({ quelle: 'claude-code', url: 'https://code.claude.com/docs/llms-full.txt', von: v, bis: v + 25 });\nq.push({ quelle: 'codex', url: 'https://learn.chatgpt.com/docs/codex-manual.md', von: 0, bis: 9 });\nq.push({ quelle: 'codex', url: 'https://learn.chatgpt.com/docs/codex-manual.md', von: 9, bis: 100000 });\nreturn q.map(json => ({ json }));"
+			},
+			"id": "3cc7fa51-1e4a-40be-8297-2f92e56a41ca",
 			"name": "Quellen festlegen",
 			"type": "n8n-nodes-base.code",
 			"typeVersion": 2,
 			"position": [
-				896,
-				336
+				-736,
+				1024
 			],
-			"parameters": {
-				"mode": "runOnceForAllItems",
-				"language": "javaScript",
-				"jsCode": "// Jede Zeile = eine kleine Portion, die der Unter-Workflow einzeln einliest\nconst q = [];\nconst n8n = ['https://docs.n8n.io/llms-full.txt'];\nfor (let i = 1; i < 20; i++) n8n.push('https://docs.n8n.io/llms-full.txt/' + i);\nfor (const url of n8n) {\n  q.push({ quelle: 'n8n', url, von: 0, bis: 40 });\n  q.push({ quelle: 'n8n', url, von: 40, bis: 80 });\n  q.push({ quelle: 'n8n', url, von: 80, bis: 100000 });\n}\nfor (let v = 0; v < 250; v += 25) q.push({ quelle: 'claude-code', url: 'https://code.claude.com/docs/llms-full.txt', von: v, bis: v + 25 });\nq.push({ quelle: 'codex', url: 'https://learn.chatgpt.com/docs/codex-manual.md', von: 0, bis: 9 });\nq.push({ quelle: 'codex', url: 'https://learn.chatgpt.com/docs/codex-manual.md', von: 9, bis: 100000 });\nreturn q.map(json => ({ json }));"
-			},
 			"executeOnce": true
 		},
 		{
-			"id": "98290d6a-c841-487a-bfea-72d1a31b2e0f",
+			"parameters": {
+				"options": {}
+			},
+			"id": "cd114c40-2d91-4857-8efc-d14c4b1b4cc0",
 			"name": "Nächste Quelle",
 			"type": "n8n-nodes-base.splitInBatches",
 			"typeVersion": 3,
 			"position": [
-				1120,
-				336
-			],
-			"parameters": {
-				"batchSize": 1,
-				"options": {}
-			}
+				-512,
+				1024
+			]
 		},
 		{
-			"id": "af4ffc33-fea7-40ad-9cb8-b28f73439814",
-			"name": "Portion einlesen",
-			"type": "n8n-nodes-base.executeWorkflow",
-			"typeVersion": 1.2,
-			"position": [
-				1344,
-				336
-			],
 			"parameters": {
-				"mode": "once",
-				"options": {
-					"waitForSubWorkflow": true
-				},
-				"source": "database",
 				"workflowId": {
 					"__rl": true,
 					"mode": "id",
@@ -173,29 +157,38 @@
 						"url": "={{ $json.url }}",
 						"von": "={{ $json.von }}"
 					}
+				},
+				"options": {
+					"waitForSubWorkflow": true
 				}
 			},
-			"onError": "continueRegularOutput",
-			"alwaysOutputData": true
+			"id": "e4d312b0-5051-4f73-9baa-d30a47c603fd",
+			"name": "Portion einlesen",
+			"type": "n8n-nodes-base.executeWorkflow",
+			"typeVersion": 1.2,
+			"position": [
+				-288,
+				1024
+			],
+			"alwaysOutputData": true,
+			"onError": "continueRegularOutput"
 		},
 		{
-			"id": "28f9dc02-9766-48ad-a0c7-ab762ee3dc68",
+			"parameters": {
+				"operation": "getAll",
+				"tableId": "kurs_wissen",
+				"limit": 1,
+				"filterType": "string",
+				"filterString": "select=id&order=id.desc"
+			},
+			"id": "7b18ae04-a8da-464d-9c6a-e729094f492e",
 			"name": "Höchste ID finden",
 			"type": "n8n-nodes-base.supabase",
 			"typeVersion": 1,
 			"position": [
-				224,
-				336
+				-512,
+				816
 			],
-			"parameters": {
-				"filterString": "select=id&order=id.desc",
-				"filterType": "string",
-				"limit": 1,
-				"operation": "getAll",
-				"resource": "row",
-				"returnAll": false,
-				"tableId": "kurs_wissen"
-			},
 			"alwaysOutputData": true,
 			"executeOnce": true,
 			"credentials": {
@@ -206,20 +199,62 @@
 			}
 		},
 		{
-			"id": "bc1bbd3a-ebf1-4e47-b0ba-9df3ece3cd02",
+			"parameters": {
+				"jsCode": "// Löscht die alte Doku in Blöcken zu je 500 Einträgen, damit die Datenbank nicht abbricht\nconst max = Number($input.first().json.id || 0);\nconst out = [];\nfor (let v = 0; v <= max; v += 500) out.push({ json: { von: v, bis: v + 500 } });\nreturn out.length ? out : [{ json: { von: 0, bis: 1 } }];"
+			},
+			"id": "6b0d9037-b9c9-4c01-b8a4-e2fe62066ee5",
 			"name": "Lösch-Blöcke bilden",
 			"type": "n8n-nodes-base.code",
 			"typeVersion": 2,
 			"position": [
-				448,
-				336
+				-288,
+				816
 			],
-			"parameters": {
-				"jsCode": "// Löscht die alte Doku in Blöcken zu je 500 Einträgen, damit die Datenbank nicht abbricht\nconst max = Number($input.first().json.id || 0);\nconst out = [];\nfor (let v = 0; v <= max; v += 500) out.push({ json: { von: v, bis: v + 500 } });\nreturn out.length ? out : [{ json: { von: 0, bis: 1 } }];",
-				"language": "javaScript",
-				"mode": "runOnceForAllItems"
-			},
 			"alwaysOutputData": true
+		},
+		{
+			"parameters": {
+				"operation": "get",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "list",
+					"value": "PGjb65LEpOSRWxqS",
+					"cachedResultName": "Portal_Einstellungen",
+					"cachedResultUrl": "/projects/uWHCDM2TtULIfCc1/datatables/PGjb65LEpOSRWxqS"
+				},
+				"matchType": "allConditions",
+				"filters": {
+					"conditions": [
+						{
+							"keyName": "schluessel",
+							"keyValue": "DATENBANK"
+						}
+					]
+				}
+			},
+			"name": "Datenbank-Wahl lesen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"executeOnce": true,
+			"alwaysOutputData": true,
+			"id": "1accc1e6-0786-4441-b62f-1370b6dc845d",
+			"position": [
+				-960,
+				816
+			]
+		},
+		{
+			"parameters": {
+				"jsCode": "// ===== C_DatenbankWahl.js =====\n// Datenbank-Wahl (Weiche) für n8n-Workflows, die es in zwei Varianten gibt (Supabase / PostgreSQL), Beschluss 09.12.2026:\n// Es läuft immer nur die Variante, die docs/team/konfig.js (DATENBANK) wählt; die andere bricht als Erstes ab – auch beim Handstart.\n//\n// n8n kann die lokale konfig.js nicht lesen. Darum steht die Wahl in der n8n-Datentabelle Portal_Einstellungen (Spalten\n// schluessel, wert, gesetzt_am; Zeile schluessel = 'DATENBANK'). Gesetzt wird sie mit\n//\tnpm run team:datenbank-wahl            (liest DATENBANK aus der lokalen konfig.js und schickt sie an n8n)\n// über den Workflow „PORTAL: Datenbank-Wahl setzen“ (team/n8n/bauen-datenbank-wahl.mjs), im Notfall auch von Hand in der Tabelle.\n//\n// In den Workflows: C_DataBaseKnoten.weiche(…) setzt direkt hinter den Auslöser die Knoten „Datenbank-Wahl lesen“ (Datentabelle)\n// und „Gewählte Variante?“ (Code mit dieser Klasse). Läuft in Node (Tests) und eingebettet in n8n-Code-Knoten: kein require, kein URL.\n\nclass C_DatenbankWahl {\n\t// n8n-Datentabelle Portal_Einstellungen (angelegt 09.12.2026; Spalten schluessel, wert, gesetzt_am, alle Text)\n\tstatic TABELLE = 'PGjb65LEpOSRWxqS';\n\tstatic TABELLEN_NAME = 'Portal_Einstellungen';\n\tstatic SCHLUESSEL = 'DATENBANK';\n\tstatic WERTE = ['supabase', 'postgre'];\n\n\t/** Gewählte Datenbank aus den Zeilen der Datentabelle: 'supabase' | 'postgre' | null (fehlt oder ungültig). */\n\tstatic gewaehlt(zeilen) {\n\t\tconst z = (zeilen || []).find(x => x && x.schluessel === C_DatenbankWahl.SCHLUESSEL);\n\t\tconst w = z ? String(z.wert == null ? '' : z.wert).trim() : '';\n\t\treturn C_DatenbankWahl.WERTE.includes(w) ? w : null;\n\t}\n\n\t/**\n\t * Darf die Variante laufen?\n\t *   zeilen:   Zeilen der Datentabelle (Knoten „Datenbank-Wahl lesen“)\n\t *   variante: 'supabase' | 'postgre' (die Variante des Workflows)\n\t * Ergebnis: { weiter, gewaehlt, fehler }. fehler (Text) heißt: Wahl fehlt oder ist ungültig → Abbruch MIT Fehlermeldung\n\t * (beide Varianten stehen dann still, das soll auffallen); weiter false ohne fehler → still abbrechen (andere Variante gewählt).\n\t */\n\tstatic pruefen(zeilen, variante) {\n\t\tif (!C_DatenbankWahl.WERTE.includes(variante)) throw new Error('C_DatenbankWahl: unbekannte Variante „' + variante + '“');\n\t\tconst gewaehlt = C_DatenbankWahl.gewaehlt(zeilen);\n\t\tif (!gewaehlt) return { weiter: false, gewaehlt: null, fehler: 'Datenbank-Wahl fehlt oder ist ungültig (n8n-Datentabelle ' + C_DatenbankWahl.TABELLEN_NAME + ', Zeile ' + C_DatenbankWahl.SCHLUESSEL + ': ' + C_DatenbankWahl.WERTE.join(' oder ') + '). Setzen mit: npm run team:datenbank-wahl' };\n\t\treturn { weiter: gewaehlt === variante, gewaehlt, fehler: '' };\n\t}\n\n\t/**\n\t * Anfrage an den Workflow „PORTAL: Datenbank-Wahl setzen“ prüfen.\n\t *   eintrag: json des Webhooks ({ headers, body })\n\t *   geheim:  erwartetes Geheimwort (Kopfzeile x-wahl-geheim)\n\t *   zeilen:  bisherige Zeilen der Datentabelle\n\t *   jetzt:   Zeitpunkt (ms)\n\t * Ergebnis: { speichern, code, antwort, zeile? }. Ohne body.wert wird nur gelesen.\n\t */\n\tstatic anfrage(eintrag, geheim, zeilen, jetzt) {\n\t\tconst e = eintrag || {};\n\t\tconst kopf = e.headers || {};\n\t\tconst body = e.body && typeof e.body === 'object' ? e.body : {};\n\t\tconst bisher = C_DatenbankWahl.gewaehlt(zeilen);\n\t\tif (!geheim || String(kopf['x-wahl-geheim'] || '') !== geheim) return { speichern: false, code: 401, antwort: { ok: false, fehler: 'Geheimwort fehlt oder falsch' } };\n\t\tif (body.wert === undefined) return { speichern: false, code: 200, antwort: { ok: true, bisher, jetzt: bisher } };\n\t\tconst wert = String(body.wert).trim();\n\t\tif (!C_DatenbankWahl.WERTE.includes(wert)) return { speichern: false, code: 400, antwort: { ok: false, fehler: 'Ungültiger Wert „' + wert + '“ (erlaubt: ' + C_DatenbankWahl.WERTE.join(', ') + ')', bisher } };\n\t\treturn { speichern: true, code: 200, antwort: { ok: true, bisher, jetzt: wert }, zeile: { schluessel: C_DatenbankWahl.SCHLUESSEL, wert, gesetzt_am: new Date(jetzt).toISOString() } };\n\t}\n}\n\n// ===== Weiche (team/n8n/C_DataBaseKnoten.mjs, weiche) =====\n// Nur die in docs/team/konfig.js gewählte Variante läuft (npm run team:datenbank-wahl überträgt die Wahl nach n8n).\nconst w = C_DatenbankWahl.pruefen($(\"Datenbank-Wahl lesen\").all().map(i => i.json), \"supabase\");\nif (w.fehler) throw new Error(w.fehler);\nif (!w.weiter) return [];\t// andere Variante gewählt: still beenden\nconst start = [\"Von Hand starten\",\"Jeden Sonntag 3 Uhr\"].find(n => $(n).isExecuted);\nreturn $(start).all();"
+			},
+			"name": "Gewählte Variante?",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"id": "223f168a-10ca-45f0-9fe0-5d5d71719019",
+			"position": [
+				-736,
+				816
+			]
 		}
 	],
 	"connections": {
@@ -247,7 +282,7 @@
 		},
 		"Nächste Quelle": {
 			"main": [
-				null,
+				[],
 				[
 					{
 						"node": "Portion einlesen",
@@ -272,7 +307,7 @@
 			"main": [
 				[
 					{
-						"node": "Höchste ID finden",
+						"node": "Datenbank-Wahl lesen",
 						"type": "main",
 						"index": 0
 					}
@@ -283,7 +318,7 @@
 			"main": [
 				[
 					{
-						"node": "Höchste ID finden",
+						"node": "Datenbank-Wahl lesen",
 						"type": "main",
 						"index": 0
 					}
@@ -306,6 +341,28 @@
 				[
 					{
 						"node": "Alte Einträge löschen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Gewählte Variante?": {
+			"main": [
+				[
+					{
+						"node": "Höchste ID finden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Datenbank-Wahl lesen": {
+			"main": [
+				[
+					{
+						"node": "Gewählte Variante?",
 						"type": "main",
 						"index": 0
 					}

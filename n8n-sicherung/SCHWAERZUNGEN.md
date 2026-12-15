@@ -12,8 +12,11 @@ Erzeugt von `team/server/n8n-sichern.mjs`. Ersetzt durch `«GESCHWÄRZT»`; die 
 | ChatGPT Ads – Tagesbericht Momentum | Bericht an Timo | `parameters.toEmail` | E-Mail-Adresse |
 | ChatGPT Ads – Tagesbericht Momentum | Bericht an Timo | `credentials.smtp.name` | E-Mail-Adresse |
 | Klassenbuch – Themen & Zusammenfassung | Konfiguration | `parameters.assignments.assignments[1].value` | E-Mail-Adresse |
+| Klassenbuch – Wochenlauf (Produktiv, PostgreSQL) | Konfiguration | `parameters.assignments.assignments[1].value` | E-Mail-Adresse |
+| Klassenbuch – Wochenlauf (Produktiv, PostgreSQL) | Auswertung | `parameters.jsCode` | E-Mail-Adresse |
 | Klassenbuch – Wochenlauf (Produktiv) | Konfiguration | `parameters.assignments.assignments[1].value` | E-Mail-Adresse |
 | Klassenbuch – Wochenlauf (Produktiv) | Auswertung | `parameters.jsCode` | E-Mail-Adresse |
+| Klassenbuch Teams – Wochenlauf (Kurs Dez 2026) | Info an Timo bauen | `parameters.jsCode` | langer Hex-Wert |
 | KOM TEST: Supabase-Funktionen prüfen (manuell) | Signatur falsch | `parameters.jsonBody` | langer Hex-Wert |
 | LEADMAGNET: Unternehmer (Förder-Check, Lernstand) | Ergebnis per Mail | `credentials.smtp.name` | E-Mail-Adresse |
 | PORTAL: Datenbank-Wahl setzen | Anfrage prüfen | `parameters.jsCode` | bekannter Wert |
@@ -24,6 +27,5 @@ Erzeugt von `team/server/n8n-sichern.mjs`. Ersetzt durch `«GESCHWÄRZT»`; die 
 | TEAM: Einmal-Import Projekte und Links aus Notion | Import vorbereiten | `parameters.jsCode` | langer Hex-Wert |
 | TEST: Klassenbuch – Wochenlauf (Produktiv, PostgreSQL) | Konfiguration | `parameters.assignments.assignments[1].value` | E-Mail-Adresse |
 | TEST: Klassenbuch – Wochenlauf (Produktiv, PostgreSQL) | Auswertung | `parameters.jsCode` | E-Mail-Adresse |
-| TEST: Klassenbuch – Wochenlauf (Produktiv, PostgreSQL) | Klassenbuch lesen | `parameters.dataSourceId.cachedResultUrl` | langer Hex-Wert |
-| VERTRIEB: Reaktivierung Antwort → Portal-Aufgabe | Eingang prüfen | `parameters.jsCode` | langer Hex-Wert |
+| VERTRIEB: Reaktivierung Antwort → Portal-Aufgabe | Eingang prüfen | `parameters.jsCode` | bekannter Wert |
 | VERTRIEB: Reaktivierung Antwort → Portal-Aufgabe (PostgreSQL) | Eingang prüfen | `parameters.jsCode` | bekannter Wert |

@@ -3,8 +3,8 @@
 	"name": "KURS: Setup-Assistent (Chat mit Screenshots, PostgreSQL)",
 	"active": true,
 	"isArchived": false,
-	"versionId": "8c76f251-11d8-4b9a-a386-0050ac223219",
-	"updatedAt": "2026-12-09T17:28:08.547Z",
+	"versionId": "016c37c7-4498-4b8b-9b71-6850edeca1a7",
+	"updatedAt": "2026-12-15T14:24:49.241Z",
 	"tags": [],
 	"settings": {
 		"executionOrder": "v1",
@@ -12,7 +12,8 @@
 		"timeSavedMode": "fixed",
 		"errorWorkflow": "wmaJLBzQVG17KRny",
 		"callerPolicy": "workflowsFromSameOwner",
-		"availableInMCP": true
+		"availableInMCP": true,
+		"timezone": "Europe/Berlin"
 	},
 	"nodes": [
 		{
@@ -25,15 +26,28 @@
 					"responseMode": "lastNode"
 				}
 			},
-			"id": "4cc7a294-f036-424e-8d2c-983c9af26417",
+			"id": "b122081b-05d2-4566-bb28-cdf2b5e8f607",
 			"name": "Chat aus der Kursseite",
 			"type": "@n8n/n8n-nodes-langchain.chatTrigger",
 			"typeVersion": 1.4,
 			"position": [
-				240,
-				0
+				2704,
+				1168
 			],
 			"webhookId": "08ab5663-4f88-41dc-856a-1a7c2337c520"
+		},
+		{
+			"parameters": {
+				"jsCode": "// Angaben zum Teilnehmer (metadata) immer als Objekt weitergeben. Ohne Bild schickt der Chat JSON, metadata ist ein Objekt;\n// mit Bild schickt er ein Formular (multipart/form-data), und metadata kommt als JSON-Text an. Ohne Umwandlung blieben\n// Teilnehmer-ID, Name, Kurs und Schritt leer, und „Meine Kursdaten löschen“ fände die Zeile nicht (Befund 15.12.2026).\n// Bilder (binary) gehen unverändert weiter.\nconst objekt = m => {\n\tif (typeof m === 'string') {\n\t\ttry { m = JSON.parse(m); } catch (e) { m = null; }\n\t}\n\treturn m && typeof m === 'object' && !Array.isArray(m) ? m : {};\n};\nreturn $input.all().map(i => ({ ...i, json: { ...i.json, metadata: objekt(i.json.metadata) } }));"
+			},
+			"id": "b1731d3d-fb1c-4470-94dc-7a87eb7cc10b",
+			"name": "Teilnehmer-Angaben lesen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				3376,
+				1168
+			]
 		},
 		{
 			"parameters": {
@@ -44,13 +58,13 @@
 					"enableStreaming": false
 				}
 			},
-			"id": "f6e0e8e1-da38-472a-b9ae-475e2d21b60d",
+			"id": "d1a36109-e346-4d04-bd17-70fbd5e83e05",
 			"name": "Setup-Assistent",
 			"type": "@n8n/n8n-nodes-langchain.agent",
 			"typeVersion": 3.1,
 			"position": [
-				752,
-				0
+				2800,
+				1424
 			]
 		},
 		{
@@ -58,20 +72,18 @@
 				"model": {
 					"__rl": true,
 					"mode": "list",
-					"value": "gpt-5-mini"
+					"value": "gpt-6.1-terra"
 				},
 				"builtInTools": {},
-				"options": {
-					"reasoningEffort": "low"
-				}
+				"options": {}
 			},
-			"id": "04ec17ac-f5af-4a20-bdec-fcb8e5955867",
+			"id": "c741c51c-baf1-4923-8f92-aef8f7246abf",
 			"name": "OpenAI Modell",
 			"type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
 			"typeVersion": 1.3,
 			"position": [
-				656,
-				224
+				2704,
+				1648
 			],
 			"credentials": {
 				"openAiApi": {
@@ -84,13 +96,13 @@
 			"parameters": {
 				"contextWindowLength": 12
 			},
-			"id": "1c6eb485-69bf-4505-9dc9-b4828a913fe0",
+			"id": "d21f9324-7cc2-48c7-bfab-5b03876753b7",
 			"name": "Gesprächsverlauf",
 			"type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
 			"typeVersion": 1.4,
 			"position": [
-				832,
-				224
+				2880,
+				1648
 			]
 		},
 		{
@@ -108,24 +120,24 @@
 					"value": {
 						"antwort": "={{ String($json.output || '').slice(0, 8000) }}",
 						"frage": "={{ String($('Chat aus der Kursseite').item.json.chatInput || '').slice(0, 4000) }}",
-						"kurs": "={{ String($('Chat aus der Kursseite').item.json.metadata?.kurs || '').slice(0, 40) }}",
+						"kurs": "={{ String($('Teilnehmer-Angaben lesen').item.json.metadata?.kurs || '').slice(0, 40) }}",
 						"mit_bild": "={{ Object.keys($('Chat aus der Kursseite').item.binary || {}).length > 0 }}",
-						"name": "={{ String($('Chat aus der Kursseite').item.json.metadata?.name || '').slice(0, 80) }}",
-						"schritt": "={{ String($('Chat aus der Kursseite').item.json.metadata?.schritt || '').slice(0, 120) }}",
+						"name": "={{ String($('Teilnehmer-Angaben lesen').item.json.metadata?.name || '').slice(0, 80) }}",
+						"schritt": "={{ String($('Teilnehmer-Angaben lesen').item.json.metadata?.schritt || '').slice(0, 120) }}",
 						"session_id": "={{ $('Chat aus der Kursseite').item.json.sessionId }}",
-						"teilnehmer_id": "={{ String($('Chat aus der Kursseite').item.json.metadata?.teilnehmer_id || '').slice(0, 64) }}",
+						"teilnehmer_id": "={{ String($('Teilnehmer-Angaben lesen').item.json.metadata?.teilnehmer_id || '').slice(0, 64) }}",
 						"zeitpunkt": "={{ $now.toISO() }}"
 					}
 				},
 				"options": {}
 			},
-			"id": "380cf355-7722-477d-a4e8-94305f8b69d9",
+			"id": "f6a7e9f7-7ccf-435a-bcde-8b98da6df6ca",
 			"name": "Frage speichern",
 			"type": "n8n-nodes-base.dataTable",
 			"typeVersion": 1.1,
 			"position": [
-				1024,
-				0
+				3104,
+				1424
 			],
 			"onError": "continueRegularOutput"
 		},
@@ -143,13 +155,13 @@
 				},
 				"options": {}
 			},
-			"id": "287b869d-e2a8-409f-9cd7-6a3ef8633cbf",
+			"id": "9c7608af-3661-40cd-a801-f09f09ee741c",
 			"name": "Antwort zurückgeben",
 			"type": "n8n-nodes-base.set",
 			"typeVersion": 3.4,
 			"position": [
-				1184,
-				0
+				3344,
+				1424
 			]
 		},
 		{
@@ -160,13 +172,13 @@
 				"topK": 6,
 				"options": {}
 			},
-			"id": "4caa8c57-5116-4e39-8d9e-6325fe86785d",
+			"id": "edd75659-3ca4-4a10-aa24-ea5f50e8f381",
 			"name": "Doku durchsuchen",
 			"type": "@n8n/n8n-nodes-langchain.vectorStorePGVector",
 			"typeVersion": 1.4,
 			"position": [
-				976,
-				224
+				3056,
+				1648
 			],
 			"credentials": {
 				"postgres": {
@@ -179,13 +191,13 @@
 			"parameters": {
 				"options": {}
 			},
-			"id": "68e0b7eb-f9aa-4648-8d28-715954347c4d",
+			"id": "6f65dfe3-efb6-4a46-9fb1-3702216b210a",
 			"name": "OpenAI Embeddings",
 			"type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
 			"typeVersion": 1.2,
 			"position": [
-				976,
-				384
+				3056,
+				1824
 			],
 			"credentials": {
 				"openAiApi": {
@@ -199,9 +211,10 @@
 				"operation": "get",
 				"dataTableId": {
 					"__rl": true,
-					"mode": "id",
+					"mode": "list",
 					"value": "PGjb65LEpOSRWxqS",
-					"cachedResultName": "Portal_Einstellungen"
+					"cachedResultName": "Portal_Einstellungen",
+					"cachedResultUrl": "/projects/uWHCDM2TtULIfCc1/datatables/PGjb65LEpOSRWxqS"
 				},
 				"matchType": "allConditions",
 				"filters": {
@@ -218,10 +231,10 @@
 			"typeVersion": 1.1,
 			"executeOnce": true,
 			"alwaysOutputData": true,
-			"id": "e2cb6fad-ba5e-435a-8455-cebfd97e0c51",
+			"id": "f53183ab-73ff-4064-8325-b14fb6194030",
 			"position": [
-				416,
-				0
+				2928,
+				1168
 			]
 		},
 		{
@@ -231,10 +244,10 @@
 			"name": "Gewählte Variante?",
 			"type": "n8n-nodes-base.code",
 			"typeVersion": 2,
-			"id": "315bb8db-fec7-4f25-9b76-f0105c3ef8e7",
+			"id": "3d11ca56-9701-4211-9ae8-cfaa886ba618",
 			"position": [
-				592,
-				0
+				3152,
+				1168
 			]
 		}
 	],
@@ -316,11 +329,22 @@
 				]
 			]
 		},
-		"Gewählte Variante?": {
+		"Teilnehmer-Angaben lesen": {
 			"main": [
 				[
 					{
 						"node": "Setup-Assistent",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Gewählte Variante?": {
+			"main": [
+				[
+					{
+						"node": "Teilnehmer-Angaben lesen",
 						"type": "main",
 						"index": 0
 					}

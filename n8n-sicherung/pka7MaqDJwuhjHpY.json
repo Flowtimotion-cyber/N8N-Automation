@@ -3,16 +3,18 @@
 	"name": "⚠️ Überwacher – Fehler-Benachrichtigung",
 	"active": true,
 	"isArchived": false,
-	"versionId": "3f19c35b-6c3b-4be2-ac6b-c21704a3e784",
-	"updatedAt": "2026-12-09T11:18:20.384Z",
+	"versionId": "f762c46b-014a-4c49-974b-687da674bb55",
+	"updatedAt": "2026-12-14T11:50:53.904Z",
 	"tags": [],
 	"settings": {
 		"executionOrder": "v1",
 		"availableInMCP": true,
-		"timezone": "Europe/Berlin"
+		"timezone": "Europe/Berlin",
+		"binaryMode": "separate"
 	},
 	"nodes": [
 		{
+			"parameters": {},
 			"id": "a22ac3db-857d-4d03-87a1-0df59ff6e507",
 			"name": "Fehler abgefangen",
 			"type": "n8n-nodes-base.errorTrigger",
@@ -20,21 +22,11 @@
 			"position": [
 				0,
 				96
-			],
-			"parameters": {}
+			]
 		},
 		{
-			"id": "731e88b7-7e3e-4384-829f-a247d5b9bbe2",
-			"name": "Fehler in Notion loggen",
-			"type": "n8n-nodes-base.notion",
-			"typeVersion": 3,
-			"position": [
-				224,
-				0
-			],
 			"parameters": {
 				"resource": "databasePage",
-				"operation": "create",
 				"dataSourceId": {
 					"__rl": true,
 					"mode": "id",
@@ -45,7 +37,6 @@
 					"propertyValues": [
 						{
 							"key": "Zeitpunkt|date",
-							"includeTime": true,
 							"date": "={{ $now.toISO() }}"
 						},
 						{
@@ -70,25 +61,26 @@
 							"ignoreIfEmpty": true
 						}
 					]
-				}
+				},
+				"options": {}
 			},
-			"onError": "continueRegularOutput",
+			"id": "731e88b7-7e3e-4384-829f-a247d5b9bbe2",
+			"name": "Fehler in Notion loggen",
+			"type": "n8n-nodes-base.notion",
+			"typeVersion": 3,
+			"position": [
+				224,
+				0
+			],
 			"credentials": {
 				"notionApi": {
 					"id": "DfG1Stn3CzVxMVrg",
 					"name": "Notion account"
 				}
-			}
+			},
+			"onError": "continueRegularOutput"
 		},
 		{
-			"id": "6fda5846-290f-4b79-a3ef-44b6385d6093",
-			"name": "E-Mail an Timo",
-			"type": "n8n-nodes-base.emailSend",
-			"typeVersion": 2.1,
-			"position": [
-				224,
-				192
-			],
 			"parameters": {
 				"fromEmail": "n8n Überwacher <hermetikm@gmail.com>",
 				"toEmail": "«E-MAIL»",
@@ -99,17 +91,31 @@
 					"appendAttribution": false
 				}
 			},
-			"onError": "continueRegularOutput",
+			"id": "6fda5846-290f-4b79-a3ef-44b6385d6093",
+			"name": "E-Mail an Timo",
+			"type": "n8n-nodes-base.emailSend",
+			"typeVersion": 2.1,
+			"position": [
+				224,
+				192
+			],
 			"webhookId": "d92edd28-c8de-415d-947d-843d2b353e63",
-			"disabled": false,
 			"credentials": {
 				"smtp": {
 					"id": "AmekA6FZj4ee7KiO",
 					"name": "SMTP account"
 				}
-			}
+			},
+			"onError": "continueRegularOutput"
 		},
 		{
+			"parameters": {
+				"chatId": "1535402553",
+				"text": "={{ $json.telegramText || ('⚠️ n8n-Fehler: ' + ($json.workflow && $json.workflow.name ? $json.workflow.name : 'Workflow') + '\\nFehler: ' + ($json.execution && $json.execution.error && $json.execution.error.message ? $json.execution.error.message.slice(0, 500) : '—')) }}",
+				"additionalFields": {
+					"appendAttribution": false
+				}
+			},
 			"id": "1c3eba4f-a950-4788-b47b-ce46ea85ddd7",
 			"name": "Telegram an Timo",
 			"type": "n8n-nodes-base.telegram",
@@ -118,25 +124,19 @@
 				224,
 				384
 			],
-			"parameters": {
-				"resource": "message",
-				"operation": "sendMessage",
-				"chatId": "1535402553",
-				"text": "={{ $json.telegramText || ('⚠️ n8n-Fehler: ' + ($json.workflow && $json.workflow.name ? $json.workflow.name : 'Workflow') + '\\nFehler: ' + ($json.execution && $json.execution.error && $json.execution.error.message ? $json.execution.error.message.slice(0, 500) : '—')) }}",
-				"additionalFields": {
-					"appendAttribution": false
-				}
-			},
+			"webhookId": "cee204be-bbbe-4d0c-b5c0-7f249e5e88c5",
 			"credentials": {
 				"telegramApi": {
 					"id": "hZktbgIoaHaiDLB7",
 					"name": "Telegram Dialyse"
 				}
 			},
-			"onError": "continueRegularOutput",
-			"webhookId": "cee204be-bbbe-4d0c-b5c0-7f249e5e88c5"
+			"onError": "continueRegularOutput"
 		},
 		{
+			"parameters": {
+				"jsCode": "// Spam-Bremse (02.12.2026, erweitert 09.12.2026).\n// 1) Bekannter Ausfall Supabase (402 exceed_cached_egress_quota): workflowübergreifend höchstens 1 Meldung pro 24 Std mit Zähler.\n// 2) Alle anderen Fehler: beim ersten Mal sofort, derselbe Fehler (Workflow + Fehlertext) danach 15 Min -> 60 Min -> 6 Std Ruhe.\n//    Global höchstens 12 Meldungen pro Stunde, danach eine Sammelmeldung pro Stunde. Nach 2 Std ohne diesen Fehler beginnt die Stufung neu.\nconst d = $input.first().json;\nconst wf = d.workflow || {};\nconst ex = d.execution || {};\nconst msgVoll = String((ex.error && ex.error.message) || '') + ' ' + String((ex.error && ex.error.description) || '');\nconst name = wf.name || 'Workflow';\nconst s = $getWorkflowStaticData('global');\nconst now = Date.now();\n\n// 1) Bekannte Supabase-Sperre\nif (/exceed_cached_egress_quota|Payment required/i.test(msgVoll)) {\n  s.supa = s.supa || { bis: 0, n: 0, wfs: {} };\n  s.supa.wfs = s.supa.wfs || {};\n  s.supa.wfs[name] = (s.supa.wfs[name] || 0) + 1;\n  if (s.supa.bis > now) { s.supa.n += 1; return []; }\n  const liste = Object.entries(s.supa.wfs).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => '• ' + k + ': ' + v).join('\\n');\n  const t = '⚠️ Supabase weiterhin gesperrt (402, Datenkontingent).'\n    + (s.supa.n > 0 ? '\\nSeit der letzten Meldung ' + s.supa.n + ' weitere Fehlerläufe.' : '')\n    + '\\nBetroffene Workflows (Anzahl seit letzter Meldung):\\n' + liste\n    + '\\nNächste Sammelmeldung zu Supabase frühestens in 24 Std. Andere Fehler werden normal gemeldet.';\n  s.supa = { bis: now + 24 * 3600 * 1000, n: 0, wfs: {} };\n  return [{ json: { ...d, telegramText: t, bremseHinweis: t } }];\n}\n\n// 2) Alle anderen Fehler\nconst norm = msgVoll.toLowerCase().replace(/\\d+/g, '#').replace(/\\s+/g, ' ').trim().slice(0, 120);\nconst key = String(wf.id || name) + '|' + norm;\nconst STUFEN = [15, 60, 360];\nconst MAX_PRO_STUNDE = 12;\ns.bremse = s.bremse || {};\ns.global = s.global || { fenster: 0, gesendet: 0, unterdrueckt: 0 };\nfor (const k of Object.keys(s.bremse)) { if ((s.bremse[k].zuletzt || 0) < now - 24 * 3600 * 1000) delete s.bremse[k]; }\nlet e = s.bremse[key] || { bis: 0, n: 0, stufe: 0, zuletzt: 0 };\nif (e.zuletzt && e.zuletzt < now - 2 * 3600 * 1000) e = { bis: 0, n: 0, stufe: 0, zuletzt: 0 };\ne.zuletzt = now;\nif (e.bis > now) { e.n += 1; s.bremse[key] = e; return []; }\nconst g = s.global;\nif (g.fenster < now - 3600 * 1000) { g.fenster = now; g.gesendet = 0; g.unterdrueckt = 0; }\nif (g.gesendet >= MAX_PRO_STUNDE) {\n  g.unterdrueckt += 1; e.n += 1; s.bremse[key] = e;\n  if (g.sammelBis && g.sammelBis > now) return [];\n  g.sammelBis = now + 3600 * 1000;\n  const t = '⚠️ n8n: zu viele Fehlermeldungen. In der letzten Stunde ' + g.gesendet + ' gemeldet, ' + g.unterdrueckt + ' unterdrückt. Bitte in n8n nachsehen: https://n8n.hm-storage.de/home/executions';\n  return [{ json: { ...d, telegramText: t, bremseHinweis: t } }];\n}\nconst ruhe = STUFEN[Math.min(e.stufe, STUFEN.length - 1)];\nlet hinweis = '';\nif (e.n > 0) hinweis += '\\nSeit der letzten Meldung ' + e.n + ' weitere Läufe mit demselben Fehler (nicht einzeln gemeldet).';\nhinweis += '\\nDerselbe Fehler wird jetzt ' + (ruhe >= 60 ? (ruhe / 60) + ' Std' : ruhe + ' Min') + ' lang nicht erneut gemeldet.';\ns.bremse[key] = { bis: now + ruhe * 60 * 1000, n: 0, stufe: e.stufe + 1, zuletzt: now };\ng.gesendet += 1;\nconst text = '⚠️ n8n-Fehler: ' + name\n  + '\\nBaustein: ' + (ex.lastNodeExecuted || '—')\n  + '\\nFehler: ' + (ex.error && ex.error.message ? String(ex.error.message).slice(0, 500) : '—')\n  + '\\nZeit: ' + $now.toFormat('dd.MM.yyyy HH:mm')\n  + (ex.url ? '\\n' + ex.url : '')\n  + hinweis;\nreturn [{ json: { ...d, telegramText: text, bremseHinweis: hinweis } }];\n"
+			},
 			"id": "c7f88375-e5aa-4626-94d1-61b0814c1470",
 			"name": "Sammeln?",
 			"type": "n8n-nodes-base.code",
@@ -145,11 +145,6 @@
 				224,
 				576
 			],
-			"parameters": {
-				"mode": "runOnceForAllItems",
-				"language": "javaScript",
-				"jsCode": "// Spam-Bremse (02.12.2026, erweitert 09.12.2026).\n// 1) Bekannter Ausfall Supabase (402 exceed_cached_egress_quota): workflowübergreifend höchstens 1 Meldung pro 24 Std mit Zähler.\n// 2) Alle anderen Fehler: beim ersten Mal sofort, derselbe Fehler (Workflow + Fehlertext) danach 15 Min -> 60 Min -> 6 Std Ruhe.\n//    Global höchstens 12 Meldungen pro Stunde, danach eine Sammelmeldung pro Stunde. Nach 2 Std ohne diesen Fehler beginnt die Stufung neu.\nconst d = $input.first().json;\nconst wf = d.workflow || {};\nconst ex = d.execution || {};\nconst msgVoll = String((ex.error && ex.error.message) || '') + ' ' + String((ex.error && ex.error.description) || '');\nconst name = wf.name || 'Workflow';\nconst s = $getWorkflowStaticData('global');\nconst now = Date.now();\n\n// 1) Bekannte Supabase-Sperre\nif (/exceed_cached_egress_quota|Payment required/i.test(msgVoll)) {\n  s.supa = s.supa || { bis: 0, n: 0, wfs: {} };\n  s.supa.wfs = s.supa.wfs || {};\n  s.supa.wfs[name] = (s.supa.wfs[name] || 0) + 1;\n  if (s.supa.bis > now) { s.supa.n += 1; return []; }\n  const liste = Object.entries(s.supa.wfs).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => '• ' + k + ': ' + v).join('\\n');\n  const t = '⚠️ Supabase weiterhin gesperrt (402, Datenkontingent).'\n    + (s.supa.n > 0 ? '\\nSeit der letzten Meldung ' + s.supa.n + ' weitere Fehlerläufe.' : '')\n    + '\\nBetroffene Workflows (Anzahl seit letzter Meldung):\\n' + liste\n    + '\\nNächste Sammelmeldung zu Supabase frühestens in 24 Std. Andere Fehler werden normal gemeldet.';\n  s.supa = { bis: now + 24 * 3600 * 1000, n: 0, wfs: {} };\n  return [{ json: { ...d, telegramText: t, bremseHinweis: t } }];\n}\n\n// 2) Alle anderen Fehler\nconst norm = msgVoll.toLowerCase().replace(/\\d+/g, '#').replace(/\\s+/g, ' ').trim().slice(0, 120);\nconst key = String(wf.id || name) + '|' + norm;\nconst STUFEN = [15, 60, 360];\nconst MAX_PRO_STUNDE = 12;\ns.bremse = s.bremse || {};\ns.global = s.global || { fenster: 0, gesendet: 0, unterdrueckt: 0 };\nfor (const k of Object.keys(s.bremse)) { if ((s.bremse[k].zuletzt || 0) < now - 24 * 3600 * 1000) delete s.bremse[k]; }\nlet e = s.bremse[key] || { bis: 0, n: 0, stufe: 0, zuletzt: 0 };\nif (e.zuletzt && e.zuletzt < now - 2 * 3600 * 1000) e = { bis: 0, n: 0, stufe: 0, zuletzt: 0 };\ne.zuletzt = now;\nif (e.bis > now) { e.n += 1; s.bremse[key] = e; return []; }\nconst g = s.global;\nif (g.fenster < now - 3600 * 1000) { g.fenster = now; g.gesendet = 0; g.unterdrueckt = 0; }\nif (g.gesendet >= MAX_PRO_STUNDE) {\n  g.unterdrueckt += 1; e.n += 1; s.bremse[key] = e;\n  if (g.sammelBis && g.sammelBis > now) return [];\n  g.sammelBis = now + 3600 * 1000;\n  const t = '⚠️ n8n: zu viele Fehlermeldungen. In der letzten Stunde ' + g.gesendet + ' gemeldet, ' + g.unterdrueckt + ' unterdrückt. Bitte in n8n nachsehen: https://n8n.hm-storage.de/home/executions';\n  return [{ json: { ...d, telegramText: t, bremseHinweis: t } }];\n}\nconst ruhe = STUFEN[Math.min(e.stufe, STUFEN.length - 1)];\nlet hinweis = '';\nif (e.n > 0) hinweis += '\\nSeit der letzten Meldung ' + e.n + ' weitere Läufe mit demselben Fehler (nicht einzeln gemeldet).';\nhinweis += '\\nDerselbe Fehler wird jetzt ' + (ruhe >= 60 ? (ruhe / 60) + ' Std' : ruhe + ' Min') + ' lang nicht erneut gemeldet.';\ns.bremse[key] = { bis: now + ruhe * 60 * 1000, n: 0, stufe: e.stufe + 1, zuletzt: now };\ng.gesendet += 1;\nconst text = '⚠️ n8n-Fehler: ' + name\n  + '\\nBaustein: ' + (ex.lastNodeExecuted || '—')\n  + '\\nFehler: ' + (ex.error && ex.error.message ? String(ex.error.message).slice(0, 500) : '—')\n  + '\\nZeit: ' + $now.toFormat('dd.MM.yyyy HH:mm')\n  + (ex.url ? '\\n' + ex.url : '')\n  + hinweis;\nreturn [{ json: { ...d, telegramText: text, bremseHinweis: hinweis } }];\n"
-			},
 			"onError": "continueRegularOutput"
 		}
 	],

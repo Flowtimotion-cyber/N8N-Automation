@@ -179,7 +179,7 @@ test('Weiche: nicht gewählte Variante 409, fehlende Wahl 503 und Abbruch', asyn
 });
 
 test('Supabase-Fassung zum Import: Live-Workflow mit Adresse …-sb und Weiche, sonst unverändert (geprüft an der geschwärzten Sicherung)', async () => {
-	const live = JSON.parse(readFileSync(pfad('../../n8n-sicherung/sJO0sRp9EZLpKtSV.json'), 'utf8'));
+	const live = JSON.parse(readFileSync(pfad('../n8n/reaktivierung-antwort.live.vorlage.json'), 'utf8'));
 	const wf = supabaseAusLive(live);
 	assert.equal(wf.name, live.name);
 	assert.equal(wf.nodes.length, live.nodes.length + 6);

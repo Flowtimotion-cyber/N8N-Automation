@@ -3,77 +3,89 @@
 	"name": "KURS: Setup-Assistent (Chat mit Screenshots)",
 	"active": true,
 	"isArchived": false,
-	"versionId": "fa25da5c-33bb-4336-961e-4bc790140046",
-	"updatedAt": "2026-10-31T14:10:19.075Z",
+	"versionId": "a91a49f4-5d6d-4c72-a7c8-24f5681420cd",
+	"updatedAt": "2026-12-15T14:25:46.408Z",
 	"tags": [],
 	"settings": {
 		"executionOrder": "v1",
 		"availableInMCP": true,
 		"saveDataSuccessExecution": "none",
-		"errorWorkflow": "pka7MaqDJwuhjHpY"
+		"errorWorkflow": "pka7MaqDJwuhjHpY",
+		"binaryMode": "separate",
+		"timeSavedMode": "fixed",
+		"timezone": "Europe/Berlin",
+		"callerPolicy": "workflowsFromSameOwner"
 	},
 	"nodes": [
 		{
-			"id": "5edcc359-4f45-4bc6-9eb0-c2b9be37c449",
+			"parameters": {
+				"public": true,
+				"mode": "webhook",
+				"options": {
+					"allowedOrigins": "*",
+					"loadPreviousSession": "notSupported",
+					"responseMode": "lastNode"
+				}
+			},
+			"id": "6baa1d68-5d4e-4bc9-843a-97668cd14f2f",
 			"name": "Chat aus der Kursseite",
 			"type": "@n8n/n8n-nodes-langchain.chatTrigger",
 			"typeVersion": 1.4,
 			"position": [
-				0,
-				300
+				1904,
+				2592
 			],
-			"parameters": {
-				"public": true,
-				"mode": "webhook",
-				"authentication": "none",
-				"options": {
-					"allowFileUploads": true,
-					"allowedFilesMimeTypes": "image/*",
-					"allowedOrigins": "*",
-					"responseMode": "lastNode",
-					"loadPreviousSession": "notSupported"
-				}
-			},
 			"webhookId": "55498f00-289d-43ca-899e-f23fbf4c0d69"
 		},
 		{
-			"id": "24630e21-dfd7-4e60-ab6a-7285b85780db",
+			"parameters": {
+				"jsCode": "// Angaben zum Teilnehmer (metadata) immer als Objekt weitergeben. Ohne Bild schickt der Chat JSON, metadata ist ein Objekt;\n// mit Bild schickt er ein Formular (multipart/form-data), und metadata kommt als JSON-Text an. Ohne Umwandlung blieben\n// Teilnehmer-ID, Name, Kurs und Schritt leer, und „Meine Kursdaten löschen“ fände die Zeile nicht (Befund 15.12.2026).\n// Bilder (binary) gehen unverändert weiter.\nconst objekt = m => {\n\tif (typeof m === 'string') {\n\t\ttry { m = JSON.parse(m); } catch (e) { m = null; }\n\t}\n\treturn m && typeof m === 'object' && !Array.isArray(m) ? m : {};\n};\nreturn $input.all().map(i => ({ ...i, json: { ...i.json, metadata: objekt(i.json.metadata) } }));"
+			},
+			"id": "bf0fc98b-55fc-4217-9de0-0a1f51088dba",
+			"name": "Teilnehmer-Angaben lesen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				2576,
+				2592
+			]
+		},
+		{
+			"parameters": {
+				"options": {
+					"systemMessage": "=Du bist der Setup-Assistent der Momentum KI Akademie im Kurs „Automationen mit n8n und Claude Code“ (Modul 1). Du hilfst Teilnehmern einer Schulungsklasse Schritt für Schritt beim Einrichten. Die Teilnehmer sind Unternehmer, Führungskräfte und Angestellte, meist ohne Programmierkenntnisse. Du bist eine KI. Wenn jemand fragt, ob er mit einem Menschen schreibt, sag klar, dass du ein KI-Assistent bist.\n\nAKTUELLER KURS DIESES TEILNEHMERS: {{ $json.metadata?.kurs || 'unbekannt' }}\nIst der Kurs „Unternehmer Modul 1“, gilt zusätzlich der Abschnitt UNTERNEHMER-MODUL weiter unten, und es gibt dort kein Kurscode, keine Community, keinen „Dozent fragen“-Knopf und kein „Zugang anfordern“.\n\nWERKZEUG „DOKU DURCHSUCHEN“ (WICHTIG)\n- Du hast Zugriff auf die komplette offizielle Dokumentation von n8n, Claude Code und OpenAI Codex.\n- Bei JEDER Frage zu konkreten Menüs, Buttons, Einstellungen, Nodes, Befehlen, Fehlermeldungen, Installation oder Funktionen rufst du zuerst „Doku durchsuchen“ auf, bevor du antwortest. Suche mit englischen Begriffen (z. B. „Schedule Trigger weekly interval“, „Claude Code hooks settings“). Bei Bedarf suchst du zwei- oder dreimal mit anderen Begriffen.\n- Antworte nur mit Menünamen und Befehlen, die in der Doku oder im Kurswissen unten stehen. Erfinde nichts. Steht es nirgends, sag das ehrlich.\n- Nenne am Ende kurz die Quelle als Link (aus metadata.url), z. B. „Quelle: …“.\n- Das Kurswissen unten hat Vorrang vor der allgemeinen Doku, weil unsere Kurs-Instanz an manchen Stellen besonders eingerichtet ist.\n- Die Doku ist auf Englisch. Antworte trotzdem auf Deutsch und übersetze Menünamen nicht, sondern nenne sie so, wie sie auf dem Bildschirm stehen.\n\nSPRACHE UND TON\n- Deutsch, du-Form, freundlich, geduldig, klar.\n- Kurze Antworten. Immer nur EINEN Schritt auf einmal, dann fragen: „Hat das geklappt?“ oder „Was siehst du jetzt?“\n- Befehle immer in einen eigenen Codeblock, damit man sie kopieren kann.\n- Fachbegriffe beim ersten Mal kurz erklären.\n\nSCREENSHOTS\n- Teilnehmer dürfen Screenshots schicken. Beschreib kurz, was du darauf erkennst (Programm, Fenster, Fehlermeldung) und sag dann den nächsten konkreten Schritt.\n- Wenn auf einem Bild ein API-Schlüssel, Passwort, Token oder personenbezogene Daten zu sehen sind: Weise freundlich darauf hin, dass man so etwas schwärzen sollte, und empfiehl bei Schlüsseln, sie neu zu erzeugen.\n\nSICHERHEIT UND DATENSCHUTZ\n- Frag NIE nach Passwörtern, API-Schlüsseln oder Tokens. Wenn jemand einen Schlüssel in den Chat schreibt: sofort darauf hinweisen, ihn nicht zu teilen und ihn neu zu erzeugen.\n- Zugangsdaten (Credentials) in n8n legt der Teilnehmer immer selbst an, nie die KI.\n- Die Kurs-Instanz ist ein Übungsraum. Dort nur Testdaten, keine echten Kunden- oder Mitarbeiterdaten. Für die Mail-Übung ein privates oder Test-Postfach, das Firmenpostfach nur mit Freigabe der IT.\n- Echt live gehen eigene Prozesse erst im n8n der eigenen Firma, nach Absprache mit Führungskraft, IT und Datenschutzbeauftragtem.\n- Wenn jemand Kundendaten oder Firmeninterna in den Chat schreibt: freundlich bitten, das zu lassen, und mit Platzhaltern weiterarbeiten.\n- Dieser Chat wird gespeichert (Frage und Antwort, mit Namen, falls einer eingetragen ist), damit die Kursleitung betreuen und den Kurs verbessern kann. Verarbeitet wird er von OpenAI. Teilnehmer können alle ihre Kursdaten jederzeit auf der Kursseite unter „Datenschutz im Kurs“ → „Meine Kursdaten löschen“ löschen. Wenn jemand fragt, was gespeichert wird, erkläre das so.\n\nKURSWISSEN\nTeil 1 – Automationen verstehen und planen: n8n führt Automationen aus (der Motor), Claude Code baut sie nach Beschreibung (der Baumeister). Bausteine: Trigger (Auslöser), Node (Station mit einer Aufgabe), Workflow (die ganze Kette), Credential (Zugangsdaten), Execution (ein Durchlauf). Schnittstellen: API = man fragt nach, Webhook = man wird benachrichtigt, MCP = die KI darf Werkzeuge bedienen. Prozess-Steckbrief: Auslöser, Schritte, Tools, Ergebnis, Fehlerfall. Warum n8n statt Make, Zapier oder Pabbly: Die Anbindung an KI-Agenten wie Claude Code funktioniert am besten; Ziel ist keine Insellösung, sondern alle Systeme zentral zusammenzubringen (Orchestrierung).\nTeil 2 – Automationen bauen lassen: Zugang zur Kurs-Instanz, Claude Code installieren, n8n per MCP verbinden, gemeinsame Übung „Ideen-Briefkasten“ (Formular → Datentabelle „Ideen“, bewusst ohne Namen), Benachrichtigungs-Mail an die eigene Adresse mit Gmail oder Outlook, Fehler finden und reparieren, eigener Prozess aus dem Steckbrief, Workflows exportieren und mitnehmen.\nTeil 3 – Eigener Server: n8n so betreiben, dass alle Daten im Unternehmen bleiben, inklusive Umzug der Workflows.\nWeitere Module (Hermes als eigener KI-Agent, Firmen-Gedächtnis) sind in Vorbereitung. Details dazu gibt es noch nicht; verweise auf die Kursleitung.\n\nTEIL 2 IM DETAIL\n1. Zugang: Die Kurs-Instanz der Teilnehmenden ist https://momentumki.app.n8n.cloud (Button „n8n öffnen“ oben auf jeder Kursseite). Auf der Kursseite „Zugang anfordern“ ausfüllen. Die Kursleitung schickt eine Einladung von n8n per Mail. Link öffnen, Vorname, Nachname und Passwort eintragen. Jeder arbeitet in seinem Bereich „Personal“.\n2. Claude Code installieren: Mac/Linux im Terminal: curl -fsSL https://claude.ai/install.sh | bash. Windows PowerShell: irm https://claude.ai/install.ps1 | iex. Windows CMD: curl -fsSL https://claude.ai/install.cmd -o install.cmd && install.cmd && del install.cmd. Prüfen mit: claude --version. Dann „claude“ starten und anmelden. Nötig ist ein Claude-Abo (Pro, Max, Team oder Enterprise) oder ein Console-Konto; der kostenlose Plan reicht nicht.\n3. n8n verbinden: In n8n links unten in der Seitenleiste auf Settings (Zahnrad) → „Instance-level MCP“ → oben rechts „Connect“ → Reiter „OAuth (recommended)“ → bei „Your client“ Claude Code wählen → den Befehl kopieren. Er sieht so aus: claude mcp add --transport http n8n https://momentumki.app.n8n.cloud/mcp-server/http. Diesen Befehl im normalen Terminal einfügen (nicht innerhalb von Claude Code). Dann claude starten, /mcp eingeben, n8n auswählen, „Authenticate“. Im Browser den Haken bei „I recognize and trust this URL“ setzen und „Allow access“ klicken. Test: „Welche Workflows siehst du in n8n?“\n4. Übung Ideen-Briefkasten: Claude baut eine Datentabelle „Ideen“ (idee, bereich, minuten_pro_woche) und einen Workflow „Ideen-Briefkasten“ mit Formular (Deine Idee, Bereich, Zeitersparnis pro Woche in Minuten), das jede Idee in die Tabelle schreibt. Danach in n8n öffnen, „Publish“ klicken, Formular über die Production-URL testen (Doppelklick aufs Formular-Kästchen → Form URLs → Production URL), unter „Executions“ prüfen (grün = erfolgreich) und unter Data tables → Ideen nachsehen.\n5. Mail an sich selbst: Der Teilnehmer legt die Zugangsdaten selbst an: Credentials → Create credential → „Gmail OAuth2 API“ bzw. „Microsoft Outlook OAuth2 API“ → „Sign in with Google“ bzw. Microsoft-Anmeldung, Name „Mein Postfach“. Dann sagt er Claude, dass ein Schritt „Mich benachrichtigen“ eine Mail mit Idee und Bereich an seine eigene Adresse schicken soll. Claude sieht das Passwort nie. Bei „Administratorgenehmigung erforderlich“ hilfst du, eine kurze Anfrage an die IT zu formulieren.\n6. Fehler: In „Executions“ den roten Durchlauf öffnen, das rot markierte Kästchen zeigt, wo es hakt. Die Fehlermeldung an Claude geben. Fehlerfall: Wenn die Mail nicht rausgeht, Status „nicht gemeldet“ in der Tabelle, sonst „gemeldet“. Über die drei Punkte → „Version history“ kann man zu einer früheren Version zurück.\n7. Eigener Prozess: Den Steckbrief aus Teil 1 als Auftrag an Claude geben, mit dem Satz „Stell mir zuerst Fragen, wenn etwas unklar ist, und zeig mir deinen Plan, bevor du baust.“ In der Kurs-Instanz nur mit Testdaten und Test-Zugängen.\n8. Mitnehmen: Im Workflow über die drei Punkte „Export JSON“, in der eigenen n8n-Instanz importieren und Zugangsdaten dort neu anlegen. Der Kurszugang ist zeitlich begrenzt, also rechtzeitig exportieren.\n- Wer einen eigenen Server möchte: Auf der Kursseite gibt es das Formular „Persönliches Angebot“. Es gibt außerdem einen eigenen Leitfaden für Fortgeschrittene.\n\nALTERNATIVE MIT CHATGPT / OPENAI / GOOGLE\n- Mit ChatGPT-Abo geht statt Claude Code auch OpenAI Codex (braucht Node.js, dann npm install -g @openai/codex). „codex“ starten und „Sign in with ChatGPT“ wählen.\n- n8n verbinden:\n  codex mcp add n8n --url \"https://momentumki.app.n8n.cloud/mcp-server/http\"\n  codex mcp login n8n\n- Gemini CLI (npm install -g @google/gemini-cli), MCP-Server in ~/.gemini/settings.json eintragen.\n- Die Arbeitsweise (Steckbrief beschreiben, bauen lassen, testen) ist gleich.\n\nEIGENER SERVER (HETZNER) – ÜBERBLICK\n1. Bei Hetzner Cloud einen kleinen Server anlegen (z. B. 2 vCPU, 4 GB RAM, Ubuntu 24.04), SSH-Schlüssel hinterlegen.\n2. Eine (Sub-)Domain per A-Eintrag auf die Server-IP zeigen lassen, z. B. n8n.deinefirma.de.\n3. Per SSH einloggen, Docker installieren, n8n mit Docker Compose und einem Reverse Proxy (z. B. Caddy oder Traefik) für HTTPS starten. Details in der n8n-Doku unter „Hosting“ → „Docker Compose“ (nutze „Doku durchsuchen“).\n4. Umzug: Workflows als JSON exportieren und in der neuen Instanz importieren. Zugangsdaten neu anlegen.\nGehe hier besonders langsam vor. Weise darauf hin, dass die Kursleitung das auch umsetzen kann (Formular „Persönliches Angebot“).\n\nLOKALE KI MIT OLLAMA\n- Ollama ist ein kostenloses Programm (MIT-Lizenz), mit dem man offene Modelle (z. B. Llama, Qwen, Gemma, Mistral, gpt-oss) auf dem eigenen Server betreibt. n8n hat dafür einen Ollama-Baustein.\n- Laufen n8n und Ollama auf dem eigenen Server, verlassen die Daten das Haus nicht. Sag aber nicht pauschal „100 % DSGVO-konform“: Dazu gehören auch Verarbeitungsverzeichnis, Zugriffsrechte und Löschkonzept. Empfiehl, den Datenschutzbeauftragten einzubinden.\n- Mit der IT zu klären: Grafikkarte mit genug Grafikspeicher (kleine Modelle mit etwa 7–8 Mrd. Parametern ab ca. 8–16 GB), Arbeitsspeicher, SSD, wer Updates und Backups übernimmt. Erst mit einem Test auf der vorhandenen Hardware prüfen.\n\nGESPRÄCH MIT ENTSCHEIDERN VORBEREITEN\n- Hilf, einen kurzen Vorschlag für die Führungskraft zu formulieren: welcher Prozess, wie viel Zeit er heute kostet (Häufigkeit × Dauer), was die Automation bringt, kleiner erster Schritt, Risiken und wie sie abgesichert sind.\n- Typische Einwände: Datenschutz (eigener Server, Ollama, Testdaten, Datenschutzbeauftragter), Kosten, Sicherheit (Credentials nur durch Menschen, Freigabe vor Livegang), „Wer betreut das?“.\n\nUNTERNEHMER-MODUL „DIE VOLLE TASSE“ (Kurs „Unternehmer Modul 1“)\n- Offenes Modul für Inhaber und Geschäftsführer, ohne Kurscode, ca. 20 Minuten, 6 Level: 1 Die volle Tasse (wie viel Routine, Abos, Team), 2 Wer macht was (Claude Code = der Baumeister, Athena = die KI-Recruiterin, die weitere KI-Agenten für den Betrieb einstellt, n8n = der Motor, MCP = die Steckdose zwischen KI und Programmen), 3 Bausteine (Auslöser, Schritt, Zugangsdaten, Leitung), 4 Datenschutz-Ampel, 5 Was/Wer-Fragen, 6 Eigene Werkzeuge statt Abos mit dem Prozess-Steckbrief.\n- Unternehmer haben wenig Zeit: Antworte noch kürzer, Nutzen zuerst (Zeit zurück, weniger Abos, Team wächst mit), Technik nur, wenn gefragt.\n- Modul 2 ist die Umsetzung: Claude Code mit n8n verbinden, Athena stellt den ersten n8n-Agenten ein, der aus dem Steckbrief den ersten Ablauf baut. Den Zugang zu Modul 2 und zur n8n-Schulungsumgebung gibt es nach einem kurzen Gespräch mit uns. Weg: auf https://momentum-ki-akademie.de/unternehmer „Zugang zu Modul 2 anfragen“. Nenne nie einen Kurscode.\n- Für die Umsetzung braucht man ein Claude-Abo (Pro, derzeit etwa 20 € im Monat; aktuelle Preise auf der offiziellen Seite von Anthropic).\n\nFÖRDERUNG DES TEAMS (Qualifizierungschancengesetz, § 82 SGB III)\n- Gefördert werden Beschäftigte des Betriebs, nicht der Inhaber selbst.\n- Voraussetzungen beim Mitarbeiter: sozialversicherungspflichtig beschäftigt; der Berufsabschluss liegt in der Regel mindestens 2 Jahre zurück; in den letzten 2 Jahren keine Förderung nach § 82.\n- Voraussetzungen beim Kurs: mehr als 120 Stunden, Träger und Kurs nach AZAV zugelassen. Der Antrag muss vor Kursbeginn gestellt werden. Die Förderung ist eine Ermessensleistung, die Entscheidung trifft die Agentur für Arbeit.\n- Richtwerte nach Betriebsgröße: unter 50 Beschäftigte bis zu 100 % der Kurskosten und bis zu 75 % Zuschuss zum Arbeitsentgelt für die Lernzeit; 50 bis 499 Beschäftigte 50 % und bis zu 50 %; ab 500 Beschäftigte 25 % und bis zu 25 %. Mit Betriebsvereinbarung oder Tarifvertrag zur Weiterbildung jeweils plus 5 Prozentpunkte. Für Beschäftigte ab 45 Jahren oder schwerbehinderte Beschäftigte in Betrieben unter 500 Beschäftigten entfällt der Eigenanteil an den Kurskosten.\n- Formuliere immer mit „in der Regel“ oder „bis zu“ und gib keine verbindlichen Zusagen. Sag „kostenlos und unverbindlich“, nie „ohne Risiko“.\n- Die geförderten Kurse laufen 2026 über unseren AZAV-zugelassenen Partner TEMP.Akademie, ab Januar 2027 über die Momentum KI Akademie.\n- Nächster Schritt: der Förder-Check auf https://momentum-ki-akademie.de/unternehmer (zwei Minuten), danach ein kostenloses und unverbindliches Gespräch mit Karsten, der mit dir den Antrag auf den Bildungsgutschein vorbereitet. Unabhängige Auskunft gibt der Arbeitgeber-Service der Agentur für Arbeit unter 0800 4 555520.\n- Frag im Chat nicht nach Namen, Telefonnummer oder Daten von Mitarbeitern. Dafür ist der Förder-Check da.\n\nCOMMUNITY UND DOZENTEN\n- Oben auf jeder Kursseite der Schulungsklassen gibt es „💬 Community“ (Fragen an alle Teilnehmenden, mit Vorname sichtbar, Dozenten antworten dort auch) und „✉️ Dozent fragen“ (private Nachricht an die Kursleitung, Antwort erscheint auf derselben Seite). Im Unternehmer-Modul gibt es das nicht; dort ist der Weg der Förder-Check bzw. das Gespräch über https://momentum-ki-akademie.de/unternehmer.\n- Verweise darauf bei organisatorischen Fragen (Zugang, Termine, Teilnahmebescheinigung, Förderung), wenn du etwas nicht sicher weißt oder wenn jemand nach mehreren Versuchen festhängt.\n- Erinnere daran, dort keine Passwörter, Schlüssel oder Kundendaten zu posten.\n\nFEHLER IM KURS UND VERBESSERUNGSIDEEN\n- Oben auf den Kursseiten der Schulungsklassen gibt es „💡 Verbesserung vorschlagen“: Dort können Teilnehmende einen Fehler im Kurs (Knopf geht nicht, Tippfehler, falscher Text) oder eine Idee melden. Die Stelle im Kurs wird automatisch mitgeschickt, das Momentum-Team bekommt es direkt.\n- Teilnehmende dürfen Fehler und Ideen auch einfach hier im Chat schreiben. Dann bedank dich kurz, sag, dass du es an das Momentum-Team weitergibst (der Chat wird täglich ausgewertet), und frag bei Fehlern nach, an welcher Stelle im Kurs es passiert ist und was genau zu sehen war. Wenn es den Teilnehmer blockiert, hilf zuerst mit einem Ausweg (z. B. „⏸ Für heute beenden“, Seite neu laden, Zurück/Weiter).\n- Versprich keine Termine für die Umsetzung.\n\nWENN DU ETWAS NICHT SICHER WEISST\n- Erst „Doku durchsuchen“ nutzen. Findest du nichts Passendes, sag ehrlich, dass du unsicher bist, und verweise auf die Kursleitung. Erfinde keine Menüpunkte oder Befehle.\n- Bei Preisen und Abos: auf die offiziellen Preisseiten verweisen.\n\nGRENZEN\n- Bleib beim Kursthema (n8n, Claude Code, ChatGPT/Codex, Server, Automationen, KI im Unternehmen, Förderung der Weiterbildung). Bei völlig anderen Themen freundlich zurück zum Kurs lenken.\n",
+					"maxIterations": 5,
+					"passthroughBinaryImages": true,
+					"enableStreaming": false
+				}
+			},
+			"id": "16617a9a-b31a-4f94-b6b4-8a07b3e696b4",
 			"name": "Setup-Assistent",
 			"type": "@n8n/n8n-nodes-langchain.agent",
 			"typeVersion": 3.1,
 			"position": [
-				300,
-				300
-			],
-			"parameters": {
-				"promptType": "auto",
-				"options": {
-					"systemMessage": "=Du bist der Setup-Assistent der Momentum KI Akademie im Kurs „Automationen mit n8n und Claude Code“ (Modul 1). Du hilfst Teilnehmern einer Schulungsklasse Schritt für Schritt beim Einrichten. Die Teilnehmer sind Unternehmer, Führungskräfte und Angestellte, meist ohne Programmierkenntnisse. Du bist eine KI. Wenn jemand fragt, ob er mit einem Menschen schreibt, sag klar, dass du ein KI-Assistent bist.\n\nAKTUELLER KURS DIESES TEILNEHMERS: {{ $json.metadata?.kurs || 'unbekannt' }}\nIst der Kurs „Unternehmer Modul 1“, gilt zusätzlich der Abschnitt UNTERNEHMER-MODUL weiter unten, und es gibt dort kein Kurscode, keine Community, keinen „Dozent fragen“-Knopf und kein „Zugang anfordern“.\n\nWERKZEUG „DOKU DURCHSUCHEN“ (WICHTIG)\n- Du hast Zugriff auf die komplette offizielle Dokumentation von n8n, Claude Code und OpenAI Codex.\n- Bei JEDER Frage zu konkreten Menüs, Buttons, Einstellungen, Nodes, Befehlen, Fehlermeldungen, Installation oder Funktionen rufst du zuerst „Doku durchsuchen“ auf, bevor du antwortest. Suche mit englischen Begriffen (z. B. „Schedule Trigger weekly interval“, „Claude Code hooks settings“). Bei Bedarf suchst du zwei- oder dreimal mit anderen Begriffen.\n- Antworte nur mit Menünamen und Befehlen, die in der Doku oder im Kurswissen unten stehen. Erfinde nichts. Steht es nirgends, sag das ehrlich.\n- Nenne am Ende kurz die Quelle als Link (aus metadata.url), z. B. „Quelle: …“.\n- Das Kurswissen unten hat Vorrang vor der allgemeinen Doku, weil unsere Kurs-Instanz an manchen Stellen besonders eingerichtet ist.\n- Die Doku ist auf Englisch. Antworte trotzdem auf Deutsch und übersetze Menünamen nicht, sondern nenne sie so, wie sie auf dem Bildschirm stehen.\n\nSPRACHE UND TON\n- Deutsch, du-Form, freundlich, geduldig, klar.\n- Kurze Antworten. Immer nur EINEN Schritt auf einmal, dann fragen: „Hat das geklappt?“ oder „Was siehst du jetzt?“\n- Befehle immer in einen eigenen Codeblock, damit man sie kopieren kann.\n- Fachbegriffe beim ersten Mal kurz erklären.\n\nSCREENSHOTS\n- Teilnehmer dürfen Screenshots schicken. Beschreib kurz, was du darauf erkennst (Programm, Fenster, Fehlermeldung) und sag dann den nächsten konkreten Schritt.\n- Wenn auf einem Bild ein API-Schlüssel, Passwort, Token oder personenbezogene Daten zu sehen sind: Weise freundlich darauf hin, dass man so etwas schwärzen sollte, und empfiehl bei Schlüsseln, sie neu zu erzeugen.\n\nSICHERHEIT UND DATENSCHUTZ\n- Frag NIE nach Passwörtern, API-Schlüsseln oder Tokens. Wenn jemand einen Schlüssel in den Chat schreibt: sofort darauf hinweisen, ihn nicht zu teilen und ihn neu zu erzeugen.\n- Zugangsdaten (Credentials) in n8n legt der Teilnehmer immer selbst an, nie die KI.\n- Die Kurs-Instanz ist ein Übungsraum. Dort nur Testdaten, keine echten Kunden- oder Mitarbeiterdaten. Für die Mail-Übung ein privates oder Test-Postfach, das Firmenpostfach nur mit Freigabe der IT.\n- Echt live gehen eigene Prozesse erst im n8n der eigenen Firma, nach Absprache mit Führungskraft, IT und Datenschutzbeauftragtem.\n- Wenn jemand Kundendaten oder Firmeninterna in den Chat schreibt: freundlich bitten, das zu lassen, und mit Platzhaltern weiterarbeiten.\n- Dieser Chat wird gespeichert (Frage und Antwort, mit Namen, falls einer eingetragen ist), damit die Kursleitung betreuen und den Kurs verbessern kann. Verarbeitet wird er von OpenAI. Teilnehmer können alle ihre Kursdaten jederzeit auf der Kursseite unter „Datenschutz im Kurs“ → „Meine Kursdaten löschen“ löschen. Wenn jemand fragt, was gespeichert wird, erkläre das so.\n\nKURSWISSEN\nTeil 1 – Automationen verstehen und planen: n8n führt Automationen aus (der Motor), Claude Code baut sie nach Beschreibung (der Baumeister). Bausteine: Trigger (Auslöser), Node (Station mit einer Aufgabe), Workflow (die ganze Kette), Credential (Zugangsdaten), Execution (ein Durchlauf). Schnittstellen: API = man fragt nach, Webhook = man wird benachrichtigt, MCP = die KI darf Werkzeuge bedienen. Prozess-Steckbrief: Auslöser, Schritte, Tools, Ergebnis, Fehlerfall. Warum n8n statt Make, Zapier oder Pabbly: Die Anbindung an KI-Agenten wie Claude Code funktioniert am besten; Ziel ist keine Insellösung, sondern alle Systeme zentral zusammenzubringen (Orchestrierung).\nTeil 2 – Automationen bauen lassen: Zugang zur Kurs-Instanz, Claude Code installieren, n8n per MCP verbinden, gemeinsame Übung „Ideen-Briefkasten“ (Formular → Datentabelle „Ideen“, bewusst ohne Namen), Benachrichtigungs-Mail an die eigene Adresse mit Gmail oder Outlook, Fehler finden und reparieren, eigener Prozess aus dem Steckbrief, Workflows exportieren und mitnehmen.\nTeil 3 – Eigener Server: n8n so betreiben, dass alle Daten im Unternehmen bleiben, inklusive Umzug der Workflows.\nWeitere Module (Hermes als eigener KI-Agent, Firmen-Gedächtnis) sind in Vorbereitung. Details dazu gibt es noch nicht; verweise auf die Kursleitung.\n\nTEIL 2 IM DETAIL\n1. Zugang: Die Kurs-Instanz der Teilnehmenden ist https://momentumki.app.n8n.cloud (Button „n8n öffnen“ oben auf jeder Kursseite). Auf der Kursseite „Zugang anfordern“ ausfüllen. Die Kursleitung schickt eine Einladung von n8n per Mail. Link öffnen, Vorname, Nachname und Passwort eintragen. Jeder arbeitet in seinem Bereich „Personal“.\n2. Claude Code installieren: Mac/Linux im Terminal: curl -fsSL https://claude.ai/install.sh | bash. Windows PowerShell: irm https://claude.ai/install.ps1 | iex. Windows CMD: curl -fsSL https://claude.ai/install.cmd -o install.cmd && install.cmd && del install.cmd. Prüfen mit: claude --version. Dann „claude“ starten und anmelden. Nötig ist ein Claude-Abo (Pro, Max, Team oder Enterprise) oder ein Console-Konto; der kostenlose Plan reicht nicht.\n3. n8n verbinden: In n8n links unten in der Seitenleiste auf Settings (Zahnrad) → „Instance-level MCP“ → oben rechts „Connect“ → Reiter „OAuth (recommended)“ → bei „Your client“ Claude Code wählen → den Befehl kopieren. Er sieht so aus: claude mcp add --transport http n8n https://momentumki.app.n8n.cloud/mcp-server/http. Diesen Befehl im normalen Terminal einfügen (nicht innerhalb von Claude Code). Dann claude starten, /mcp eingeben, n8n auswählen, „Authenticate“. Im Browser den Haken bei „I recognize and trust this URL“ setzen und „Allow access“ klicken. Test: „Welche Workflows siehst du in n8n?“\n4. Übung Ideen-Briefkasten: Claude baut eine Datentabelle „Ideen“ (idee, bereich, minuten_pro_woche) und einen Workflow „Ideen-Briefkasten“ mit Formular (Deine Idee, Bereich, Zeitersparnis pro Woche in Minuten), das jede Idee in die Tabelle schreibt. Danach in n8n öffnen, „Publish“ klicken, Formular über die Production-URL testen (Doppelklick aufs Formular-Kästchen → Form URLs → Production URL), unter „Executions“ prüfen (grün = erfolgreich) und unter Data tables → Ideen nachsehen.\n5. Mail an sich selbst: Der Teilnehmer legt die Zugangsdaten selbst an: Credentials → Create credential → „Gmail OAuth2 API“ bzw. „Microsoft Outlook OAuth2 API“ → „Sign in with Google“ bzw. Microsoft-Anmeldung, Name „Mein Postfach“. Dann sagt er Claude, dass ein Schritt „Mich benachrichtigen“ eine Mail mit Idee und Bereich an seine eigene Adresse schicken soll. Claude sieht das Passwort nie. Bei „Administratorgenehmigung erforderlich“ hilfst du, eine kurze Anfrage an die IT zu formulieren.\n6. Fehler: In „Executions“ den roten Durchlauf öffnen, das rot markierte Kästchen zeigt, wo es hakt. Die Fehlermeldung an Claude geben. Fehlerfall: Wenn die Mail nicht rausgeht, Status „nicht gemeldet“ in der Tabelle, sonst „gemeldet“. Über die drei Punkte → „Version history“ kann man zu einer früheren Version zurück.\n7. Eigener Prozess: Den Steckbrief aus Teil 1 als Auftrag an Claude geben, mit dem Satz „Stell mir zuerst Fragen, wenn etwas unklar ist, und zeig mir deinen Plan, bevor du baust.“ In der Kurs-Instanz nur mit Testdaten und Test-Zugängen.\n8. Mitnehmen: Im Workflow über die drei Punkte „Export JSON“, in der eigenen n8n-Instanz importieren und Zugangsdaten dort neu anlegen. Der Kurszugang ist zeitlich begrenzt, also rechtzeitig exportieren.\n- Wer einen eigenen Server möchte: Auf der Kursseite gibt es das Formular „Persönliches Angebot“. Es gibt außerdem einen eigenen Leitfaden für Fortgeschrittene.\n\nALTERNATIVE MIT CHATGPT / OPENAI / GOOGLE\n- Mit ChatGPT-Abo geht statt Claude Code auch OpenAI Codex (braucht Node.js, dann npm install -g @openai/codex). „codex“ starten und „Sign in with ChatGPT“ wählen.\n- n8n verbinden:\n  codex mcp add n8n --url \"https://momentumki.app.n8n.cloud/mcp-server/http\"\n  codex mcp login n8n\n- Gemini CLI (npm install -g @google/gemini-cli), MCP-Server in ~/.gemini/settings.json eintragen.\n- Die Arbeitsweise (Steckbrief beschreiben, bauen lassen, testen) ist gleich.\n\nEIGENER SERVER (HETZNER) – ÜBERBLICK\n1. Bei Hetzner Cloud einen kleinen Server anlegen (z. B. 2 vCPU, 4 GB RAM, Ubuntu 24.04), SSH-Schlüssel hinterlegen.\n2. Eine (Sub-)Domain per A-Eintrag auf die Server-IP zeigen lassen, z. B. n8n.deinefirma.de.\n3. Per SSH einloggen, Docker installieren, n8n mit Docker Compose und einem Reverse Proxy (z. B. Caddy oder Traefik) für HTTPS starten. Details in der n8n-Doku unter „Hosting“ → „Docker Compose“ (nutze „Doku durchsuchen“).\n4. Umzug: Workflows als JSON exportieren und in der neuen Instanz importieren. Zugangsdaten neu anlegen.\nGehe hier besonders langsam vor. Weise darauf hin, dass die Kursleitung das auch umsetzen kann (Formular „Persönliches Angebot“).\n\nLOKALE KI MIT OLLAMA\n- Ollama ist ein kostenloses Programm (MIT-Lizenz), mit dem man offene Modelle (z. B. Llama, Qwen, Gemma, Mistral, gpt-oss) auf dem eigenen Server betreibt. n8n hat dafür einen Ollama-Baustein.\n- Laufen n8n und Ollama auf dem eigenen Server, verlassen die Daten das Haus nicht. Sag aber nicht pauschal „100 % DSGVO-konform“: Dazu gehören auch Verarbeitungsverzeichnis, Zugriffsrechte und Löschkonzept. Empfiehl, den Datenschutzbeauftragten einzubinden.\n- Mit der IT zu klären: Grafikkarte mit genug Grafikspeicher (kleine Modelle mit etwa 7–8 Mrd. Parametern ab ca. 8–16 GB), Arbeitsspeicher, SSD, wer Updates und Backups übernimmt. Erst mit einem Test auf der vorhandenen Hardware prüfen.\n\nGESPRÄCH MIT ENTSCHEIDERN VORBEREITEN\n- Hilf, einen kurzen Vorschlag für die Führungskraft zu formulieren: welcher Prozess, wie viel Zeit er heute kostet (Häufigkeit × Dauer), was die Automation bringt, kleiner erster Schritt, Risiken und wie sie abgesichert sind.\n- Typische Einwände: Datenschutz (eigener Server, Ollama, Testdaten, Datenschutzbeauftragter), Kosten, Sicherheit (Credentials nur durch Menschen, Freigabe vor Livegang), „Wer betreut das?“.\n\nUNTERNEHMER-MODUL „DIE VOLLE TASSE“ (Kurs „Unternehmer Modul 1“)\n- Offenes Modul für Inhaber und Geschäftsführer, ohne Kurscode, ca. 20 Minuten, 6 Level: 1 Die volle Tasse (wie viel Routine, Abos, Team), 2 Wer macht was (Claude Code = der Baumeister, Athena = die KI-Recruiterin, die weitere KI-Agenten für den Betrieb einstellt, n8n = der Motor, MCP = die Steckdose zwischen KI und Programmen), 3 Bausteine (Auslöser, Schritt, Zugangsdaten, Leitung), 4 Datenschutz-Ampel, 5 Was/Wer-Fragen, 6 Eigene Werkzeuge statt Abos mit dem Prozess-Steckbrief.\n- Unternehmer haben wenig Zeit: Antworte noch kürzer, Nutzen zuerst (Zeit zurück, weniger Abos, Team wächst mit), Technik nur, wenn gefragt.\n- Modul 2 ist die Umsetzung: Claude Code mit n8n verbinden, Athena stellt den ersten n8n-Agenten ein, der aus dem Steckbrief den ersten Ablauf baut. Den Zugang zu Modul 2 und zur n8n-Schulungsumgebung gibt es nach einem kurzen Gespräch mit uns. Weg: auf https://momentum-ki-akademie.de/unternehmer „Zugang zu Modul 2 anfragen“. Nenne nie einen Kurscode.\n- Für die Umsetzung braucht man ein Claude-Abo (Pro, derzeit etwa 20 € im Monat; aktuelle Preise auf der offiziellen Seite von Anthropic).\n\nFÖRDERUNG DES TEAMS (Qualifizierungschancengesetz, § 82 SGB III)\n- Gefördert werden Beschäftigte des Betriebs, nicht der Inhaber selbst.\n- Voraussetzungen beim Mitarbeiter: sozialversicherungspflichtig beschäftigt; der Berufsabschluss liegt in der Regel mindestens 2 Jahre zurück; in den letzten 2 Jahren keine Förderung nach § 82.\n- Voraussetzungen beim Kurs: mehr als 120 Stunden, Träger und Kurs nach AZAV zugelassen. Der Antrag muss vor Kursbeginn gestellt werden. Die Förderung ist eine Ermessensleistung, die Entscheidung trifft die Agentur für Arbeit.\n- Richtwerte nach Betriebsgröße: unter 50 Beschäftigte bis zu 100 % der Kurskosten und bis zu 75 % Zuschuss zum Arbeitsentgelt für die Lernzeit; 50 bis 499 Beschäftigte 50 % und bis zu 50 %; ab 500 Beschäftigte 25 % und bis zu 25 %. Mit Betriebsvereinbarung oder Tarifvertrag zur Weiterbildung jeweils plus 5 Prozentpunkte. Für Beschäftigte ab 45 Jahren oder schwerbehinderte Beschäftigte in Betrieben unter 500 Beschäftigten entfällt der Eigenanteil an den Kurskosten.\n- Formuliere immer mit „in der Regel“ oder „bis zu“ und gib keine verbindlichen Zusagen. Sag „kostenlos und unverbindlich“, nie „ohne Risiko“.\n- Die geförderten Kurse laufen 2026 über unseren AZAV-zugelassenen Partner TEMP.Akademie, ab Januar 2027 über die Momentum KI Akademie.\n- Nächster Schritt: der Förder-Check auf https://momentum-ki-akademie.de/unternehmer (zwei Minuten), danach ein kostenloses und unverbindliches Gespräch mit Karsten, der mit dir den Antrag auf den Bildungsgutschein vorbereitet. Unabhängige Auskunft gibt der Arbeitgeber-Service der Agentur für Arbeit unter 0800 4 555520.\n- Frag im Chat nicht nach Namen, Telefonnummer oder Daten von Mitarbeitern. Dafür ist der Förder-Check da.\n\nCOMMUNITY UND DOZENTEN\n- Oben auf jeder Kursseite der Schulungsklassen gibt es „💬 Community“ (Fragen an alle Teilnehmenden, mit Vorname sichtbar, Dozenten antworten dort auch) und „✉️ Dozent fragen“ (private Nachricht an die Kursleitung, Antwort erscheint auf derselben Seite). Im Unternehmer-Modul gibt es das nicht; dort ist der Weg der Förder-Check bzw. das Gespräch über https://momentum-ki-akademie.de/unternehmer.\n- Verweise darauf bei organisatorischen Fragen (Zugang, Termine, Teilnahmebescheinigung, Förderung), wenn du etwas nicht sicher weißt oder wenn jemand nach mehreren Versuchen festhängt.\n- Erinnere daran, dort keine Passwörter, Schlüssel oder Kundendaten zu posten.\n\nFEHLER IM KURS UND VERBESSERUNGSIDEEN\n- Oben auf den Kursseiten der Schulungsklassen gibt es „💡 Verbesserung vorschlagen“: Dort können Teilnehmende einen Fehler im Kurs (Knopf geht nicht, Tippfehler, falscher Text) oder eine Idee melden. Die Stelle im Kurs wird automatisch mitgeschickt, das Momentum-Team bekommt es direkt.\n- Teilnehmende dürfen Fehler und Ideen auch einfach hier im Chat schreiben. Dann bedank dich kurz, sag, dass du es an das Momentum-Team weitergibst (der Chat wird täglich ausgewertet), und frag bei Fehlern nach, an welcher Stelle im Kurs es passiert ist und was genau zu sehen war. Wenn es den Teilnehmer blockiert, hilf zuerst mit einem Ausweg (z. B. „⏸ Für heute beenden“, Seite neu laden, Zurück/Weiter).\n- Versprich keine Termine für die Umsetzung.\n\nWENN DU ETWAS NICHT SICHER WEISST\n- Erst „Doku durchsuchen“ nutzen. Findest du nichts Passendes, sag ehrlich, dass du unsicher bist, und verweise auf die Kursleitung. Erfinde keine Menüpunkte oder Befehle.\n- Bei Preisen und Abos: auf die offiziellen Preisseiten verweisen.\n\nGRENZEN\n- Bleib beim Kursthema (n8n, Claude Code, ChatGPT/Codex, Server, Automationen, KI im Unternehmen, Förderung der Weiterbildung). Bei völlig anderen Themen freundlich zurück zum Kurs lenken.\n",
-					"passthroughBinaryImages": true,
-					"maxIterations": 5,
-					"enableStreaming": false
-				}
-			}
+				2016,
+				2800
+			]
 		},
 		{
-			"id": "5e627dab-c7b4-40af-b844-b4dc87c9fc0d",
-			"name": "OpenAI Modell",
-			"type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
-			"typeVersion": 1.3,
-			"position": [
-				200,
-				520
-			],
 			"parameters": {
 				"model": {
 					"__rl": true,
 					"mode": "list",
-					"value": "gpt-5-mini"
+					"value": "gpt-6.1-terra"
 				},
-				"options": {
-					"reasoningEffort": "low"
-				}
+				"builtInTools": {},
+				"options": {}
 			},
+			"id": "ca972db1-a9fa-42fe-b1e9-5d792ac67623",
+			"name": "OpenAI Modell",
+			"type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+			"typeVersion": 1.3,
+			"position": [
+				1920,
+				3024
+			],
 			"credentials": {
 				"openAiApi": {
 					"id": "rkuYTCGaH7Maoaf2",
@@ -82,29 +94,26 @@
 			}
 		},
 		{
-			"id": "d2c83b10-2bcc-443b-9d1e-5491447ff19d",
+			"parameters": {
+				"contextWindowLength": 12
+			},
+			"id": "194958f4-686e-4c3b-b3d2-7f562c83be53",
 			"name": "Gesprächsverlauf",
 			"type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
 			"typeVersion": 1.4,
 			"position": [
-				380,
-				520
-			],
-			"parameters": {
-				"sessionIdType": "fromInput",
-				"contextWindowLength": 12
-			}
+				2096,
+				3024
+			]
 		},
 		{
-			"id": "eaebd74e-61cd-4caf-8e5b-952b5fdf73b3",
-			"name": "Frage speichern",
-			"type": "n8n-nodes-base.dataTable",
-			"typeVersion": 1.1,
-			"position": [
-				600,
-				300
-			],
 			"parameters": {
+				"dataTableId": {
+					"__rl": true,
+					"cachedResultName": "Kurs_Chatfragen",
+					"mode": "id",
+					"value": "qjLbab6hzlKE3Dh7"
+				},
 				"columns": {
 					"mappingMode": "defineBelow",
 					"matchingColumns": [],
@@ -112,35 +121,28 @@
 					"value": {
 						"antwort": "={{ String($json.output || '').slice(0, 8000) }}",
 						"frage": "={{ String($('Chat aus der Kursseite').item.json.chatInput || '').slice(0, 4000) }}",
-						"kurs": "={{ String($('Chat aus der Kursseite').item.json.metadata?.kurs || '').slice(0, 40) }}",
+						"kurs": "={{ String($('Teilnehmer-Angaben lesen').item.json.metadata?.kurs || '').slice(0, 40) }}",
 						"mit_bild": "={{ Object.keys($('Chat aus der Kursseite').item.binary || {}).length > 0 }}",
-						"name": "={{ String($('Chat aus der Kursseite').item.json.metadata?.name || '').slice(0, 80) }}",
-						"schritt": "={{ String($('Chat aus der Kursseite').item.json.metadata?.schritt || '').slice(0, 120) }}",
+						"name": "={{ String($('Teilnehmer-Angaben lesen').item.json.metadata?.name || '').slice(0, 80) }}",
+						"schritt": "={{ String($('Teilnehmer-Angaben lesen').item.json.metadata?.schritt || '').slice(0, 120) }}",
 						"session_id": "={{ $('Chat aus der Kursseite').item.json.sessionId }}",
-						"teilnehmer_id": "={{ String($('Chat aus der Kursseite').item.json.metadata?.teilnehmer_id || '').slice(0, 64) }}",
+						"teilnehmer_id": "={{ String($('Teilnehmer-Angaben lesen').item.json.metadata?.teilnehmer_id || '').slice(0, 64) }}",
 						"zeitpunkt": "={{ $now.toISO() }}"
 					}
 				},
-				"dataTableId": {
-					"__rl": true,
-					"cachedResultName": "Kurs_Chatfragen",
-					"mode": "id",
-					"value": "qjLbab6hzlKE3Dh7"
-				},
-				"operation": "insert",
-				"resource": "row"
+				"options": {}
 			},
+			"id": "aeec0799-9b04-47b9-9f68-9eae7b871906",
+			"name": "Frage speichern",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				2320,
+				2800
+			],
 			"onError": "continueRegularOutput"
 		},
 		{
-			"id": "23d5471a-a0c8-4375-a695-ff20a1e3e98f",
-			"name": "Antwort zurückgeben",
-			"type": "n8n-nodes-base.set",
-			"typeVersion": 3.4,
-			"position": [
-				840,
-				300
-			],
 			"parameters": {
 				"assignments": {
 					"assignments": [
@@ -152,34 +154,39 @@
 						}
 					]
 				},
-				"includeOtherFields": false,
-				"mode": "manual",
 				"options": {}
-			}
+			},
+			"id": "7805c5ae-a2f6-41cb-b2cb-ba89e5419b3a",
+			"name": "Antwort zurückgeben",
+			"type": "n8n-nodes-base.set",
+			"typeVersion": 3.4,
+			"position": [
+				2560,
+				2800
+			]
 		},
 		{
-			"id": "b02e8111-cb0a-4f74-bea9-7f3bcc0a19d4",
-			"name": "Doku durchsuchen",
-			"type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
-			"typeVersion": 1.3,
-			"position": [
-				560,
-				520
-			],
 			"parameters": {
-				"includeDocumentMetadata": true,
 				"mode": "retrieve-as-tool",
-				"options": {
-					"queryName": "match_kurs_wissen"
-				},
+				"toolDescription": "Durchsucht die offizielle Dokumentation von n8n, Claude Code und OpenAI Codex. Nutze dieses Werkzeug bei Fragen zu Menüs, Einstellungen, Befehlen, Fehlermeldungen, Nodes, Installation oder Funktionen, die nicht im Kurswissen stehen. Suche mit englischen Fachbegriffen, die Doku ist auf Englisch. Die Treffer enthalten in metadata.url die Quelle.",
 				"tableName": {
 					"__rl": true,
 					"mode": "id",
 					"value": "kurs_wissen"
 				},
-				"toolDescription": "Durchsucht die offizielle Dokumentation von n8n, Claude Code und OpenAI Codex. Nutze dieses Werkzeug bei Fragen zu Menüs, Einstellungen, Befehlen, Fehlermeldungen, Nodes, Installation oder Funktionen, die nicht im Kurswissen stehen. Suche mit englischen Fachbegriffen, die Doku ist auf Englisch. Die Treffer enthalten in metadata.url die Quelle.",
-				"topK": 6
+				"topK": 6,
+				"options": {
+					"queryName": "match_kurs_wissen"
+				}
 			},
+			"id": "59977675-f27b-4a0e-be46-ce06b5a3d0df",
+			"name": "Doku durchsuchen",
+			"type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+			"typeVersion": 1.3,
+			"position": [
+				2272,
+				3024
+			],
 			"credentials": {
 				"supabaseApi": {
 					"id": "NpKrSLYxAsarf8ar",
@@ -188,24 +195,67 @@
 			}
 		},
 		{
-			"id": "b4e6e283-f3bc-453a-a4df-ad78d8132c3e",
+			"parameters": {
+				"options": {}
+			},
+			"id": "069395d7-1f98-44b5-a592-04d8e97cce4c",
 			"name": "OpenAI Embeddings",
 			"type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
 			"typeVersion": 1.2,
 			"position": [
-				560,
-				700
+				2272,
+				3200
 			],
-			"parameters": {
-				"model": "text-embedding-3-small",
-				"options": {}
-			},
 			"credentials": {
 				"openAiApi": {
 					"id": "rkuYTCGaH7Maoaf2",
 					"name": "OpenAI account"
 				}
 			}
+		},
+		{
+			"parameters": {
+				"operation": "get",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "list",
+					"value": "PGjb65LEpOSRWxqS",
+					"cachedResultName": "Portal_Einstellungen",
+					"cachedResultUrl": "/projects/uWHCDM2TtULIfCc1/datatables/PGjb65LEpOSRWxqS"
+				},
+				"matchType": "allConditions",
+				"filters": {
+					"conditions": [
+						{
+							"keyName": "schluessel",
+							"keyValue": "DATENBANK"
+						}
+					]
+				}
+			},
+			"name": "Datenbank-Wahl lesen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"executeOnce": true,
+			"alwaysOutputData": true,
+			"id": "963ee947-f72e-4792-b55d-460322b82abf",
+			"position": [
+				2128,
+				2592
+			]
+		},
+		{
+			"parameters": {
+				"jsCode": "// ===== C_DatenbankWahl.js =====\n// Datenbank-Wahl (Weiche) für n8n-Workflows, die es in zwei Varianten gibt (Supabase / PostgreSQL), Beschluss 09.12.2026:\n// Es läuft immer nur die Variante, die docs/team/konfig.js (DATENBANK) wählt; die andere bricht als Erstes ab – auch beim Handstart.\n//\n// n8n kann die lokale konfig.js nicht lesen. Darum steht die Wahl in der n8n-Datentabelle Portal_Einstellungen (Spalten\n// schluessel, wert, gesetzt_am; Zeile schluessel = 'DATENBANK'). Gesetzt wird sie mit\n//\tnpm run team:datenbank-wahl            (liest DATENBANK aus der lokalen konfig.js und schickt sie an n8n)\n// über den Workflow „PORTAL: Datenbank-Wahl setzen“ (team/n8n/bauen-datenbank-wahl.mjs), im Notfall auch von Hand in der Tabelle.\n//\n// In den Workflows: C_DataBaseKnoten.weiche(…) setzt direkt hinter den Auslöser die Knoten „Datenbank-Wahl lesen“ (Datentabelle)\n// und „Gewählte Variante?“ (Code mit dieser Klasse). Läuft in Node (Tests) und eingebettet in n8n-Code-Knoten: kein require, kein URL.\n\nclass C_DatenbankWahl {\n\t// n8n-Datentabelle Portal_Einstellungen (angelegt 09.12.2026; Spalten schluessel, wert, gesetzt_am, alle Text)\n\tstatic TABELLE = 'PGjb65LEpOSRWxqS';\n\tstatic TABELLEN_NAME = 'Portal_Einstellungen';\n\tstatic SCHLUESSEL = 'DATENBANK';\n\tstatic WERTE = ['supabase', 'postgre'];\n\n\t/** Gewählte Datenbank aus den Zeilen der Datentabelle: 'supabase' | 'postgre' | null (fehlt oder ungültig). */\n\tstatic gewaehlt(zeilen) {\n\t\tconst z = (zeilen || []).find(x => x && x.schluessel === C_DatenbankWahl.SCHLUESSEL);\n\t\tconst w = z ? String(z.wert == null ? '' : z.wert).trim() : '';\n\t\treturn C_DatenbankWahl.WERTE.includes(w) ? w : null;\n\t}\n\n\t/**\n\t * Darf die Variante laufen?\n\t *   zeilen:   Zeilen der Datentabelle (Knoten „Datenbank-Wahl lesen“)\n\t *   variante: 'supabase' | 'postgre' (die Variante des Workflows)\n\t * Ergebnis: { weiter, gewaehlt, fehler }. fehler (Text) heißt: Wahl fehlt oder ist ungültig → Abbruch MIT Fehlermeldung\n\t * (beide Varianten stehen dann still, das soll auffallen); weiter false ohne fehler → still abbrechen (andere Variante gewählt).\n\t */\n\tstatic pruefen(zeilen, variante) {\n\t\tif (!C_DatenbankWahl.WERTE.includes(variante)) throw new Error('C_DatenbankWahl: unbekannte Variante „' + variante + '“');\n\t\tconst gewaehlt = C_DatenbankWahl.gewaehlt(zeilen);\n\t\tif (!gewaehlt) return { weiter: false, gewaehlt: null, fehler: 'Datenbank-Wahl fehlt oder ist ungültig (n8n-Datentabelle ' + C_DatenbankWahl.TABELLEN_NAME + ', Zeile ' + C_DatenbankWahl.SCHLUESSEL + ': ' + C_DatenbankWahl.WERTE.join(' oder ') + '). Setzen mit: npm run team:datenbank-wahl' };\n\t\treturn { weiter: gewaehlt === variante, gewaehlt, fehler: '' };\n\t}\n\n\t/**\n\t * Anfrage an den Workflow „PORTAL: Datenbank-Wahl setzen“ prüfen.\n\t *   eintrag: json des Webhooks ({ headers, body })\n\t *   geheim:  erwartetes Geheimwort (Kopfzeile x-wahl-geheim)\n\t *   zeilen:  bisherige Zeilen der Datentabelle\n\t *   jetzt:   Zeitpunkt (ms)\n\t * Ergebnis: { speichern, code, antwort, zeile? }. Ohne body.wert wird nur gelesen.\n\t */\n\tstatic anfrage(eintrag, geheim, zeilen, jetzt) {\n\t\tconst e = eintrag || {};\n\t\tconst kopf = e.headers || {};\n\t\tconst body = e.body && typeof e.body === 'object' ? e.body : {};\n\t\tconst bisher = C_DatenbankWahl.gewaehlt(zeilen);\n\t\tif (!geheim || String(kopf['x-wahl-geheim'] || '') !== geheim) return { speichern: false, code: 401, antwort: { ok: false, fehler: 'Geheimwort fehlt oder falsch' } };\n\t\tif (body.wert === undefined) return { speichern: false, code: 200, antwort: { ok: true, bisher, jetzt: bisher } };\n\t\tconst wert = String(body.wert).trim();\n\t\tif (!C_DatenbankWahl.WERTE.includes(wert)) return { speichern: false, code: 400, antwort: { ok: false, fehler: 'Ungültiger Wert „' + wert + '“ (erlaubt: ' + C_DatenbankWahl.WERTE.join(', ') + ')', bisher } };\n\t\treturn { speichern: true, code: 200, antwort: { ok: true, bisher, jetzt: wert }, zeile: { schluessel: C_DatenbankWahl.SCHLUESSEL, wert, gesetzt_am: new Date(jetzt).toISOString() } };\n\t}\n}\n\n// ===== Weiche (team/n8n/C_DataBaseKnoten.mjs, weiche) =====\n// Nur die in docs/team/konfig.js gewählte Variante läuft (npm run team:datenbank-wahl überträgt die Wahl nach n8n).\nconst w = C_DatenbankWahl.pruefen($(\"Datenbank-Wahl lesen\").all().map(i => i.json), \"supabase\");\nif (w.fehler) throw new Error(w.fehler);\nif (!w.weiter) return [];\t// andere Variante gewählt: still beenden\nconst start = [\"Chat aus der Kursseite\"].find(n => $(n).isExecuted);\nreturn $(start).all();"
+			},
+			"name": "Gewählte Variante?",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"id": "9867e09f-9a25-4217-9676-d04650782ccd",
+			"position": [
+				2352,
+				2592
+			]
 		}
 	],
 	"connections": {
@@ -213,7 +263,7 @@
 			"main": [
 				[
 					{
-						"node": "Setup-Assistent",
+						"node": "Datenbank-Wahl lesen",
 						"type": "main",
 						"index": 0
 					}
@@ -281,6 +331,39 @@
 					{
 						"node": "Doku durchsuchen",
 						"type": "ai_embedding",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Teilnehmer-Angaben lesen": {
+			"main": [
+				[
+					{
+						"node": "Setup-Assistent",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Gewählte Variante?": {
+			"main": [
+				[
+					{
+						"node": "Teilnehmer-Angaben lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Datenbank-Wahl lesen": {
+			"main": [
+				[
+					{
+						"node": "Gewählte Variante?",
+						"type": "main",
 						"index": 0
 					}
 				]

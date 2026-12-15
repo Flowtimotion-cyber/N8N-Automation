@@ -1,10 +1,10 @@
 {
 	"id": "aWOtnrz7DBMguSaw",
 	"name": "SOCIAL: Veröffentlicher Instagram (Momentum, PostgreSQL)",
-	"active": true,
+	"active": false,
 	"isArchived": false,
 	"versionId": "a0b9922d-96f5-449c-a819-2a18c18e9f71",
-	"updatedAt": "2026-12-09T13:07:03.293Z",
+	"updatedAt": "2026-12-10T10:52:35.500Z",
 	"tags": [],
 	"settings": {
 		"executionOrder": "v1",
@@ -12,7 +12,8 @@
 		"timeSavedMode": "fixed",
 		"errorWorkflow": "wmaJLBzQVG17KRny",
 		"callerPolicy": "workflowsFromSameOwner",
-		"availableInMCP": true
+		"availableInMCP": true,
+		"timezone": "Europe/Berlin"
 	},
 	"nodes": [
 		{
