@@ -1,0 +1,228 @@
+{
+	"id": "5Ir099PsXrmHNQA5",
+	"name": "SOCIAL: Video hochladen (intern)",
+	"active": false,
+	"isArchived": false,
+	"versionId": "e3d21c39-41fe-44cd-a0b6-498874722817",
+	"updatedAt": "2026-11-17T12:56:28.750Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true,
+		"errorWorkflow": "pka7MaqDJwuhjHpY",
+		"timezone": "Europe/Berlin",
+		"saveDataSuccessExecution": "none",
+		"binaryMode": "separate"
+	},
+	"nodes": [
+		{
+			"parameters": {
+				"jsCode": "let b = $('Upload anfragen').first().json.body || {};\nif (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { b = {}; } }\nconst MAX = 200 * 1024 * 1024;\nconst TYPEN = { mp4: 'video/mp4', jpg: 'image/jpeg' };\nconst prefix = String(b.prefix || '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);\nconst endung = String(b.endung || '').toLowerCase().replace(/^\\./, '');\nconst groesse = Number(b.groesse);\nconst fehler = t => [{ json: { ok: false, code: 400, antwort: { ok: false, fehler: t } } }];\nif (!prefix) return fehler('prefix fehlt (Kleinbuchstaben, Ziffern, Bindestrich).');\nif (!TYPEN[endung]) return fehler('Nur .mp4 und .jpg sind erlaubt.');\nif (!Number.isFinite(groesse) || groesse <= 0) return fehler('groesse fehlt (Bytes).');\nif (groesse > MAX) return fehler('Datei ist größer als 200 MB.');\nconst stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);\nreturn [{ json: { ok: true, pfad: prefix + '-' + stamp + '.' + endung, mime: TYPEN[endung], groesse } }];"
+			},
+			"id": "e69dfe9f-276e-403a-9aa3-92b6230822e0",
+			"name": "Anfrage prüfen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				224,
+				80
+			]
+		},
+		{
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "strict",
+						"version": 1
+					},
+					"conditions": [
+						{
+							"leftValue": "={{ $json.ok }}",
+							"operator": {
+								"type": "boolean",
+								"operation": "true",
+								"singleValue": true
+							}
+						}
+					],
+					"combinator": "and"
+				},
+				"options": {}
+			},
+			"id": "bf8dc418-a2a6-48db-be00-b599638c47d5",
+			"name": "Anfrage in Ordnung?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				448,
+				112
+			]
+		},
+		{
+			"parameters": {
+				"method": "POST",
+				"url": "=https://llhwmzhvhluamxwemaqx.supabase.co/storage/v1/object/upload/sign/social-medien/{{ encodeURIComponent($json.pfad) }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "{}",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"id": "94d4c900-ed7c-4693-9258-95d8e3594f19",
+			"name": "Upload-Adresse signieren",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				672,
+				0
+			],
+			"alwaysOutputData": true,
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"onError": "continueRegularOutput"
+		},
+		{
+			"parameters": {
+				"jsCode": "const a = $('Anfrage prüfen').first().json;\nconst r = $input.first().json || {};\nconst STORAGE = \"https://llhwmzhvhluamxwemaqx.supabase.co/storage/v1\";\nconst u = String(r.url || '');\nif (!u) {\n  const grund = r.message || (typeof r.error === 'string' ? r.error : (r.error && r.error.message) || '');\n  return [{ json: { code: 502, antwort: { ok: false, fehler: 'Der Speicher hat keine Upload-Adresse ausgestellt' + (grund ? ': ' + grund : '.') } } }];\n}\nconst upload_url = /^https?:\\/\\//.test(u) ? u : STORAGE + '/' + u.replace(/^\\/+/, '');\nreturn [{ json: { code: 200, antwort: { ok: true, upload_url, public_url: STORAGE + '/object/public/social-medien/' + encodeURIComponent(a.pfad), pfad: 'social-medien/' + a.pfad, mime: a.mime, gueltig_sek: 7200 } } }];"
+			},
+			"id": "96d057e5-1971-42df-b303-e983e26724d3",
+			"name": "Antwort bauen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				896,
+				0
+			]
+		},
+		{
+			"parameters": {
+				"respondWith": "json",
+				"responseBody": "={{ JSON.stringify($json.antwort) }}",
+				"options": {
+					"responseCode": "={{ $json.code }}"
+				}
+			},
+			"id": "276e13a3-cd91-4588-8f95-c5e0160b9ccb",
+			"name": "Antwort senden",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				1120,
+				80
+			]
+		},
+		{
+			"parameters": {
+				"httpMethod": "POST",
+				"path": "social-video-upload",
+				"authentication": "headerAuth",
+				"responseMode": "responseNode",
+				"options": {}
+			},
+			"id": "15b434ad-3140-484c-bc48-bb74c406c6e4",
+			"name": "Upload anfragen",
+			"type": "n8n-nodes-base.webhook",
+			"typeVersion": 2.1,
+			"position": [
+				0,
+				0
+			],
+			"webhookId": "f7d3ccdd-4135-46d4-ae02-1486e92f727c",
+			"credentials": {
+				"httpHeaderAuth": {
+					"id": "bTPTEillrwFk5XUL",
+					"name": "SOCIAL Video-Upload"
+				}
+			}
+		},
+		{
+			"parameters": {
+				"content": "## SOCIAL: Video hochladen (intern)\nStellt der Video-Pipeline eine einmalige Upload-Adresse für den Bucket **social-medien** aus. Die Datei geht direkt zum Speicher, nicht durch n8n. Nur .mp4/.jpg, max. 200 MB.\n\n**Zugang:** Webhook mit Header Auth, Credential **SOCIAL Video-Upload** (Header-Name `X-Upload-Key`), am 17.11.2026 zugewiesen.\n\n**Aktivieren nur nach Timos OK.**\n\nQuelle im Repo: `social/n8n/video-hochladen.workflow.js`",
+				"height": 330,
+				"width": 560,
+				"color": 4
+			},
+			"id": "a562e6c1-7dfe-4a0c-83d2-56c18fbe09a4",
+			"name": "Hinweis vor dem Aktivieren",
+			"type": "n8n-nodes-base.stickyNote",
+			"typeVersion": 1,
+			"position": [
+				-80,
+				-368
+			]
+		}
+	],
+	"connections": {
+		"Anfrage prüfen": {
+			"main": [
+				[
+					{
+						"node": "Anfrage in Ordnung?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Anfrage in Ordnung?": {
+			"main": [
+				[
+					{
+						"node": "Upload-Adresse signieren",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Antwort senden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Upload-Adresse signieren": {
+			"main": [
+				[
+					{
+						"node": "Antwort bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Antwort bauen": {
+			"main": [
+				[
+					{
+						"node": "Antwort senden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Upload anfragen": {
+			"main": [
+				[
+					{
+						"node": "Anfrage prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

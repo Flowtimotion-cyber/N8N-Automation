@@ -1,0 +1,60 @@
+# Traefik (Easypanel): öffentliche Adresse des Medienspeichers für Uploads/Abrufe direkt aus dem Browser
+#
+# Ablage auf dem Server:  /etc/easypanel/traefik/config/medienspeicher.yaml
+# Traefik lädt Dateien in diesem Ordner selbst neu (kein Neustart nötig).
+# Voraussetzung: DNS-Eintrag (A) speicher.hm-storage.de → 91.98.119.42.
+#
+# Durchgelassen werden nur signierte Adressen (X-Amz-Signature in der Adresse), die n8n ausstellt,
+# und nur GET/HEAD/PUT; dazu die CORS-Vorabfragen (OPTIONS) vom Team-Portal. Alles andere
+# (Auflisten, Löschen, Zugriffe mit Zugangsschlüssel) findet keinen Router → 404.
+# rclone lauscht dafür zusätzlich auf 91.98.119.42:8333 (wie n8n auf :5678); die Hetzner-Firewall
+# lässt Port 8333 von außen nicht herein. Der Host-Kopf bleibt erhalten (Teil der Signatur).
+http:
+  routers:
+    medienspeicher:
+      rule: "Host(`speicher.hm-storage.de`) && (Method(`GET`) || Method(`HEAD`) || Method(`PUT`)) && QueryRegexp(`X-Amz-Signature`, `^[0-9a-f]{64}$`)"
+      entryPoints:
+        - https
+      tls:
+        certResolver: letsencrypt
+      middlewares:
+        - medienspeicher-cors
+      service: medienspeicher
+    medienspeicher-vorab:
+      rule: "Host(`speicher.hm-storage.de`) && Method(`OPTIONS`)"
+      entryPoints:
+        - https
+      tls:
+        certResolver: letsencrypt
+      middlewares:
+        - medienspeicher-cors
+      service: medienspeicher
+
+  middlewares:
+    medienspeicher-cors:
+      headers:
+        accessControlAllowOriginList:
+          - "https://flowtimotion-cyber.github.io"
+          - "http://127.0.0.1:8788"
+          - "http://localhost:8788"
+        accessControlAllowMethods:
+          - GET
+          - HEAD
+          - PUT
+          - OPTIONS
+        accessControlAllowHeaders:
+          - Content-Type
+          - Range
+        accessControlExposeHeaders:
+          - ETag
+          - Content-Length
+          - Content-Range
+          - Accept-Ranges
+        accessControlMaxAge: 3600
+        addVaryHeader: true
+
+  services:
+    medienspeicher:
+      loadBalancer:
+        servers:
+          - url: "http://91.98.119.42:8333"

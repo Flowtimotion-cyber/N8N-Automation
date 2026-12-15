@@ -22,7 +22,7 @@ Gruppen-, Direkt- und Projekt-Chats für das Momentum-Team, im Register **Chat**
 ```
 Portal (Browser)  ──POST { token, aktion, daten }──▶  n8n „TEAM: Chat (Portal)“ (Webhook team-chat)
                                                         1. Mitglied per Token in Supabase prüfen (Agenten: 403)
-                                                        2. Eingaben prüfen (chat/lib/chat.js); Absender = angemeldetes Mitglied
+                                                        2. Eingaben prüfen (team/n8n/C_Chat.js); Absender = angemeldetes Mitglied
                                                         3. Supabase-Funktion team_chat_liste | _verlauf | _senden | _anlegen | _aendern
                                                         4. Fehlt die Datenbank: „liste“ → leere Liste, sonst Hinweis
 ```
@@ -30,8 +30,8 @@ Portal (Browser)  ──POST { token, aktion, daten }──▶  n8n „TEAM: Cha
 | Datei | Zweck |
 |---|---|
 | `supabase/team_chat.sql` | Tabellen `team_chats`, `team_chat_mitglieder`, `team_chat_nachrichten` und Funktionen `team_chat_*`. Prüft Mitgliedschaft in jeder Funktion. Markierung → `team_msgs_senden` (falls eingerichtet), WhatsApp-Haken → `kom_benachrichtigungen` mit `art = 'chat_erwaehnung'` (falls eingerichtet). |
-| `chat/lib/chat.js` | Logik des Servers: Anfragen prüfen, Antworten auswerten. Läuft in n8n (ohne `URL`, ohne `require`) und im Test. |
-| `chat/n8n/bauen-chat.mjs` | baut `chat/n8n/chat.workflow.gen.js` (n8n-SDK-Datei), Muster wie `nachrichten/` |
+| `team/n8n/C_Chat.js` | Logik des Servers (Namespace-Klasse, bis 02.12.2026 `chat/lib/chat.js`): Anfragen prüfen, Datenbank-Aufträge über `C_DataBase`, Antworten auswerten. Läuft in n8n (ohne `URL`, ohne `require`) und im Test. |
+| `team/n8n/bauen-chat.mjs` | baut je Datenbank-Variante die n8n-SDK-Datei (`team/n8n/chat.workflow.gen.js` Supabase, Webhook `team-chat`; `team/n8n/chat.postgre.workflow.gen.js` PostgreSQL, Webhook `team-chat-pg`), gemeinsamer Bau `team/n8n/bauen-rpc.mjs`; Wahl im Portal über `DATENBANK` in `docs/team/konfig.js` |
 | `supabase/team_wa_nur_dringend.sql` | WhatsApp bei neuer Aufgabe nur noch, wenn ein Mensch sie anlegt oder Prio 1–2 (Schalter `team_mitglieder.wa_nur_dringend`, für Timo an). KI-Aufgaben mit Prio 3–10 landen nur im Portal. Entscheidung 30.11.2026. |
 | `chat/n8n/deploy/kom-whatsapp-chat-vorlage.json` | Änderung am bestehenden Workflow „KOM: WhatsApp an Team bei neuer Aufgabe“: Vorlage je Art (`neue_aufgabe` oder `chat_erwaehnung`) |
 | `chat/dev/mock.mjs` | Nachbildung der SQL-Funktionen im Speicher für den Testserver (`/api/chat`) |
@@ -43,7 +43,7 @@ Portal (Browser)  ──POST { token, aktion, daten }──▶  n8n „TEAM: Cha
    `Hallo {{1}}, {{2}} hat dich im Team-Chat „{{3}}“ erwähnt. Schau im Team-Portal nach.` und auf die Freigabe warten.
 2. **n8n „KOM: WhatsApp an Team bei neuer Aufgabe“** (`QG7TlVF1CzjlmnDf`): `chat/n8n/deploy/kom-whatsapp-chat-vorlage.json` einspielen (vorher Abgleich `sha256_live_vorher`). Ohne diesen Schritt bekäme eine Chat-Markierung den Text „neue Aufgabe“.
 3. **Supabase:** `supabase/team_chat.sql` im SQL Editor ausführen. Die Kontrollabfrage am Ende zeigt die drei Tabellen.
-4. **n8n „TEAM: Chat (Portal)“** neu anlegen aus `chat/n8n/chat.workflow.gen.js` (`node chat/n8n/bauen-chat.mjs`), Credential „Supabase account“ in beiden HTTP-Knoten setzen, veröffentlichen.
+4. **n8n „TEAM: Chat (Portal)“** neu anlegen aus `team/n8n/out/chat.<variante>.workflow.json` (`npm run team:bauen-chat`), Credential „Supabase account“ in beiden HTTP-Knoten setzen, veröffentlichen.
 5. **PR mergen**, GitHub Pages liefert das Register aus.
 
 Bis Schritt 3 und 4 erledigt sind, zeigt das Register „Der Team-Chat ist noch nicht eingerichtet …“, sonst passiert nichts.
@@ -67,10 +67,10 @@ Eigene Nachrichten lassen sich bis 24 Stunden nach dem Senden bearbeiten (✎ ne
 Timos Entscheidungen vom 23.11.2026: Sprachnachricht dürfen **alle im Team** (keine Agenten). Mit dem Haken **„✨ KI korrigieren“** korrigiert die KI beim Senden erst, zeigt die Fassung, und das **zweite Senden** schickt sie.
 
 - **🎙️ neben dem Eingabefeld:** Klick startet die Aufnahme (Anzeige ⏹ mit Zeit), zweiter Klick stoppt. Der Text erscheint im Eingabefeld (an vorhandenen Text angehängt). Gesendet wird erst mit „Senden“. Höchstens 5 Minuten. Kosten ca. 0,3 Cent je Sprechminute (OpenAI `gpt-4o-mini-transcribe`, wie das Vertriebs-Diktat). Die Aufnahme wird nicht gespeichert.
-- **Haken „✨ KI korrigieren“** (über dem Eingabefeld, merkt sich der Browser): Beim ersten Senden korrigiert die KI (`gpt-5-mini`) nur Rechtschreibung, Grammatik und Zeichensetzung. Steht danach etwas anderes im Feld, heißt es „Korrigiert. Prüfen und nochmal Senden.“ mit **Rückgängig**. Ist nichts zu korrigieren, geht die Nachricht gleich raus.
+- **Haken „✨ KI korrigieren“** (über dem Eingabefeld, merkt sich der Browser): Beim ersten Senden korrigiert die KI (`gpt-6.1-terra`) nur Rechtschreibung, Grammatik und Zeichensetzung. Steht danach etwas anderes im Feld, heißt es „Korrigiert. Prüfen und nochmal Senden.“ mit **Rückgängig**. Ist nichts zu korrigieren, geht die Nachricht gleich raus.
 - **Sicherheitsnetz:** Ändert die KI zu viel (Länge stark anders) oder verändert sie @-Markierungen, bleibt dein Text unverändert, und du siehst einen Hinweis. Ist der Dienst nicht erreichbar, wird nichts gesendet; ein zweites Senden schickt den Text so.
-- **Technik:** neuer n8n-Workflow **„TEAM: Chat-Helfer (Portal)“** (Webhook `team-chat-helfer`), Logik `chat/lib/helfer.js`, Bau `node chat/n8n/bauen-helfer.mjs` → `chat/n8n/helfer.workflow.gen.js`, Nachbildung ohne OpenAI `chat/dev/helfer-mock.mjs` (Testserver `/api/chat-helfer`). Das Vertriebs-Diktat („TEAM: Diktat“) und „TEAM: Chat (Portal)“ bleiben unverändert. Keine Datenbank-Änderung.
-- **Einrichten:** Workflow aus `chat/n8n/helfer.workflow.gen.js` per n8n-MCP anlegen, Zugangsdaten „Supabase account“ (Mitglied prüfen) und „OpenAI account“ (beide OpenAI-Knoten) setzen, Fehler-Workflow `pka7MaqDJwuhjHpY`, erfolgreiche Läufe nicht speichern (Datenschutz: Texte), veröffentlichen. Ohne Workflow zeigt das Portal „noch nicht eingerichtet“, der Chat läuft normal.
+- **Technik:** neuer n8n-Workflow **„TEAM: Chat-Helfer (Portal)“** (Webhook `team-chat-helfer`), Logik `team/n8n/C_ChatHelfer.js` (bis 02.12.2026 `chat/lib/helfer.js`), Bau `node chat/n8n/bauen-helfer.mjs` → `chat/n8n/helfer.workflow.gen.js`, Nachbildung ohne OpenAI `chat/dev/helfer-mock.mjs` (Testserver `/api/chat-helfer`). Das Vertriebs-Diktat („TEAM: Diktat“) und „TEAM: Chat (Portal)“ bleiben unverändert. Keine Datenbank-Änderung.
+- **Einrichten:** Workflow aus `team/n8n/out/chat-helfer.<variante>.workflow.json` (`npm run team:bauen-chat-helfer`) importieren, Zugangsdaten „Supabase account“ (Mitglied prüfen) und „OpenAI account“ (beide OpenAI-Knoten) setzen, Fehler-Workflow `pka7MaqDJwuhjHpY`, erfolgreiche Läufe nicht speichern (Datenschutz: Texte), veröffentlichen. Ohne Workflow zeigt das Portal „noch nicht eingerichtet“, der Chat läuft normal.
 - **Tests:** `node --test chat/test/helfer.test.mjs` (8, Logik und Sicherheitsnetz), `chat/test/helfer.browser.test.mjs` (4, mit simuliertem Mikrofon). Bildschirmfotos `chat/screenshots/*ki-korrigiert*`, `*sprachnachricht*`.
 
 ## Antworten und Smiley-Reaktionen
@@ -90,7 +90,7 @@ Timos Entscheidungen vom 24.11.2026: sechs feste Smileys, keine Benachrichtigung
 
 Timos Entscheidungen vom 24./25.11.2026: Bilder, PDFs und andere Dateien in allen Team-Chats (Gruppe, Direkt, Projekt). Bis 25 MB je Datei, höchstens 10 je Nachricht. WhatsApp-Inbox (Kunden), Posteingang, Aufgaben-Kommentare und die Handy-App kommen später als eigene Schritte.
 
-- **Erlaubt:** Bilder (jpg, png, webp, gif, heic), PDF, Word, Excel, PowerPoint (auch OpenDocument), txt, csv, Audio (mp3, m4a, wav, ogg …). Keine Videos, kein HTML/SVG, keine Programme. Der Typ kommt aus der Endung, Supabase prüft ihn beim Hochladen noch einmal (Bucket-Regel).
+- **Erlaubt:** Bilder (jpg, png, webp, gif, heic), PDF, Word, Excel, PowerPoint (auch OpenDocument), txt, md (als text/plain), csv, Audio (mp3, m4a, wav, ogg …). Keine Videos, kein HTML/SVG, keine Programme. Der Typ kommt aus der Endung, Supabase prüft ihn beim Hochladen noch einmal (Bucket-Regel).
 - **Anhängen:** 📎 neben dem Eingabefeld, Datei ins Chatfenster ziehen oder ein Bild mit Strg+V einfügen. Am Handy zusätzlich 📷 (Kamera). Vorgemerkte Dateien stehen über dem Eingabefeld (✕ nimmt sie wieder weg), Text ist freiwillig. Große Fotos verkleinert der Browser vor dem Hochladen auf höchstens 2560 px (JPEG).
 - **Anzeige:** Bilder als Vorschau (Klick = groß, mit Download), sonst eine Karte mit Name, Größe, ⬇ Herunterladen, bei PDF und txt auch „Öffnen“, bei Audio ein Abspieler. HEIC zeigen die meisten Browser nicht, es kommt als Karte. Ohne Text steht in der Chat-Liste, im Posteingang und in der Team-App „📎 Dateiname“.
 - **Entfernen:** 🗑 an der eigenen Datei, zweimal klicken. Sie ist dann für alle weg („Datei entfernt“), wer sie geschickt hat, kann sie 30 Tage lang wiederherstellen. Danach löscht der tägliche Aufräumlauf (03:40) die Datei endgültig aus dem Speicher, ebenso abgebrochene Uploads nach einem Tag. Fremde Dateien kann niemand entfernen, auch Admins nicht.
@@ -98,7 +98,7 @@ Timos Entscheidungen vom 24./25.11.2026: Bilder, PDFs und andere Dateien in alle
 
 ```
 Portal ──{ token, aktion: vorbereiten }──▶ n8n „TEAM: Anhänge (Portal)“ (Webhook team-anhang)
-          ◀── signierte Upload-Adresse ───  1. Mitglied prüfen (Agenten: 403)  2. chat/lib/anhaenge.js prüft Name, Typ, Größe
+          ◀── signierte Upload-Adresse ───  1. Mitglied prüfen (Agenten: 403)  2. team/n8n/C_ChatAnhaenge.js prüft Name, Typ, Größe
 Portal ──PUT Datei──▶ Supabase Storage      3. team_anhang_vorbereiten (Chat-Mitglied?)  4. Storage: object/upload/sign
 Portal ──{ aktion: senden }──▶ n8n  ──▶ team_anhang_senden (liegt die Datei wirklich im Speicher?) → team_chat_senden (wie gewohnt)
 Portal ──{ aktion: links }───▶ n8n  ──▶ team_anhang_links (nur Mitglieder) → Storage: object/sign (60 Min.)
@@ -108,15 +108,15 @@ täglich 03:40: team_anhang_aufraeumen_liste → Storage DELETE → team_anhang_
 | Datei | Zweck |
 |---|---|
 | `supabase/team_chat_anhaenge.sql` | Bucket `team-anhaenge` (privat, 25 MB, Typenliste), Tabelle `team_anhaenge`, Spalte `anhaenge` an `team_chat_nachrichten`, Funktionen `team_anhang_*`. Ändert keine bestehende Funktion. |
-| `chat/lib/anhaenge.js` | Logik des Servers (Prüfen, Signieren vorbereiten, Antworten bauen). Läuft in n8n und im Test. |
-| `chat/n8n/bauen-anhaenge.mjs` | baut `chat/n8n/anhaenge.workflow.gen.js` (neuer Workflow, Webhook + täglicher Aufräumlauf) |
+| `team/n8n/C_ChatAnhaenge.js` | Logik des Servers (Namespace-Klasse, bis 02.12.2026 `chat/lib/anhaenge.js`): Prüfen, Aufträge an Datenbank (C_DataBase) und Speicher (C_MedienSpeicher), Antworten bauen. Läuft in n8n und im Test. |
+| `team/n8n/bauen-chat-anhaenge.mjs` | baut je Variante den Workflow (Webhook + täglicher Aufräumlauf): `team-anhang` (Supabase-Datenbank + Supabase-Storage) und `team-anhang-pg` (PostgreSQL + S3); `npm run team:bauen-chat-anhaenge` |
 | `chat/dev/anhaenge-mock.mjs` | Nachbildung von SQL und Storage für den Testserver (`/api/chat-anhang`, `/api/test/speicher/…`) |
 | `docs/team/index.html` | 📎/📷, Vormerkliste, Hochladen mit Fortschritt, Anzeige im Verlauf (`chDateienDazu`, `chMitDateienSenden`, `chLinksHolen`, `chAnhaengeHtml`) |
 
 **Einrichten (Reihenfolge egal, ohne Schritt 1 und 2 meldet das Portal „noch nicht eingerichtet“, der Chat läuft normal weiter):**
 
 1. **Supabase:** `supabase/team_chat_anhaenge.sql` im SQL Editor ausführen (Timo). Die Kontrolle am Ende zeigt `team-anhaenge | false | 26214400`.
-2. **n8n „TEAM: Anhänge (Portal)“** (`26mU82EnBPDha4Fg`, am 25.11.2026 inaktiv angelegt aus `chat/n8n/anhaenge.workflow.gen.js`): Zugangsdaten „Supabase account“ in allen HTTP-Knoten, Fehler-Workflow `pka7MaqDJwuhjHpY`, erfolgreiche Läufe werden nicht gespeichert (die Antworten enthalten signierte Links). Nach Schritt 1 und Timos Ja veröffentlichen.
+2. **n8n „TEAM: Anhänge (Portal)“** (`26mU82EnBPDha4Fg`, am 25.11.2026 inaktiv angelegt aus dem früheren `chat/n8n/anhaenge.workflow.gen.js`): Zugangsdaten „Supabase account“ in allen HTTP-Knoten, Fehler-Workflow `pka7MaqDJwuhjHpY`, erfolgreiche Läufe werden nicht gespeichert (die Antworten enthalten signierte Links). Nach Schritt 1 und Timos Ja veröffentlichen.
 3. **PR mergen**, GitHub Pages liefert das Portal aus.
 
 **Kosten:** keine KI. Speicher zählt zum Supabase-Paket (Free 1 GB, Pro 100 GB inklusive), Bilder werden vorher verkleinert.

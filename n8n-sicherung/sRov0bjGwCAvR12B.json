@@ -1,0 +1,110 @@
+{
+	"id": "sRov0bjGwCAvR12B",
+	"name": "SOCIAL: Beitrag zurücknehmen (intern, Claude)",
+	"active": false,
+	"isArchived": false,
+	"versionId": "898a3fac-981c-4bf4-b3f9-14d3289e0eca",
+	"updatedAt": "2026-11-25T17:33:01.433Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "5cbfdca2-35a4-429e-9b55-7d2a1b9f761a",
+			"name": "Ablegen von Claude",
+			"type": "n8n-nodes-base.webhook",
+			"typeVersion": 2.1,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {
+				"httpMethod": "POST",
+				"path": "social-beitrag-ablegen-intern",
+				"responseMode": "lastNode",
+				"responseData": "allEntries",
+				"options": {}
+			},
+			"webhookId": "0b7df8e8-467f-4e4e-be04-259ed520a2f0"
+		},
+		{
+			"id": "d805ca6f-1bae-4979-94b0-03f54fe03e2e",
+			"name": "IDs prüfen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				224,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "const b = $('Ablegen von Claude').first().json.body || {};\nconst ids = (Array.isArray(b.post_ids) ? b.post_ids : []).map(String).filter(s => /^p_[a-z0-9]+$/.test(s)).slice(0, 30);\nif (!ids.length) throw new Error('post_ids fehlen');\nconst notiz = String(b.notiz || 'Zurückgenommen von Claude im Auftrag von Timo').replace(/[\\u0000-\\u001F]/g, ' ').slice(0, 200);\nreturn [{ json: { filter: 'post_id=in.(' + ids.join(',') + ')&status=in.(Geplant,%22Zur%20Freigabe%22,%22In%20Arbeit%22)', notiz, geaendert: new Date().toISOString() } }];"
+			}
+		},
+		{
+			"id": "986fd691-ce83-49f6-bedd-ce00a3a126b0",
+			"name": "Status auf Idee setzen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				448,
+				0
+			],
+			"parameters": {
+				"method": "PATCH",
+				"url": "=https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_social?{{ $json.filter }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendHeaders": true,
+				"headerParameters": {
+					"parameters": [
+						{
+							"name": "Prefer",
+							"value": "return=representation"
+						}
+					]
+				},
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ status: \"Idee\", geaendert: $json.geaendert }) }}",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		}
+	],
+	"connections": {
+		"Ablegen von Claude": {
+			"main": [
+				[
+					{
+						"node": "IDs prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"IDs prüfen": {
+			"main": [
+				[
+					{
+						"node": "Status auf Idee setzen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

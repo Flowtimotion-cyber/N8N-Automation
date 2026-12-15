@@ -74,7 +74,7 @@ create index if not exists office_runs_eltern on office_runs (eltern_run_id) whe
 create index if not exists office_runs_team on office_runs (team_id) where team_id is not null;
 -- 2b) Startfreigabe (ergänzt 18.10.2026, additiv): Teammitglieder starten nur günstige Agenten mit kleinen Aufträgen sofort, alles andere erst nach Timos Freigabe.
 --     budget_eur = Kostenlimit dieses Runs in Euro (Standard 0,05; höher = kein „kleiner“ Auftrag). Die Grenzwerte stehen als Konstanten in office/lib/kosten.js.
---     freigabe_noetig (Registry) = optional: true = für Teammitglieder immer Freigabe, false = nie wegen des Agenten, leer = nach Modell (günstig: deepseek-v4-flash, gpt-5-mini, claude-haiku-5-5).
+--     freigabe_noetig (Registry) = optional: true = für Teammitglieder immer Freigabe, false = nie wegen des Agenten, leer = nach Modell (günstig: deepseek-v4-flash, gpt-6.1-terra, claude-haiku-5-5).
 --     Die Freigabe selbst nutzt die vorhandene Tabelle office_freigaben mit aktion = 'auftrag_start'; der Run wartet im Status wartet_freigabe.
 alter table office_runs    add column if not exists budget_eur numeric;
 alter table office_agenten add column if not exists freigabe_noetig boolean;

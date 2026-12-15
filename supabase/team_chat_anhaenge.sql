@@ -8,6 +8,7 @@
 --
 -- Regeln (Timos Entscheidungen vom 24./25.11.2026):
 --   * Erlaubt: Bilder (jpg, png, webp, gif, heic), PDF, Word, Excel, PowerPoint (auch OpenDocument), txt, csv, Audio. Bis 25 MB je Datei,
+--     (11.12.2026: auch .md – als text/plain, daher keine Änderung an Bucket und Typenliste nötig)
 --     höchstens 10 Dateien je Nachricht. Keine Videos, kein HTML/SVG, keine Programme.
 --   * Speicher: privater Bucket „team-anhaenge“. Lesen nur mit kurzlebigen signierten Links (60 Minuten), nur für Mitglieder des Chats.
 --   * Entfernen: nur wer die Datei geschickt hat. Sie ist dann für alle weg und 30 Tage wiederherstellbar, danach löscht
@@ -54,7 +55,7 @@ alter table team_anhaenge enable row level security;
 -- 3) Kurzfassung an der Nachricht (kommt über team_chat_nachricht_json automatisch in Verlauf und Senden mit)
 alter table team_chat_nachrichten add column if not exists anhaenge jsonb not null default '[]'::jsonb;
 
--- Erlaubte Typen (gleiche Liste wie der Bucket und chat/lib/anhaenge.js)
+-- Erlaubte Typen (gleiche Liste wie der Bucket und team/n8n/C_ChatAnhaenge.js)
 create or replace function team_anhang_mime_ok(p_mime text) returns boolean
 language sql immutable as $$
 	select coalesce(p_mime, '') = any (array[

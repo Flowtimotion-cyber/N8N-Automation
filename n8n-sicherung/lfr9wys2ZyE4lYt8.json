@@ -1,0 +1,73 @@
+{
+	"id": "lfr9wys2ZyE4lYt8",
+	"name": "KOM: Vorlage neue_aufgabe anlegen (einmalig)",
+	"active": false,
+	"isArchived": true,
+	"versionId": "a07595ba-3d0d-4b13-885b-6b16e187b382",
+	"updatedAt": "2026-10-27T11:22:53.000Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "9b5d3004-9ce0-4031-9603-af98700fbf05",
+			"name": "Start",
+			"type": "n8n-nodes-base.manualTrigger",
+			"typeVersion": 1,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {}
+		},
+		{
+			"id": "f177960e-6a8d-42c6-846e-2f8f86d36bab",
+			"name": "Vorlage anlegen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				224,
+				0
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://graph.facebook.com/v26.0/1681755303343172/message_templates",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpHeaderAuth",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "{\"name\":\"neue_aufgabe\",\"language\":\"de\",\"category\":\"UTILITY\",\"components\":[{\"type\":\"BODY\",\"text\":\"Hallo {{1}}, {{2}} hat dir im Team-Portal eine neue Aufgabe zugewiesen: „{{3}}“. Du findest sie im Portal unter Aufgaben.\",\"example\":{\"body_text\":[[\"Lillien\",\"Timo\",\"Social-Media-Plan für November erstellen\"]]}},{\"type\":\"FOOTER\",\"text\":\"HermetikFlow · Team-Portal\"},{\"type\":\"BUTTONS\",\"buttons\":[{\"type\":\"URL\",\"text\":\"Portal öffnen\",\"url\":\"https://flowtimotion-cyber.github.io/N8N-Automation/team/\"}]}]}",
+				"options": {
+					"response": {
+						"response": {
+							"fullResponse": true,
+							"neverError": true
+						}
+					}
+				}
+			},
+			"credentials": {
+				"httpHeaderAuth": {
+					"id": "oDj3WB8KAgr3AgTy",
+					"name": "Whatsapp Momentum"
+				}
+			}
+		}
+	],
+	"connections": {
+		"Start": {
+			"main": [
+				[
+					{
+						"node": "Vorlage anlegen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

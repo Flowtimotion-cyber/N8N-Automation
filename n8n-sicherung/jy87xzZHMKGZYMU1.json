@@ -1,0 +1,499 @@
+{
+	"id": "jy87xzZHMKGZYMU1",
+	"name": "Klassenbuch – Themen & Zusammenfassung",
+	"active": true,
+	"isArchived": false,
+	"versionId": "5fd0404a-c0c6-455c-8324-76dbfcb25e74",
+	"updatedAt": "2026-11-27T15:09:22.100Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true,
+		"timezone": "Europe/Berlin",
+		"errorWorkflow": "pka7MaqDJwuhjHpY"
+	},
+	"nodes": [
+		{
+			"id": "3acc210c-0487-45e0-a3e6-16289f2b4886",
+			"name": "Manuell",
+			"type": "n8n-nodes-base.manualTrigger",
+			"typeVersion": 1,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {}
+		},
+		{
+			"id": "d1f008ec-3f90-4eac-98fb-3e3e37230e6b",
+			"name": "Konfiguration",
+			"type": "n8n-nodes-base.set",
+			"typeVersion": 3.4,
+			"position": [
+				224,
+				96
+			],
+			"parameters": {
+				"assignments": {
+					"assignments": [
+						{
+							"id": "acc",
+							"name": "zoomAccountId",
+							"type": "string",
+							"value": "KpxaGALIThmuZwACgPEmgA"
+						},
+						{
+							"id": "usr",
+							"name": "zoomUserId",
+							"type": "string",
+							"value": "«E-MAIL»"
+						},
+						{
+							"id": "mtg",
+							"name": "courseMeetingId",
+							"type": "string",
+							"value": "85742650241"
+						},
+						{
+							"id": "von",
+							"name": "von",
+							"type": "string",
+							"value": "={{ $now.minus({ days: 7 }).toFormat('yyyy-MM-dd') }}"
+						},
+						{
+							"id": "bis",
+							"name": "bis",
+							"type": "string",
+							"value": "={{ $now.toFormat('yyyy-MM-dd') }}"
+						}
+					]
+				},
+				"options": {}
+			}
+		},
+		{
+			"id": "092e5aff-0f79-4ec4-8f41-2f945890f753",
+			"name": "Freitag 17:30",
+			"type": "n8n-nodes-base.scheduleTrigger",
+			"typeVersion": 1.3,
+			"position": [
+				0,
+				192
+			],
+			"parameters": {
+				"rule": {
+					"interval": [
+						{
+							"field": "weeks",
+							"triggerAtDay": [
+								5
+							],
+							"triggerAtHour": 17,
+							"triggerAtMinute": 30
+						}
+					]
+				}
+			}
+		},
+		{
+			"id": "06f5bbe8-165d-4b01-a283-b3bcced0969a",
+			"name": "Zoom Token",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.4,
+			"position": [
+				448,
+				0
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://zoom.us/oauth/token",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpBasicAuth",
+				"sendQuery": true,
+				"queryParameters": {
+					"parameters": [
+						{
+							"name": "grant_type",
+							"value": "account_credentials"
+						},
+						{
+							"name": "account_id",
+							"value": "={{ $json.zoomAccountId }}"
+						}
+					]
+				},
+				"options": {}
+			},
+			"credentials": {
+				"httpBasicAuth": {
+					"id": "jaCrIlEuaOe6km5p",
+					"name": "Unnamed credential"
+				}
+			}
+		},
+		{
+			"id": "1db1fcf3-b04c-4dcf-8980-f98563b2ca2f",
+			"name": "Recordings holen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.4,
+			"position": [
+				672,
+				0
+			],
+			"parameters": {
+				"url": "=https://api.zoom.us/v2/users/{{ $(\"Konfiguration\").item.json.zoomUserId }}/recordings",
+				"sendQuery": true,
+				"queryParameters": {
+					"parameters": [
+						{
+							"name": "from",
+							"value": "={{ $(\"Konfiguration\").item.json.von }}"
+						},
+						{
+							"name": "to",
+							"value": "={{ $(\"Konfiguration\").item.json.bis }}"
+						},
+						{
+							"name": "page_size",
+							"value": "100"
+						}
+					]
+				},
+				"sendHeaders": true,
+				"headerParameters": {
+					"parameters": [
+						{
+							"name": "Authorization",
+							"value": "=Bearer {{ $json.access_token }}"
+						}
+					]
+				},
+				"options": {}
+			}
+		},
+		{
+			"id": "e8645249-906e-42ae-82c4-756e436bbc9b",
+			"name": "Tage + Summary-URL",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				896,
+				0
+			],
+			"parameters": {
+				"jsCode": "const courseId=String($('Konfiguration').first().json.courseMeetingId);\nconst data=$json; const meetings=(data.meetings||[]);\nconst byDate={};\nfor(const m of meetings){\n  if(String(m.id)!==courseId) continue;\n  const dt=DateTime.fromISO(m.start_time).setZone('Europe/Berlin').toFormat('yyyy-LL-dd');\n  const files=m.recording_files||[];\n  const sum=files.find(f=>f.recording_type==='summary') || files.find(f=>String(f.file_type).toUpperCase()==='SUMMARY' && f.recording_type!=='summary_next_steps');\n  if(!sum||!sum.download_url) continue;\n  const dur=m.duration||0;\n  if(!byDate[dt] || dur>byDate[dt].dur){ byDate[dt]={datum:dt, summaryUrl:sum.download_url, dur}; }\n}\nreturn Object.values(byDate).map(v=>({json:{datum:v.datum, summaryUrl:v.summaryUrl}}));"
+			}
+		},
+		{
+			"id": "f8c73018-fe5f-4ae2-b854-8bee9702d482",
+			"name": "Summary laden",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.4,
+			"position": [
+				1120,
+				0
+			],
+			"parameters": {
+				"url": "={{ $json.summaryUrl }}",
+				"sendHeaders": true,
+				"headerParameters": {
+					"parameters": [
+						{
+							"name": "Authorization",
+							"value": "=Bearer {{ $(\"Zoom Token\").item.json.access_token }}"
+						}
+					]
+				},
+				"options": {
+					"timeout": 60000
+				}
+			}
+		},
+		{
+			"id": "22f6ad3e-351b-4298-a345-d810094c7fb5",
+			"name": "Zusammenführen",
+			"type": "n8n-nodes-base.merge",
+			"typeVersion": 3.2,
+			"position": [
+				1344,
+				96
+			],
+			"parameters": {
+				"numberInputs": 2
+			}
+		},
+		{
+			"id": "17606021-634d-45f7-a157-30f5291ef02a",
+			"name": "Klassenbuch lesen",
+			"type": "n8n-nodes-base.notion",
+			"typeVersion": 3,
+			"position": [
+				1120,
+				192
+			],
+			"parameters": {
+				"resource": "databasePage",
+				"operation": "getAll",
+				"dataSourceId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "9615841b-ea00-4f88-a18e-fa965650bfe6"
+				},
+				"returnAll": true,
+				"options": {}
+			},
+			"credentials": {
+				"notionApi": {
+					"id": "DfG1Stn3CzVxMVrg",
+					"name": "Notion account"
+				}
+			}
+		},
+		{
+			"id": "66b63436-b19e-4444-b7cd-14ce21f91bcf",
+			"name": "Zuordnen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1568,
+				96
+			],
+			"parameters": {
+				"jsCode": "// Claude Code 27.11.2026: Leerfall abgefangen (keine Zoom-Aufzeichnung = kein Fehler, sondern Hinweis).\nfunction flatKey(k){ return 'property_'+k.toString().toLowerCase().replace(/[^a-z0-9äöüß]+/g,'_'); }\nfunction getVal(o,k){ const fk=flatKey(k); let v=(o[k]!==undefined&&o[k]!==null)?o[k]:o[fk]; if(v&&typeof v==='object'){ if(v.start)return v.start; if(Array.isArray(v))return v.map(x=>(x&&(x.plain_text||x.name))||'').join(', '); if(v.name)return v.name; } return v; }\nconst cfg=$('Konfiguration').first().json;\nconst tageNode=$('Tage + Summary-URL');\nconst tage=tageNode.isExecuted ? tageNode.all().map(x=>x.json) : [];\nconst sumNode=$('Summary laden');\nconst sums=(tage.length>0 && sumNode.isExecuted) ? sumNode.all().map(x=>x.json) : [];\nlet aufzeichnungen=0; const recNode=$('Recordings holen'); if(recNode.isExecuted){ const r=recNode.first().json||{}; aufzeichnungen=Number(r.total_records||(r.meetings||[]).length||0); }\nconst pages=$('Klassenbuch lesen').all().map(x=>x.json);\nconst pageByDate={};\nfor(const o of pages){ let dv=getVal(o,'Datum'); if(!dv)continue; dv=String(dv).slice(0,10); let id=o.id||''; if(!id&&o.url){ const p=String(o.url).split('-'); id=p[p.length-1]; } const thema=(getVal(o,'Thema')||'').toString().trim(); pageByDate[dv]={id, themaFilled: thema.length>0}; }\nconst out=[]; const mitSummary=new Set();\nfor(let i=0;i<tage.length;i++){\n  const datum=tage[i].datum; let s=sums[i]||{};\n  if(typeof s==='string'){ try{s=JSON.parse(s);}catch(e){s={};} }\n  if(s && s.data && s.overall_summary===undefined){ try{s=JSON.parse(s.data);}catch(e){} }\n  const overall=(s.overall_summary||'').toString().trim();\n  const labels=Array.isArray(s.items)? s.items.map(it=>it&&it.label).filter(Boolean):[];\n  let thema=labels.slice(0,2).join(' · ');\n  if(!thema && overall) thema=overall.split(/[.!?\\n]/)[0].slice(0,80);\n  if(!overall && !thema) continue;\n  mitSummary.add(datum);\n  const pg=pageByDate[datum];\n  if(!pg||!pg.id) continue;\n  if(pg.themaFilled) continue;\n  out.push({json:{aktion:'schreiben', existing_page_id:pg.id, datum, thema, zusammenfassung:overall}});\n}\nconst fmt=d=>d.slice(8,10)+'.'+d.slice(5,7)+'.';\nconst fehlend=Object.keys(pageByDate).filter(d=>d>=cfg.von && d<=cfg.bis && !pageByDate[d].themaFilled && !mitSummary.has(d)).sort();\nif(fehlend.length>0){\n  const text='📘 Klassenbuch-Themen ('+$now.toFormat('dd.MM.yyyy')+')\\nKeine Zoom-Zusammenfassung für: '+fehlend.map(fmt).join(', ')+'\\nDort ist das Thema noch leer – bitte von Hand eintragen.\\n'+(out.length? out.length+' Kurstag(e) wurden aus Zoom gefüllt.\\n':'')+'Zoom-Aufzeichnungen im Zeitraum '+fmt(cfg.von)+'–'+fmt(cfg.bis)+': '+aufzeichnungen+(aufzeichnungen===0?'\\nPrüfen: Läuft für das Kurs-Meeting die Cloud-Aufzeichnung mit AI-Companion-Zusammenfassung?':'');\n  out.push({json:{aktion:'hinweis', text, fehlend, geschrieben:out.length, aufzeichnungen}});\n}\nreturn out;"
+			}
+		},
+		{
+			"id": "d71ee8db-4211-4928-a0c6-f7f1ed5d7232",
+			"name": "Thema schreiben",
+			"type": "n8n-nodes-base.notion",
+			"typeVersion": 3,
+			"position": [
+				2016,
+				0
+			],
+			"parameters": {
+				"resource": "databasePage",
+				"operation": "update",
+				"pageId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "={{ $json.existing_page_id }}"
+				},
+				"propertiesUi": {
+					"propertyValues": [
+						{
+							"key": "Thema|rich_text",
+							"textContent": "={{ $json.thema }}"
+						},
+						{
+							"key": "Zusammenfassung|rich_text",
+							"textContent": "={{ $json.zusammenfassung }}"
+						}
+					]
+				},
+				"options": {}
+			},
+			"credentials": {
+				"notionApi": {
+					"id": "DfG1Stn3CzVxMVrg",
+					"name": "Notion account"
+				}
+			},
+			"disabled": false
+		},
+		{
+			"id": "13a691d2-b09b-46cb-9df6-a87e97ee9fb5",
+			"name": "Schreiben oder Hinweis?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				1792,
+				96
+			],
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "strict",
+						"version": 2
+					},
+					"conditions": [
+						{
+							"id": "akt",
+							"leftValue": "={{ $json.aktion }}",
+							"rightValue": "schreiben",
+							"operator": {
+								"type": "string",
+								"operation": "equals"
+							}
+						}
+					],
+					"combinator": "and"
+				},
+				"options": {}
+			}
+		},
+		{
+			"id": "09034b5f-3c90-47c1-bf60-63530f58bd62",
+			"name": "Hinweis an Timo",
+			"type": "n8n-nodes-base.telegram",
+			"typeVersion": 1.2,
+			"position": [
+				2016,
+				192
+			],
+			"parameters": {
+				"resource": "message",
+				"operation": "sendMessage",
+				"chatId": "1535402553",
+				"text": "={{ $json.text }}",
+				"additionalFields": {
+					"appendAttribution": false
+				}
+			},
+			"credentials": {
+				"telegramApi": {
+					"id": "hZktbgIoaHaiDLB7",
+					"name": "Telegram Dialyse"
+				}
+			},
+			"webhookId": "5a72c089-dbd1-4e16-8c88-8e9aa7bc4266"
+		}
+	],
+	"connections": {
+		"Manuell": {
+			"main": [
+				[
+					{
+						"node": "Konfiguration",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Konfiguration": {
+			"main": [
+				[
+					{
+						"node": "Zoom Token",
+						"type": "main",
+						"index": 0
+					},
+					{
+						"node": "Klassenbuch lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Freitag 17:30": {
+			"main": [
+				[
+					{
+						"node": "Konfiguration",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Zoom Token": {
+			"main": [
+				[
+					{
+						"node": "Recordings holen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Recordings holen": {
+			"main": [
+				[
+					{
+						"node": "Tage + Summary-URL",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Tage + Summary-URL": {
+			"main": [
+				[
+					{
+						"node": "Summary laden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Summary laden": {
+			"main": [
+				[
+					{
+						"node": "Zusammenführen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Zusammenführen": {
+			"main": [
+				[
+					{
+						"node": "Zuordnen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Klassenbuch lesen": {
+			"main": [
+				[
+					{
+						"node": "Zusammenführen",
+						"type": "main",
+						"index": 1
+					}
+				]
+			]
+		},
+		"Zuordnen": {
+			"main": [
+				[
+					{
+						"node": "Schreiben oder Hinweis?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Schreiben oder Hinweis?": {
+			"main": [
+				[
+					{
+						"node": "Thema schreiben",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Hinweis an Timo",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

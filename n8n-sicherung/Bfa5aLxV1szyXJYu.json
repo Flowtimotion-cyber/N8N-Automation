@@ -1,0 +1,147 @@
+{
+	"id": "Bfa5aLxV1szyXJYu",
+	"name": "TEST: portal_test Schema laden (nur manuell, nie veröffentlichen)",
+	"active": false,
+	"isArchived": true,
+	"versionId": "4dc3d42c-5794-4802-b218-5945c2ef7a58",
+	"updatedAt": "2026-11-23T18:30:20.000Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "a249a3a9-3c13-436c-bb33-79ab06ddb422",
+			"name": "Schema-Auftrag",
+			"type": "n8n-nodes-base.webhook",
+			"typeVersion": 2.1,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {
+				"httpMethod": "POST",
+				"path": "portal-test-schema-hilfe-9d2e",
+				"responseMode": "lastNode",
+				"options": {}
+			},
+			"webhookId": "dba348d5-352a-4a8b-ad75-8864d2851345"
+		},
+		{
+			"id": "f86dd34e-0908-42f7-8374-5b95fdb49d33",
+			"name": "Dateiliste",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				224,
+				0
+			],
+			"parameters": {
+				"jsCode": "const basis = 'https://raw.githubusercontent.com/Flowtimotion-cyber/N8N-Automation/main/';\nconst liste = $input.first().json.body.dateien || [];\nreturn liste.map((d, i) => ({ json: { nr: i, datei: d, url: basis + d } }));"
+			}
+		},
+		{
+			"id": "766d3984-bea0-49f1-9cff-4b127fb6a4d1",
+			"name": "Datei holen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				448,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "={{ $json.url }}",
+				"options": {
+					"response": {
+						"response": {
+							"responseFormat": "text",
+							"outputPropertyName": "sql"
+						}
+					}
+				}
+			}
+		},
+		{
+			"id": "1687c611-93cb-4d8a-a123-0c5748a68d36",
+			"name": "Zusammensetzen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				672,
+				0
+			],
+			"parameters": {
+				"jsCode": "// Der Postgres-Knoten setzt {{ $json.sql }} per String.replace ein: $$, $&, $` und $' wären Sonderzeichen.\n// Jedes $ verdoppeln, dann kommt genau der Originaltext an.\nconst namen = $('Dateiliste').all().map(i => i.json.datei);\nconst teile = $input.all().map((it, i) => '-- ===== ' + namen[i] + ' =====\\n' + String(it.json.sql).replace(/\\r\\n/g, '\\n').replace(/^[ \\t]*(grant|revoke)\\b[^;]*;[ \\t]*$/gim, '-- (grant/revoke entfernt)'));\nreturn [{ json: { sql: teile.join('\\n\\n').split('$').join('$$'), dateien: namen } }];"
+			}
+		},
+		{
+			"id": "f07bb115-1347-49a8-be7d-c9dab24a95bb",
+			"name": "Schema einspielen",
+			"type": "n8n-nodes-base.postgres",
+			"typeVersion": 2.7,
+			"position": [
+				896,
+				0
+			],
+			"parameters": {
+				"operation": "executeQuery",
+				"query": "={{ $json.sql }}",
+				"options": {}
+			},
+			"credentials": {
+				"postgres": {
+					"id": "QCSqlmUINIjfOuvI",
+					"name": "Postgres account"
+				}
+			}
+		}
+	],
+	"connections": {
+		"Schema-Auftrag": {
+			"main": [
+				[
+					{
+						"node": "Dateiliste",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Dateiliste": {
+			"main": [
+				[
+					{
+						"node": "Datei holen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Datei holen": {
+			"main": [
+				[
+					{
+						"node": "Zusammensetzen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Zusammensetzen": {
+			"main": [
+				[
+					{
+						"node": "Schema einspielen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

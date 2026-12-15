@@ -93,7 +93,7 @@ Die Aufgabe nannte den Branch `feature/ki-office`; die Sitzungsumgebung hatte zu
 | B | `budget_eur` wird noch von keinem Ausführer durchgesetzt (nur Grundlage der Startregel). Sinnvoll: Text-Ausführer und Abholer brechen ab oder melden, wenn das Limit überschritten wird; bis dahin zählt das Tagesbudget bei Ausführern ohne Verbrauchsmeldung nur das Run-Limit als Obergrenze | `office/lib/kosten.js`, ARCHITEKTUR.md Abschnitt 13 |
 | C | Grenzwerte der Startregel (600 Zeichen, 0,05 €, 1 € je Tag, Modelllisten) sind Konstanten im Code. Bequemer wäre eine Einstellung in Supabase, die Timo ohne neues Bündel ändert | `START_REGELN` in `office/lib/kosten.js` |
 | C | Benachrichtigung an Timo, wenn ein Auftrag auf seine Freigabe wartet (Portal-Hinweis oder Nachricht); heute sieht er es nur im KI Office (Zähler im Kopf) | Abschnitt 13 |
-| A | Social-Upload einspielen (28.10.2026, Branch `feature/social-upload-ideen`): erst `supabase/team_social_ideen_upload.sql` (Tabellen, Bucket `medien-roh`, Agent `medien-cutter`), dann Workflow „TEAM: Social-Upload“ aus `social/n8n/social.workflow.gen.js` in n8n anlegen (Credential „Supabase account“), dann PR mergen. Reihenfolge in SETUP.md Abschnitt 14 | `social/` |
+| A | Social-Upload einspielen (28.10.2026, Branch `feature/social-upload-ideen`): erst `supabase/team_social_ideen_upload.sql` (Tabellen, Bucket `medien-roh`, Agent `medien-cutter`), dann Workflow „TEAM: Social-Upload“ aus `team/n8n/social.workflow.gen.js` in n8n anlegen (Credential „Supabase account“), dann PR mergen. Reihenfolge in SETUP.md Abschnitt 14 | `team/n8n/` |
 | A | Medien-Cutter braucht seine Werkzeuge: `medien_lesen` (Datei aus dem Bucket holen), `video_schnitt` (ffmpeg/HyperFrames-Kit, Momentum-Marke), `medien_entwurf_ablegen` (Entwurf in den Social-Plan). Bis dahin landen Aufträge in der Warteschlange des Abholers und brauchen Handarbeit (video-regisseur) | Steckbrief v2 |
 | B | Löschlauf für Rohvideos: Dateien mit `team_social_uploads.aufbewahren_bis < heute` aus dem Bucket entfernen (n8n-Zeitplan oder Hermes), Status `geloescht` setzen | LOESCHKONZEPT.md 5 |
 | B | Schriftliche Einwilligungs-Vorlage für Dozenten und Teilnehmer (Aufnahme, KI-Schnitt, Veröffentlichung); das Häkchen beim Upload ist nur der Vermerk | DATENSCHUTZ_AI_ACT.md E |
@@ -106,8 +106,8 @@ Die Aufgabe nannte den Branch `feature/ki-office`; die Sitzungsumgebung hatte zu
 |---|---|---|
 | A | Workflow „TEAM: Diktat“ (`Zvn018lfOXFuzenF`) aktivieren und einen echten Satz einsprechen; Ergebnis in n8n prüfen (Binärfeld, Modelle) | SETUP.md Abschnitt Diktat |
 | A | Datenschutzerklärung: OpenAI als Empfänger für Vertriebsnotizen; Teamregel zu Mitschnitten (§ 201 StGB) | DATENSCHUTZ_AI_ACT.md |
-| B | Falls `gpt-5-mini` `response_format: json_object` ablehnt oder abgeschaltet wird: Modellkonstante in `vertrieb/lib/diktat.js` ändern, `npm run vertrieb:bauen`, Workflow per MCP aktualisieren | `vertrieb/lib/diktat.js` |
-| B | Wörterbuch (Fachbegriffe, Namen) pflegen: `WOERTERBUCH` in `vertrieb/lib/diktat.js` | – |
+| B | Falls `gpt-5-mini` `response_format: json_object` ablehnt oder abgeschaltet wird: Modellkonstante in `team/n8n/C_Diktat.js` ändern, `npm run team:bauen-diktat`, Workflow neu importieren | `team/n8n/C_Diktat.js` |
+| B | Wörterbuch (Fachbegriffe, Namen) pflegen: `C_Diktat.WOERTERBUCH` in `team/n8n/C_Diktat.js` | – |
 | C | Sprecher-Trennung (`gpt-4o-transcribe-diarize`) für Mitschnitte, wie in WhisperM | Vorbild WhisperM |
 | B | Register „Diktat“: nach dem ersten echten Speichern mit neuer E-Mail prüfen, ob die Vertriebs-API bei `speichern` die ID liefert (sonst greift die Suche per E-Mail/Name) | `docs/team/index.html`, `dkZiel` |
 | C | Diktat auch für Aufgaben-Kommentare und Notizen außerhalb des Vertriebs anbieten (gleicher Workflow, anderer Speicherort) | Team-Portal |

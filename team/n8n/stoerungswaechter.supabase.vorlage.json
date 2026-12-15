@@ -1,0 +1,207 @@
+{
+	"_quelle": "Live-Workflow „KURS: Störungswächter (Chat → Telegram + Portal-Aufgabe)“ (aZgKgrnuzjmG9Mjr, versionId e1c305bb-e6f3-424b-90a3-242b4d7e61fc, Stand 2026-10-31), am 08.12.2026 über den n8n-MCP gelesen. Referenz für team/n8n/C_StoerungsWaechter.js (Gleichheit alt/neu in team/test/stoerungswaechter.test.mjs).",
+	"id": "aZgKgrnuzjmG9Mjr",
+	"name": "KURS: Störungswächter (Chat → Telegram + Portal-Aufgabe)",
+	"description": "Prüft einmal täglich um 8 Uhr die neuen Fragen im Kurs-Chat auf Störungsmeldungen; meldet Treffer per Telegram an Timo und legt eine Prio-1-Aufgabe für Claude im Team-Portal an.",
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true,
+		"timezone": "Europe/Berlin",
+		"saveDataErrorExecution": "all",
+		"saveDataSuccessExecution": "none",
+		"errorWorkflow": "pka7MaqDJwuhjHpY"
+	},
+	"nodes": [
+		{
+			"id": "4275690b-e49b-4735-b050-32953a4c7caf",
+			"name": "Täglich 8 Uhr",
+			"type": "n8n-nodes-base.scheduleTrigger",
+			"typeVersion": 1.3,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {
+				"rule": {
+					"interval": [
+						{
+							"field": "days",
+							"triggerAtHour": 8
+						}
+					]
+				}
+			}
+		},
+		{
+			"id": "7b07de3c-83d5-4af7-b204-9a09a4218532",
+			"name": "Chatfragen lesen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				224,
+				0
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "get",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "qjLbab6hzlKE3Dh7",
+					"cachedResultName": "Kurs_Chatfragen"
+				},
+				"returnAll": true
+			},
+			"alwaysOutputData": true
+		},
+		{
+			"id": "53f76d0f-b436-437d-80a9-5e7633a662af",
+			"name": "Störungen erkennen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				448,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Prüft neue Fragen im Kurs-Chat (Setup-Assistent) auf Störungsmeldungen und Verbesserungsideen.\n// Pro Teilnehmer und Lauf eine Meldung: Telegram an Timo + Aufgabe im Team-Portal (für Claude, Prio 1).\n// Merkt sich die zuletzt geprüfte Zeile, damit nichts doppelt gemeldet wird. Beim allerersten Lauf wird nur der Startpunkt gesetzt.\nconst st = $getWorkflowStaticData('global');\nconst rows = $('Chatfragen lesen').all().map(i => i.json).filter(r => r && r.id != null);\nconst maxId = rows.reduce((m, r) => Math.max(m, Number(r.id) || 0), 0);\nif (st.letzteId === undefined) { st.letzteId = maxId; return []; }\nconst neu = rows.filter(r => Number(r.id) > st.letzteId).sort((a, b) => Number(a.id) - Number(b.id));\nst.letzteId = Math.max(st.letzteId, maxId);\nif (!neu.length) return [];\n\nconst STOERUNG = /(geht\\s+nicht|funktioniert\\s+nicht|klappt\\s+nicht|l(ä|ae)dt\\s+nicht|reagiert\\s+nicht|nicht\\s+m(ö|oe)glich|blockiert|gesperrt|ausgegraut|h(ä|ae)ngt|kaputt|fehler|error|bug|abgest(ü|ue)rzt|st(ü|ue)rzt|wei(ß|ss)e\\s+seite|leere\\s+seite|\\b404\\b|\\b500\\b|komm\\w*\\s+nicht\\s+weiter|kann\\s+(ich\\s+)?(nicht|kein)|keine\\s+reaktion|passiert\\s+nichts|nichts\\s+passiert|button\\s+\\w*\\s*(geht|reagiert|blockiert)|zugang\\s+\\w*\\s*(geht|funktioniert)\\s+nicht|login\\s+\\w*\\s*(geht|funktioniert)\\s+nicht)/i;\nconst treffer = neu.filter(r => STOERUNG.test(String(r.frage || '')));\n// Verbesserungsideen aus dem Chat (ohne Störungen) → Vorschlag im Team-Portal\nconst IDEE = /(verbesser|vorschlag|optimier|tipp-?fehler|rechtschreib|schreibfehler|falsch geschrieben|unverst(ä|ae)ndlich|nicht verst(ä|ae)ndlich|unklar|besser w(ä|ae)re|w(ä|ae)re (gut|sch(ö|oe)n|hilfreich)|h(ä|ae)tte mir .* gew(ü|ue)nscht|feedback|anregung)/i;\nconst ideen = neu.filter(r => !STOERUNG.test(String(r.frage || '')) && IDEE.test(String(r.frage || '')));\nif (!treffer.length && !ideen.length) return [];\n\n// Pro Teilnehmer bündeln, dazu alle seiner neuen Fragen als Zusammenhang\nconst gruppen = {};\nfor (const r of treffer) { const k = (r.teilnehmer_id || r.session_id || r.name || '?') + '|' + (r.kurs || ''); (gruppen[k] = gruppen[k] || { name: r.name || 'Unbekannt', kurs: r.kurs || '', schritt: r.schritt || '', ids: new Set() }).ids.add(r.id); }\nconst zeit = ts => { const d = new Date(ts); return ts && !isNaN(d) ? d.toLocaleString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''; };\nconst kurzText = (t, n) => String(t || '').replace(/\\s+/g, ' ').trim().slice(0, n);\nconst jetzt = new Date().toISOString();\nconst rnd = n => { let s = ''; for (let i = 0; i < n; i++) s += Math.floor(Math.random() * 16).toString(16); return s; };\nconst out = [];\nfor (const [k, g] of Object.entries(gruppen)) {\n  const tid = k.split('|')[0];\n  const alle = neu.filter(r => ((r.teilnehmer_id || r.session_id || r.name || '?') + '|' + (r.kurs || '')) === k);\n  const zeilen = alle.map(r => '• ' + zeit(r.zeitpunkt) + ' (' + (r.schritt || '–') + '): ' + kurzText(r.frage, 300) + (g.ids.has(r.id) ? '  ⚠️' : ''));\n  const antworten = alle.filter(r => g.ids.has(r.id)).map(r => '• Assistent: ' + kurzText(r.antwort, 400));\n  const text = '⚠️ Mögliche Störung im Kurs\\n' + g.name + ' · ' + (g.kurs || 'Kurs') + ' · Schritt: ' + (g.schritt || '–') + '\\n\\n' + zeilen.join('\\n') +\n    (antworten.length ? '\\n\\nAntwort des Assistenten:\\n' + antworten.join('\\n') : '') + '\\n\\nAufgabe für Claude im Team-Portal angelegt.';\n  const aid = 'a_' + Date.now().toString(36) + rnd(6);\n  const beschreibung = 'Automatisch erkannt im Kurs-Chat (Setup-Assistent).\\n\\n**Teilnehmer:** ' + g.name + '\\n**Kurs:** ' + (g.kurs || '–') + '\\n**Schritt:** ' + (g.schritt || '–') + '\\n\\n**Nachrichten:**\\n' + zeilen.join('\\n') +\n    (antworten.length ? '\\n\\n**Antwort des Assistenten:**\\n' + antworten.join('\\n') : '') +\n    '\\n\\n**Zu tun:** Ursache auf der Kursseite prüfen und beheben, testen, kurzen Bericht hier im Verlauf schreiben und eine Antwort an den Teilnehmer vorschlagen (Timo schickt sie).';\n  out.push({ json: { text, ops: [\n    { pfad: 'team_aufgaben', body: { aufgabe_id: aid, titel: 'Störung im Kurs: ' + kurzText(treffer.find(r => g.ids.has(r.id)).frage, 90) + ' (' + g.name + ')', beschreibung, status: 'Offen', prio: 1, label: '🔥 Hohe Prio', projekt: 'Kurs Modul 1', verantwortlich: 'agent-claude', deadline: '', agent_geeignet: true, erstellt: jetzt, erstellt_von: 'agent-claude', geaendert: jetzt } },\n    { pfad: 'team_aufgaben_verlauf', body: { aufgabe_id: aid, autor: 'agent-claude', art: 'status', text: 'Automatisch angelegt aus dem Kurs-Chat (Störungswächter)' } }\n  ] } });\n}\nfor (const r of ideen) {\n  const vn = String(r.name || 'Teilnehmer').trim().split(/\\s+/)[0] || 'Teilnehmer';\n  const stelle = (r.kurs || 'Kurs') + ' · ' + (r.schritt || '–');\n  out.push({ json: { text: '💡 Verbesserungsidee aus dem Kurs-Chat\\n' + vn + ' · ' + stelle + '\\n\\n' + kurzText(r.frage, 800) + '\\n\\nAls Vorschlag im Team-Portal angelegt.', ops: [\n    { pfad: 'team_vorschlaege', body: { vorschlag_id: 'v_' + Date.now().toString(36) + rnd(6), titel: '💡 Kurs-Idee (Chat): ' + kurzText(r.frage, 110), text: kurzText(r.frage, 3000) + '\\n\\n**Von:** ' + vn + ' (Teilnehmer)\\n**Stelle:** ' + stelle + '\\n**Antwort des Assistenten:** ' + kurzText(r.antwort, 600) + '\\n\\n_Automatisch aus dem Kurs-Chat (Störungswächter)._', bereich: 'Kurs & Teilnehmer', status: 'neu', autor: 'kurs:' + vn, stimmen: [], erstellt: jetzt, geaendert: jetzt } }\n  ] } });\n}\nreturn out;\n"
+			}
+		},
+		{
+			"id": "832142d7-b69d-4798-a54e-a637e6c8c65d",
+			"name": "Telegram an Timo",
+			"type": "n8n-nodes-base.telegram",
+			"typeVersion": 1.2,
+			"position": [
+				672,
+				0
+			],
+			"parameters": {
+				"resource": "message",
+				"operation": "sendMessage",
+				"chatId": "1535402553",
+				"text": "={{ $json.text }}",
+				"additionalFields": {
+					"appendAttribution": false
+				}
+			},
+			"onError": "continueRegularOutput",
+			"webhookId": "1e2c70c3-2b0e-4aa5-bc1d-a65243aaeadc",
+			"credentials": {
+				"telegramApi": {
+					"id": "hZktbgIoaHaiDLB7",
+					"name": "Telegram Dialyse"
+				}
+			}
+		},
+		{
+			"id": "2fcc2791-4b15-4b0e-ba26-b287fac37cb4",
+			"name": "Aufgaben vorbereiten",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				896,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "return $('Störungen erkennen').all().flatMap(i => (i.json.ops || []).map(o => ({ json: o })));\n"
+			}
+		},
+		{
+			"id": "813bc5ea-d715-42b8-8713-0df54ab70f3a",
+			"name": "Aufgabe im Portal anlegen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				1120,
+				0
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "={{ 'https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/' + $json.pfad }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendHeaders": true,
+				"headerParameters": {
+					"parameters": [
+						{
+							"name": "Prefer",
+							"value": "return=minimal"
+						}
+					]
+				},
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify($json.body) }}",
+				"options": {}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		}
+	],
+	"connections": {
+		"Chatfragen lesen": {
+			"main": [
+				[
+					{
+						"node": "Störungen erkennen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Störungen erkennen": {
+			"main": [
+				[
+					{
+						"node": "Telegram an Timo",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Telegram an Timo": {
+			"main": [
+				[
+					{
+						"node": "Aufgaben vorbereiten",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Aufgaben vorbereiten": {
+			"main": [
+				[
+					{
+						"node": "Aufgabe im Portal anlegen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Täglich 8 Uhr": {
+			"main": [
+				[
+					{
+						"node": "Chatfragen lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

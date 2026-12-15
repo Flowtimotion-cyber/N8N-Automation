@@ -199,7 +199,7 @@ const START_REGELN = {
   klein_max_zeichen: 600,   // „klein“: Auftragstext höchstens so lang (Zeichen)
   klein_budget_eur: 0.05,   // „klein“: Kostenlimit je Run in Euro (Standard, wenn der Auftrag kein budget_eur mitbringt; höher = nicht klein)
   tagesbudget_eur: 1,       // Tagesbudget je Person in Euro (Summe der Run-Kosten des Tages); darüber braucht jeder weitere Auftrag Timos Freigabe
-  guenstige_modelle: ['deepseek-v4-flash', 'gpt-5-mini', 'claude-haiku-5-5'],  // Kostenstufe „günstig“
+  guenstige_modelle: ['deepseek-v4-flash', 'gpt-6.1-terra', 'claude-haiku-5-5'],  // Kostenstufe „günstig“
   teure_modelle: ['claude-opus-5-5']                                          // Kostenstufe „teuer“; alles andere ist „normal“
 };
 const KOSTENSTUFE_TEXT = { guenstig: 'günstig', normal: 'normal', teuer: 'teuer' };
@@ -522,7 +522,7 @@ function wendeAn(tabellen, op, naechsteId) {
 // Keine Gedankengänge, keine Prompts, keine Zugangsdaten werden gespeichert: Freitext wird gekürzt und von Schlüsselmustern bereinigt.
 
 const RAEUME = ['Akademie', 'Marketing', 'Vertrieb', 'Kundenprojekte', 'Verwaltung'];
-const MODELLE = ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'gpt-5-mini', 'deepseek-v4-flash'];
+const MODELLE = ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'gpt-6.1-terra', 'deepseek-v4-flash'];
 const AUSFUEHRER = ['n8n', 'claude-code', 'codex', 'hermes'];
 const EREIGNIS_ARTEN = ['schritt', 'tool', 'quelle', 'fehler', 'wiederholung', 'hinweis', 'status', 'rueckfrage', 'antwort', 'freigabe', 'artefakt', 'abnahme', 'entscheidung'];
 const ARTEFAKT_ARTEN = ['text', 'datei', 'link', 'commit', 'notiz', 'bericht'];

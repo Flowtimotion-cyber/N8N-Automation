@@ -1,7 +1,10 @@
 // TESTADAPTER: Nachbildung des n8n-Workflows „TEAM: Chat-Helfer (Portal)“ für Testserver und Tests. Ruft NIE OpenAI auf.
-// Die Logik (Zugang, Prüfungen, Auswertung der OpenAI-Antwort) ist die echte aus chat/lib/helfer.js; nur die zwei OpenAI-Aufrufe sind gespielt:
+// Die Logik (Zugang, Prüfungen, Auswertung der OpenAI-Antwort) ist die echte aus team/n8n/C_ChatHelfer.js; nur die zwei OpenAI-Aufrufe sind gespielt:
 //   Transkription → fester Satz, Korrektur → einfache, vorhersehbare Regeln (erster Buchstabe groß, „dass“, Punkt am Ende).
-import { helferAnfrage, transkriptAntwort, korrekturAntwort } from '../lib/helfer.js';
+import { C_ChatHelfer } from '../../team/n8n/C_ChatHelfer.js';
+const helferAnfrage = (ich, felder, datei) => C_ChatHelfer.anfrage(ich, felder, datei);
+const transkriptAntwort = (http, dauer) => C_ChatHelfer.transkriptAntwort(http, dauer);
+const korrekturAntwort = (original, http) => C_ChatHelfer.korrekturAntwort(original, http);
 
 export const MOCK_TRANSKRIPT = 'Ich bin morgen ab zehn im Büro, wir können dann das Modul durchgehen.';
 

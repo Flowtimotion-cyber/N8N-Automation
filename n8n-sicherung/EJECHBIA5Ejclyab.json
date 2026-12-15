@@ -1,0 +1,110 @@
+{
+	"id": "EJECHBIA5Ejclyab",
+	"name": "ChatGPT Ads – Funnel-Ereignisse",
+	"active": true,
+	"isArchived": false,
+	"versionId": "704c4e20-7a97-41ff-a26e-da6378ecd86a",
+	"updatedAt": "2026-11-21T17:36:09.643Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "3865b316-19ea-4d5d-9780-2483a3a61c08",
+			"name": "Funnel-Ereignis empfangen",
+			"type": "n8n-nodes-base.webhook",
+			"typeVersion": 2.1,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {
+				"httpMethod": "POST",
+				"path": "ads-funnel",
+				"responseMode": "onReceived",
+				"options": {
+					"allowedOrigins": "https://momentum-ki-akademie.de,https://momentum-flow-agents.lovable.app",
+					"rawBody": false
+				}
+			},
+			"webhookId": "4769a08b-112f-4e84-955b-cdce8607d9b6"
+		},
+		{
+			"id": "96afa20f-2604-48c6-9834-b36b42e72dec",
+			"name": "Prüfen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				224,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "const ERLAUBT = new Set(['seite_geladen','video_start','video_25','video_50','video_75','video_100','cta_klick','check_start','check_frage','check_formular','lead_gesendet','ergebnis_angezeigt','termin_geoeffnet']);\nconst VARIANTEN = new Set(['a','b']);\nconst cut = (s, n) => String(s ?? '').trim().slice(0, n);\n// Automatische Abrufe (z. B. OAI-AdsBot der Anzeigenprüfung) werden nicht gespeichert. Der User-Agent selbst wird nicht gespeichert.\nconst BOT = /bot|crawl|spider|headless|oai-|gptbot|chatgpt-user|lighthouse|preview|monitor/i;\nconst out = [];\nfor (const item of $input.all()) {\n  const ua = String((item.json.headers || {})['user-agent'] || '');\n  if (BOT.test(ua)) continue;\n  let b = item.json.body ?? {};\n  if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { b = {}; } }\n  const ereignis = cut(b.ereignis, 40);\n  if (!ERLAUBT.has(ereignis)) continue;\n  const q = b.quelle && typeof b.quelle === 'object' ? b.quelle : {};\n  const v = cut(b.variante, 2).toLowerCase();\n  out.push({ json: { zeit: new Date().toISOString(), ereignis, seite: cut(b.seite, 80), utm_source: cut(q.utm_source, 60), utm_medium: cut(q.utm_medium, 60), utm_campaign: cut(q.utm_campaign, 80), utm_content: cut(q.utm_content, 80), utm_term: cut(q.utm_term, 20), detail: cut(b.detail, 40), variante: VARIANTEN.has(v) ? v : '' } });\n}\nreturn out;"
+			}
+		},
+		{
+			"id": "0026b9ce-523e-4d61-8ece-6ca786a503e1",
+			"name": "Speichern",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				448,
+				0
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "insert",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "sOhZ1pD2zSq4e5jm"
+				},
+				"columns": {
+					"mappingMode": "defineBelow",
+					"matchingColumns": [],
+					"schema": [],
+					"value": {
+						"zeit": "={{ $json.zeit }}",
+						"ereignis": "={{ $json.ereignis }}",
+						"seite": "={{ $json.seite }}",
+						"utm_source": "={{ $json.utm_source }}",
+						"utm_medium": "={{ $json.utm_medium }}",
+						"utm_campaign": "={{ $json.utm_campaign }}",
+						"utm_content": "={{ $json.utm_content }}",
+						"utm_term": "={{ $json.utm_term }}",
+						"detail": "={{ $json.detail }}",
+						"variante": "={{ $json.variante }}"
+					}
+				}
+			}
+		}
+	],
+	"connections": {
+		"Funnel-Ereignis empfangen": {
+			"main": [
+				[
+					{
+						"node": "Prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Prüfen": {
+			"main": [
+				[
+					{
+						"node": "Speichern",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

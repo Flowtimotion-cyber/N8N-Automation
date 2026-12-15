@@ -1,0 +1,230 @@
+{
+	"id": "90iNVurphpELryfv",
+	"name": "ChatGPT Ads – Tagesbericht Momentum",
+	"active": true,
+	"isArchived": false,
+	"versionId": "ff21976e-ce4b-4978-b9f9-24a25864a4e8",
+	"updatedAt": "2026-11-13T07:24:50.796Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "3bfa64bc-b4af-400b-a660-0454e439d243",
+			"name": "Täglich 7:47",
+			"type": "n8n-nodes-base.scheduleTrigger",
+			"typeVersion": 1.3,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {
+				"rule": {
+					"interval": [
+						{
+							"field": "days",
+							"daysInterval": 1,
+							"triggerAtHour": 7,
+							"triggerAtMinute": 47
+						}
+					]
+				}
+			}
+		},
+		{
+			"id": "e6cb192a-1a5e-49be-95c0-479356a54497",
+			"name": "Abfrage bauen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				224,
+				96
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "const now = Math.floor(Date.now()/1000/3600)*3600;\nconst start = now - 7*24*3600;\nconst q = [];\nconst add = (k, v) => q.push(encodeURIComponent(k) + '=' + encodeURIComponent(v));\nadd('time_granularity','none');\nadd('aggregation_level','ad_group');\nadd('limit','200');\nadd('filters[]', JSON.stringify({field:'campaign.id',operator:'IN',value:['cmpn_6af5dc71540481a1b6f487223db30735']}));\nfor (const f of ['ad_group.id','ad_group.name','ad_group.impressions','ad_group.clicks','ad_group.spend','ad_group.ctr','ad_group.cpc']) add('fields[]', f);\nadd('time_ranges[]', JSON.stringify({type:'unix_range',start,end:now}));\nreturn [{ json: { url: 'https://api.ads.openai.com/v1/ad_account/insights?' + q.join('&') } }];"
+			}
+		},
+		{
+			"id": "e836bd62-87f9-49eb-9e12-c944b1e8f190",
+			"name": "Insights abrufen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				448,
+				96
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "={{ $json.url }}",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpHeaderAuth",
+				"options": {}
+			},
+			"credentials": {
+				"httpHeaderAuth": {
+					"id": "lxmx79htHy5ecxNC",
+					"name": "Openai Ads"
+				}
+			}
+		},
+		{
+			"id": "3e335804-8bff-47d3-bea0-d95225b2d36a",
+			"name": "Bericht erstellen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				672,
+				96
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "const body = $('Insights abrufen').first().json;\nconst rows = body.data || body.rows || body.results || [];\nconst g = (r,k) => r['ad_group_'+k] ?? r[k] ?? r['ad_group.'+k] ?? (r.ad_group||{})[k] ?? (r.metrics||{})[k];\nconst num = v => Number(v ?? 0) || 0;\nconst seit = Date.now() - 7*24*3600*1000;\nconst ev = $('Funnel lesen').all().map(i => i.json).filter(r => r.ereignis && new Date(r.zeit || r.createdAt).getTime() >= seit);\nconst F = {};\nfor (const e of ev) { const s = e.utm_content || '(ohne)'; F[s] = F[s] || {}; F[s][e.ereignis] = (F[s][e.ereignis] || 0) + 1; }\nconst fz = (s, k) => (F[s] && F[s][k]) || 0;\nconst list = rows.map(r => { const spendRaw = g(r,'spend'); const spend = num(spendRaw) > 1000 ? num(spendRaw)/1e6 : num(spendRaw); const clicks = num(g(r,'clicks')); const imp = num(g(r,'impressions')); const name = String(g(r,'name') || g(r,'id')); const slug = name.replace(/^\\d+\\s+/, ''); return { name, slug, imp, clicks, spend, ctr: imp ? clicks/imp*100 : 0, besuche: fz(slug,'seite_geladen'), video: fz(slug,'video_start'), video50: fz(slug,'video_50'), check: fz(slug,'check_start'), leads: fz(slug,'lead_gesendet'), termin: fz(slug,'termin_geoeffnet') }; });\nlist.sort((a,b) => b.leads - a.leads || b.spend - a.spend || b.imp - a.imp);\nconst sum = k => list.reduce((t,x) => t + x[k], 0);\nconst T = { imp: sum('imp'), clicks: sum('clicks'), spend: sum('spend'), besuche: sum('besuche'), video: sum('video'), check: sum('check'), leads: sum('leads'), termin: sum('termin') };\nconst f = (n,d=2) => n.toFixed(d).replace('.',',');\nconst pct = (a,b) => b ? f(a/b*100,0) + ' %' : '–';\nconst rowsHtml = list.map(x => `<tr><td>${x.name}</td><td align=right>${x.imp}</td><td align=right>${x.clicks}</td><td align=right>${f(x.ctr)} %</td><td align=right>${f(x.spend)} €</td><td align=right>${x.besuche}</td><td align=right>${x.video}</td><td align=right>${x.check}</td><td align=right><b>${x.leads}</b></td><td align=right>${x.termin}</td><td align=right>${x.leads ? f(x.spend/x.leads) + ' €' : '–'}</td></tr>`).join('');\nconst html = `<h2>ChatGPT Ads – Momentum Core, letzte 7 Tage</h2>`+\n`<p><b>Anzeigen:</b> ${T.imp} Impressionen · ${T.clicks} Klicks · CTR ${pct(T.clicks,T.imp)} · Kosten ${f(T.spend)} € · CPC ${T.clicks ? f(T.spend/T.clicks) + ' €' : '–'}<br>`+\n`<b>Funnel /erklaervideo:</b> ${T.besuche} Besuche → ${T.video} Video gestartet (${pct(T.video,T.besuche)}) → ${T.check} Förder-Check begonnen (${pct(T.check,T.besuche)}) → <b>${T.leads} Leads</b> (${pct(T.leads,T.besuche)}) → ${T.termin} Kalender geöffnet<br>`+\n`<b>Kosten pro Lead:</b> ${T.leads ? f(T.spend/T.leads) + ' €' : '–'} · Situationen mit Impressionen: ${list.filter(x => x.imp > 0).length} von 40</p>`+\n`<table border=1 cellpadding=4 cellspacing=0 style='border-collapse:collapse;font-size:12px'><tr><th>Situation</th><th>Impr.</th><th>Klicks</th><th>CTR</th><th>Kosten</th><th>Besuche</th><th>Video</th><th>Check</th><th>Leads</th><th>Termin</th><th>€/Lead</th></tr>${rowsHtml}</table>`+\n`<p style='color:#666;font-size:12px'>Besuche/Video/Check/Termin: anonyme Seitenereignisse (ohne Cookies, nur mit Statistik-Einwilligung). Leads mit Namen: Twenty CRM, Quelle enthält die Situation.</p>`;\nreturn [{ json: { html, subject: `ChatGPT Ads: ${T.leads} Leads, ${T.clicks} Klicks, ${f(T.spend)} € (7 Tage)`, gesamt: T, zeilen: list.length } }];"
+			}
+		},
+		{
+			"id": "e7871fb8-1b83-4bf8-a267-e06e0b2ade76",
+			"name": "Bericht an Timo",
+			"type": "n8n-nodes-base.emailSend",
+			"typeVersion": 2.1,
+			"position": [
+				896,
+				96
+			],
+			"parameters": {
+				"operation": "send",
+				"fromEmail": "«E-MAIL»",
+				"toEmail": "«E-MAIL»",
+				"subject": "={{ $json.subject }}",
+				"emailFormat": "html",
+				"html": "={{ $json.html }}",
+				"options": {
+					"appendAttribution": false
+				}
+			},
+			"credentials": {
+				"smtp": {
+					"id": "0uIbfFyBmMtyLGEL",
+					"name": "SMTP «E-MAIL»"
+				}
+			},
+			"webhookId": "442e09dc-e7f4-481f-9566-41879269fabd",
+			"disabled": false
+		},
+		{
+			"id": "a05b57a5-63e5-4068-9f82-02203e4fef9c",
+			"name": "Manuell testen",
+			"type": "n8n-nodes-base.manualTrigger",
+			"typeVersion": 1,
+			"position": [
+				0,
+				192
+			],
+			"parameters": {}
+		},
+		{
+			"id": "147a0967-3a7b-4f49-8e15-ef116c38d222",
+			"name": "Funnel lesen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				672,
+				240
+			],
+			"parameters": {
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "sOhZ1pD2zSq4e5jm"
+				},
+				"filters": {
+					"conditions": [
+						{
+							"condition": "eq",
+							"keyName": "utm_source",
+							"keyValue": "chatgpt"
+						}
+					]
+				},
+				"matchType": "allConditions",
+				"operation": "get",
+				"resource": "row",
+				"returnAll": true
+			},
+			"alwaysOutputData": true,
+			"executeOnce": true
+		}
+	],
+	"connections": {
+		"Täglich 7:47": {
+			"main": [
+				[
+					{
+						"node": "Abfrage bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Abfrage bauen": {
+			"main": [
+				[
+					{
+						"node": "Insights abrufen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Bericht erstellen": {
+			"main": [
+				[
+					{
+						"node": "Bericht an Timo",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Manuell testen": {
+			"main": [
+				[
+					{
+						"node": "Abfrage bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Insights abrufen": {
+			"main": [
+				[
+					{
+						"node": "Funnel lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Funnel lesen": {
+			"main": [
+				[
+					{
+						"node": "Bericht erstellen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

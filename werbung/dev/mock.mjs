@@ -1,7 +1,9 @@
 // TESTADAPTER: Nachbildung des n8n-Workflows „TEAM: ChatGPT-Werbung (Portal)“ (Webhook team-ads) für den lokalen Testserver.
 // Musterdaten in genau der Form, die die Quelle (GET /webhook/ads-kpis) liefert. Keine echten Zahlen, kein Netz, kein Schlüssel.
 // Szenarien: standard (mit Leads), ohne-leads (kosten_pro_lead ist null), leer (noch keine Situation hat Impressionen), kaputt (Quelle antwortet 500), abgelehnt (Quelle antwortet 401).
-import { adsAnfrage, adsAntwort, tageBegrenzen } from '../lib/kennzahlen.js';
+import { C_Werbung } from '../../team/n8n/C_Werbung.js';
+
+const { anfrage: adsAnfrage, antwort: adsAntwort, tageBegrenzen } = C_Werbung;
 
 export const SZENARIEN = ['standard', 'ohne-leads', 'leer', 'kaputt', 'abgelehnt'];
 

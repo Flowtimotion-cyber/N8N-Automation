@@ -1,0 +1,137 @@
+{
+	"id": "dTGxwcFTHR5nhJCV",
+	"name": "KOM EINRICHTUNG: App für WhatsApp-Konto HermetikFlow abonnieren (manuell)",
+	"active": false,
+	"isArchived": false,
+	"versionId": "3403faa0-2f89-47df-a728-c574771e925c",
+	"updatedAt": "2026-10-26T20:23:26.200Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "88878011-bfc5-46f7-ada9-febf731ab2fe",
+			"name": "Start",
+			"type": "n8n-nodes-base.manualTrigger",
+			"typeVersion": 1,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {}
+		},
+		{
+			"id": "a45c2586-dd5b-4e5c-b74f-fcbd2f106abe",
+			"name": "App abonnieren",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				224,
+				0
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://graph.facebook.com/v26.0/1681755303343172/subscribed_apps",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpHeaderAuth",
+				"options": {
+					"response": {
+						"response": {
+							"neverError": true,
+							"fullResponse": true
+						}
+					}
+				}
+			},
+			"credentials": {
+				"httpHeaderAuth": {
+					"id": "oDj3WB8KAgr3AgTy",
+					"name": "Whatsapp Momentum"
+				}
+			},
+			"executeOnce": true
+		},
+		{
+			"id": "da316669-3fb5-4824-b933-9a4ac3bee95c",
+			"name": "Abonnierte Apps",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				448,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "https://graph.facebook.com/v26.0/1681755303343172/subscribed_apps",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpHeaderAuth",
+				"options": {
+					"response": {
+						"response": {
+							"neverError": true,
+							"fullResponse": true
+						}
+					}
+				}
+			},
+			"credentials": {
+				"httpHeaderAuth": {
+					"id": "oDj3WB8KAgr3AgTy",
+					"name": "Whatsapp Momentum"
+				}
+			},
+			"executeOnce": true
+		},
+		{
+			"id": "a1654a12-1a48-4d0f-bc96-dd96f617b905",
+			"name": "Ergebnis",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				672,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "const a = $('App abonnieren').first().json;\nconst b = $('Abonnierte Apps').first().json;\nreturn [{ json: { abonnieren: { status: a.statusCode, body: a.body }, abonniert: { status: b.statusCode, body: b.body } } }];"
+			}
+		}
+	],
+	"connections": {
+		"Start": {
+			"main": [
+				[
+					{
+						"node": "App abonnieren",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"App abonnieren": {
+			"main": [
+				[
+					{
+						"node": "Abonnierte Apps",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Abonnierte Apps": {
+			"main": [
+				[
+					{
+						"node": "Ergebnis",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

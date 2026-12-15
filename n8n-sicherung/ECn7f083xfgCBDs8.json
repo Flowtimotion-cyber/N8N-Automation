@@ -1,0 +1,236 @@
+{
+	"id": "ECn7f083xfgCBDs8",
+	"name": "KURS: Teilnehmerdaten löschen",
+	"active": true,
+	"isArchived": false,
+	"versionId": "a7b30245-92c4-4695-96a7-9a4335fb3981",
+	"updatedAt": "2026-10-31T14:10:25.043Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true,
+		"saveManualExecutions": false,
+		"saveDataSuccessExecution": "none",
+		"errorWorkflow": "pka7MaqDJwuhjHpY"
+	},
+	"nodes": [
+		{
+			"id": "56f56925-81e0-4a46-9ee1-ded7111d0534",
+			"name": "Löschauftrag von der Kursseite",
+			"type": "n8n-nodes-base.webhook",
+			"typeVersion": 2.1,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {
+				"httpMethod": "POST",
+				"path": "kurs-daten-loeschen",
+				"responseMode": "lastNode",
+				"options": {
+					"allowedOrigins": "*"
+				}
+			},
+			"webhookId": "73baddc5-4784-44fa-b8dc-ba0dfa73ec06"
+		},
+		{
+			"id": "14f31f0b-51dc-45e6-83d0-9a0fbc3029af",
+			"name": "Kurscode und Teilnehmer-ID prüfen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				224,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Löschen geht über die zufällige Teilnehmer-ID aus dem Browser, auch wenn der Kurscode falsch eingegeben wurde\nconst out = [];\nfor (const item of $input.all()) {\n  const b = item.json.body ?? {};\n  const id = String(b.teilnehmer_id ?? '').trim();\n  if (!/^t_[a-z0-9]{8,64}$/.test(id)) continue;\n  out.push({ json: { teilnehmer_id: id } });\n}\nreturn out.slice(0, 1);"
+			}
+		},
+		{
+			"id": "551c1659-ccdc-49fd-9129-b80aa7198731",
+			"name": "Lernstand löschen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				448,
+				0
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "deleteRows",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "MeOCvarlfcZRze07",
+					"cachedResultName": "Kurs_Lernstand"
+				},
+				"matchType": "allConditions",
+				"filters": {
+					"conditions": [
+						{
+							"keyName": "teilnehmer_id",
+							"condition": "eq",
+							"keyValue": "={{ $('Kurscode und Teilnehmer-ID prüfen').first().json.teilnehmer_id }}"
+						}
+					]
+				}
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "e92abeb5-cc25-4a89-8b39-680b0dbf74a5",
+			"name": "Chatfragen löschen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				672,
+				0
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "deleteRows",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "qjLbab6hzlKE3Dh7",
+					"cachedResultName": "Kurs_Chatfragen"
+				},
+				"matchType": "allConditions",
+				"filters": {
+					"conditions": [
+						{
+							"keyName": "teilnehmer_id",
+							"condition": "eq",
+							"keyValue": "={{ $('Kurscode und Teilnehmer-ID prüfen').first().json.teilnehmer_id }}"
+						}
+					]
+				}
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "5e734c2d-3939-489c-93ba-c88f30afded7",
+			"name": "Anfragen löschen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				896,
+				0
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "deleteRows",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "KSj3gpnV3CIDUslg",
+					"cachedResultName": "Kurs_Anfragen"
+				},
+				"matchType": "allConditions",
+				"filters": {
+					"conditions": [
+						{
+							"keyName": "teilnehmer_id",
+							"condition": "eq",
+							"keyValue": "={{ $('Kurscode und Teilnehmer-ID prüfen').first().json.teilnehmer_id }}"
+						}
+					]
+				}
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "237c5489-ac1c-4c02-8816-cc3574935093",
+			"name": "Bestätigung",
+			"type": "n8n-nodes-base.set",
+			"typeVersion": 3.4,
+			"position": [
+				1120,
+				0
+			],
+			"parameters": {
+				"mode": "manual",
+				"includeOtherFields": false,
+				"assignments": {
+					"assignments": [
+						{
+							"id": "ok",
+							"name": "ok",
+							"value": true,
+							"type": "boolean"
+						},
+						{
+							"id": "geloescht",
+							"name": "geloescht_am",
+							"value": "={{ $now.toISO() }}",
+							"type": "string"
+						}
+					]
+				}
+			},
+			"executeOnce": true
+		}
+	],
+	"connections": {
+		"Löschauftrag von der Kursseite": {
+			"main": [
+				[
+					{
+						"node": "Kurscode und Teilnehmer-ID prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Kurscode und Teilnehmer-ID prüfen": {
+			"main": [
+				[
+					{
+						"node": "Lernstand löschen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Lernstand löschen": {
+			"main": [
+				[
+					{
+						"node": "Chatfragen löschen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Chatfragen löschen": {
+			"main": [
+				[
+					{
+						"node": "Anfragen löschen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Anfragen löschen": {
+			"main": [
+				[
+					{
+						"node": "Bestätigung",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

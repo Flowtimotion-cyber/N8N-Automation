@@ -1,0 +1,45 @@
+# systemd-Dienst: Medienspeicher (All-Inkl über rclone) als S3-Dienst für n8n
+#
+# Ablage auf dem Server:  /etc/systemd/system/medienspeicher.service
+# Lauscht auf 127.0.0.1 (für n8n, pm2, gleicher Server) und auf 91.98.119.42 (für Traefik/Easypanel,
+# siehe medienspeicher.traefik.yaml). Port 8333 bleibt von außen durch die Hetzner-Firewall gesperrt.
+# Buckets: "oeffentlich" (Klartext, hm-storage.de) und "privat" (verschlüsselt).
+#
+# Einrichten (als root):
+#   mkdir -p /var/cache/medienspeicher && chown medienspeicher:medienspeicher /var/cache/medienspeicher
+#   systemctl daemon-reload
+#   systemctl enable --now medienspeicher
+#   systemctl status medienspeicher        (Protokoll: journalctl -u medienspeicher -f)
+
+[Unit]
+Description=Medienspeicher (rclone serve s3 auf All-Inkl)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=medienspeicher
+Group=medienspeicher
+# Zugang für n8n (RCLONE_AUTH_KEY=ZUGANG,GEHEIM); Datei gehört root, Rechte 600
+EnvironmentFile=/etc/medienspeicher/s3.env
+ExecStart=/usr/bin/rclone serve s3 medien: \
+	--config /etc/medienspeicher/rclone.conf \
+	--addr 127.0.0.1:8333 \
+	--addr 91.98.119.42:8333 \
+	--cache-dir /var/cache/medienspeicher \
+	--vfs-cache-mode writes \
+	--vfs-cache-max-size 10G \
+	--vfs-cache-max-age 1h \
+	--log-level INFO
+Restart=on-failure
+RestartSec=10
+
+# Absicherung
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/cache/medienspeicher /etc/medienspeicher
+
+[Install]
+WantedBy=multi-user.target

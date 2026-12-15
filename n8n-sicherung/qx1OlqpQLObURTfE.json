@@ -1,0 +1,377 @@
+{
+	"id": "qx1OlqpQLObURTfE",
+	"name": "VERTRIEB: Reaktivierung Antwort – Verteiler (GoHighLevel)",
+	"active": true,
+	"isArchived": false,
+	"versionId": "c615a335-5e8d-4afc-a4bd-c0d74dfbcc7b",
+	"updatedAt": "2026-12-11T14:53:59.148Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"binaryMode": "separate",
+		"timeSavedMode": "fixed",
+		"errorWorkflow": "pka7MaqDJwuhjHpY",
+		"timezone": "Europe/Berlin",
+		"callerPolicy": "workflowsFromSameOwner",
+		"availableInMCP": true,
+		"saveDataSuccessExecution": "none"
+	},
+	"nodes": [
+		{
+			"parameters": {
+				"httpMethod": "POST",
+				"path": "vertrieb-reaktivierung-antwort",
+				"responseMode": "responseNode",
+				"options": {
+					"rawBody": true
+				}
+			},
+			"id": "b0d1502c-6c97-414f-b727-165ab1d5c2fd",
+			"name": "Reaktivierung-Antwort",
+			"type": "n8n-nodes-base.webhook",
+			"typeVersion": 2.1,
+			"position": [
+				0,
+				0
+			],
+			"webhookId": "4e0b7f52-9d1a-4c63-b8e5-2a7f9c1d6e30"
+		},
+		{
+			"parameters": {
+				"operation": "get",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "PGjb65LEpOSRWxqS",
+					"cachedResultName": "Portal_Einstellungen"
+				},
+				"matchType": "allConditions",
+				"filters": {
+					"conditions": [
+						{
+							"keyName": "schluessel",
+							"keyValue": "DATENBANK"
+						}
+					]
+				}
+			},
+			"id": "08e1a843-e723-4295-a89d-d2532486357d",
+			"name": "Datenbank-Wahl lesen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				224,
+				96
+			],
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"parameters": {
+				"jsCode": "// ===== C_DatenbankWahl.js =====\n// Datenbank-Wahl (Weiche) für n8n-Workflows, die es in zwei Varianten gibt (Supabase / PostgreSQL), Beschluss 09.12.2026:\n// Es läuft immer nur die Variante, die docs/team/konfig.js (DATENBANK) wählt; die andere bricht als Erstes ab – auch beim Handstart.\n//\n// n8n kann die lokale konfig.js nicht lesen. Darum steht die Wahl in der n8n-Datentabelle Portal_Einstellungen (Spalten\n// schluessel, wert, gesetzt_am; Zeile schluessel = 'DATENBANK'). Gesetzt wird sie mit\n//\tnpm run team:datenbank-wahl            (liest DATENBANK aus der lokalen konfig.js und schickt sie an n8n)\n// über den Workflow „PORTAL: Datenbank-Wahl setzen“ (team/n8n/bauen-datenbank-wahl.mjs), im Notfall auch von Hand in der Tabelle.\n//\n// In den Workflows: C_DataBaseKnoten.weiche(…) setzt direkt hinter den Auslöser die Knoten „Datenbank-Wahl lesen“ (Datentabelle)\n// und „Gewählte Variante?“ (Code mit dieser Klasse). Läuft in Node (Tests) und eingebettet in n8n-Code-Knoten: kein require, kein URL.\n\nclass C_DatenbankWahl {\n\t// n8n-Datentabelle Portal_Einstellungen (angelegt 09.12.2026; Spalten schluessel, wert, gesetzt_am, alle Text)\n\tstatic TABELLE = 'PGjb65LEpOSRWxqS';\n\tstatic TABELLEN_NAME = 'Portal_Einstellungen';\n\tstatic SCHLUESSEL = 'DATENBANK';\n\tstatic WERTE = ['supabase', 'postgre'];\n\n\t/** Gewählte Datenbank aus den Zeilen der Datentabelle: 'supabase' | 'postgre' | null (fehlt oder ungültig). */\n\tstatic gewaehlt(zeilen) {\n\t\tconst z = (zeilen || []).find(x => x && x.schluessel === C_DatenbankWahl.SCHLUESSEL);\n\t\tconst w = z ? String(z.wert == null ? '' : z.wert).trim() : '';\n\t\treturn C_DatenbankWahl.WERTE.includes(w) ? w : null;\n\t}\n\n\t/**\n\t * Darf die Variante laufen?\n\t *   zeilen:   Zeilen der Datentabelle (Knoten „Datenbank-Wahl lesen“)\n\t *   variante: 'supabase' | 'postgre' (die Variante des Workflows)\n\t * Ergebnis: { weiter, gewaehlt, fehler }. fehler (Text) heißt: Wahl fehlt oder ist ungültig → Abbruch MIT Fehlermeldung\n\t * (beide Varianten stehen dann still, das soll auffallen); weiter false ohne fehler → still abbrechen (andere Variante gewählt).\n\t */\n\tstatic pruefen(zeilen, variante) {\n\t\tif (!C_DatenbankWahl.WERTE.includes(variante)) throw new Error('C_DatenbankWahl: unbekannte Variante „' + variante + '“');\n\t\tconst gewaehlt = C_DatenbankWahl.gewaehlt(zeilen);\n\t\tif (!gewaehlt) return { weiter: false, gewaehlt: null, fehler: 'Datenbank-Wahl fehlt oder ist ungültig (n8n-Datentabelle ' + C_DatenbankWahl.TABELLEN_NAME + ', Zeile ' + C_DatenbankWahl.SCHLUESSEL + ': ' + C_DatenbankWahl.WERTE.join(' oder ') + '). Setzen mit: npm run team:datenbank-wahl' };\n\t\treturn { weiter: gewaehlt === variante, gewaehlt, fehler: '' };\n\t}\n\n\t/**\n\t * Anfrage an den Workflow „PORTAL: Datenbank-Wahl setzen“ prüfen.\n\t *   eintrag: json des Webhooks ({ headers, body })\n\t *   geheim:  erwartetes Geheimwort (Kopfzeile x-wahl-geheim)\n\t *   zeilen:  bisherige Zeilen der Datentabelle\n\t *   jetzt:   Zeitpunkt (ms)\n\t * Ergebnis: { speichern, code, antwort, zeile? }. Ohne body.wert wird nur gelesen.\n\t */\n\tstatic anfrage(eintrag, geheim, zeilen, jetzt) {\n\t\tconst e = eintrag || {};\n\t\tconst kopf = e.headers || {};\n\t\tconst body = e.body && typeof e.body === 'object' ? e.body : {};\n\t\tconst bisher = C_DatenbankWahl.gewaehlt(zeilen);\n\t\tif (!geheim || String(kopf['x-wahl-geheim'] || '') !== geheim) return { speichern: false, code: 401, antwort: { ok: false, fehler: 'Geheimwort fehlt oder falsch' } };\n\t\tif (body.wert === undefined) return { speichern: false, code: 200, antwort: { ok: true, bisher, jetzt: bisher } };\n\t\tconst wert = String(body.wert).trim();\n\t\tif (!C_DatenbankWahl.WERTE.includes(wert)) return { speichern: false, code: 400, antwort: { ok: false, fehler: 'Ungültiger Wert „' + wert + '“ (erlaubt: ' + C_DatenbankWahl.WERTE.join(', ') + ')', bisher } };\n\t\treturn { speichern: true, code: 200, antwort: { ok: true, bisher, jetzt: wert }, zeile: { schluessel: C_DatenbankWahl.SCHLUESSEL, wert, gesetzt_am: new Date(jetzt).toISOString() } };\n\t}\n}\n\n// ===== C_Verteiler.js =====\n// Verteiler für Webhooks mit fester Adresse (Gruppe D, Beschluss 11.12.2026): Meta (wa-eingang) und GoHighLevel\n// (vertrieb-reaktivierung-antwort) kennen nur eine Adresse und lesen docs/team/konfig.js nicht. Der Verteiler-Workflow\n// (team/n8n/bauen-verteiler.mjs) übernimmt die feste Adresse, liest die Datenbank-Wahl (C_DatenbankWahl) und reicht den Aufruf\n// unverändert an die gewählte Variante weiter: <pfad>-sb (Supabase) oder <pfad>-pg (PostgreSQL). Deren Antwort gibt er unverändert zurück.\n// Der Body geht byte-genau weiter (Binärdaten des Webhooks, rawBody), dazu die nötigen Kopfzeilen (z. B. die Meta-Signatur);\n// jede Variante prüft Signatur bzw. Secret also weiter selbst.\n// Läuft in Node (Tests) und eingebettet in den n8n-Code-Knoten (nach C_DatenbankWahl): kein require, kein URL.\n\nclass C_Verteiler {\n\tstatic ENDUNG = { supabase: '-sb', postgre: '-pg' };\n\tstatic TEXT_WAHL_FEHLT = 'Die Datenbank-Wahl fehlt oder ist ungültig. Bitte den Betreuer des Portals informieren.';\n\n\t/**\n\t * Wohin geht der Aufruf?\n\t *   zeilen:    Zeilen der Datentabelle Portal_Einstellungen (Knoten „Datenbank-Wahl lesen“)\n\t *   basis:     Webhook-Basis der Instanz, z. B. 'https://n8n.hm-storage.de/webhook/'\n\t *   pfad:      feste Adresse, z. B. 'wa-eingang'\n\t *   eintrag:   json des Webhooks ({ headers, query })\n\t *   kopfNamen: Kopfzeilen, die weitergehen (klein geschrieben, wie n8n sie liefert)\n\t * Ergebnis: { weiter: true, gewaehlt, url, kopf: { name: wert } }\n\t *        oder { weiter: false, code: 503, typ, text, intern } (Wahl fehlt: Antwort an den Aufrufer, danach Abbruch mit intern)\n\t */\n\tstatic auftrag(zeilen, basis, pfad, eintrag, kopfNamen) {\n\t\tconst gewaehlt = C_DatenbankWahl.gewaehlt(zeilen);\n\t\tif (!gewaehlt) {\n\t\t\treturn { weiter: false, code: 503, typ: 'application/json; charset=utf-8', text: JSON.stringify({ ok: false, fehler: C_Verteiler.TEXT_WAHL_FEHLT }),\n\t\t\t\tintern: C_DatenbankWahl.pruefen(zeilen, 'postgre').fehler + ' (Verteiler ' + pfad + ')' };\n\t\t}\n\t\tconst e = eintrag || {};\n\t\tconst q = e.query && typeof e.query === 'object' ? e.query : {};\n\t\tconst qs = Object.keys(q).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(String(q[k] == null ? '' : q[k]))).join('&');\n\t\tconst h = e.headers || {};\n\t\tconst kopf = {};\n\t\tfor (const n of kopfNamen || []) if (h[n] !== undefined && h[n] !== null && h[n] !== '') kopf[n] = String(h[n]);\n\t\treturn { weiter: true, gewaehlt, url: String(basis).replace(/\\/+$/, '') + '/' + pfad + C_Verteiler.ENDUNG[gewaehlt] + (qs ? '?' + qs : ''), kopf };\n\t}\n\n\t/**\n\t * Antwort der Variante (HTTP-Knoten mit fullResponse, neverError, Antwort als Text) → Antwort an den Aufrufer.\n\t * Ergebnis: { code, typ, text, fehler } – fehler (Text) bei nicht erreichbarer Variante (502) oder Antwort 5xx: Lauf danach abbrechen,\n\t * damit der Fehler-Workflow meldet.\n\t */\n\tstatic antwort(http) {\n\t\tconst r = http || {};\n\t\tconst code = Number(r.statusCode) || 0;\n\t\tif (!code) {\n\t\t\tconst grund = (r.error && (r.error.message || r.error.description)) || r.message || 'keine Antwort';\n\t\t\treturn { code: 502, typ: 'text/plain; charset=utf-8', text: 'bad gateway', fehler: 'Verteiler: Variante nicht erreichbar (' + String(grund).slice(0, 200) + ')' };\n\t\t}\n\t\t// n8n legt den Text bei responseFormat text unter data ab (Zahlen-/JSON-Text dabei schon geparst, z. B. 12345 als Zahl)\n\t\tconst b = r.data !== undefined ? r.data : r.body;\n\t\tconst text = typeof b === 'string' ? b : (b === undefined || b === null ? '' : JSON.stringify(b));\n\t\tconst h = r.headers || {};\n\t\treturn { code, typ: String(h['content-type'] || 'text/plain; charset=utf-8'), text, fehler: code >= 500 ? 'Verteiler: Variante antwortet mit HTTP ' + code : '' };\n\t}\n}\n\n// ===== Ziel bestimmen (team/n8n/bauen-verteiler.mjs) =====\nconst AUSLOESER = [{\"name\":\"Reaktivierung-Antwort\",\"methode\":\"POST\"}];\nconst start = AUSLOESER.find(a => $(a.name).isExecuted);\nconst eintrag = $(start.name).first();\nconst a = C_Verteiler.auftrag($(\"Datenbank-Wahl lesen\").all().map(i => i.json), \"https://n8n.hm-storage.de/webhook/\", \"vertrieb-reaktivierung-antwort\", eintrag.json, [\"content-type\",\"x-reakt-secret\"]);\nconst item = { json: Object.assign({ methode: start.methode }, a) };\nif (eintrag.binary) item.binary = eintrag.binary;\nreturn [item];"
+			},
+			"id": "b661e0f5-056e-4793-b503-66604f656a6f",
+			"name": "Ziel bestimmen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				448,
+				96
+			]
+		},
+		{
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "loose",
+						"version": 1
+					},
+					"conditions": [
+						{
+							"leftValue": "={{ $json.weiter }}",
+							"operator": {
+								"type": "boolean",
+								"operation": "true",
+								"singleValue": true
+							}
+						}
+					],
+					"combinator": "and"
+				},
+				"options": {}
+			},
+			"id": "9b86b2f3-af7c-4b9f-aa26-eebe91bed591",
+			"name": "Ziel gewählt?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				672,
+				96
+			]
+		},
+		{
+			"parameters": {
+				"respondWith": "text",
+				"responseBody": "={{ $json.text }}",
+				"options": {
+					"responseCode": 503,
+					"responseHeaders": {
+						"entries": [
+							{
+								"name": "Content-Type",
+								"value": "={{ $json.typ }}"
+							}
+						]
+					}
+				}
+			},
+			"id": "b2bb51c8-97ab-4490-8d53-878fe5f7233c",
+			"name": "Wahl fehlt melden",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				896,
+				304
+			]
+		},
+		{
+			"parameters": {
+				"errorMessage": "={{ $json.intern }}"
+			},
+			"id": "30820c47-b9c7-4d4c-9e91-b80b821d9217",
+			"name": "Wahl fehlt: Fehler auslösen",
+			"type": "n8n-nodes-base.stopAndError",
+			"typeVersion": 1,
+			"position": [
+				1120,
+				304
+			]
+		},
+		{
+			"parameters": {
+				"method": "POST",
+				"url": "={{ $json.url }}",
+				"sendHeaders": true,
+				"specifyHeaders": "json",
+				"jsonHeaders": "={{ JSON.stringify($json.kopf) }}",
+				"sendBody": true,
+				"contentType": "binaryData",
+				"inputDataFieldName": "data",
+				"options": {
+					"response": {
+						"response": {
+							"fullResponse": true,
+							"neverError": true,
+							"responseFormat": "text"
+						}
+					},
+					"timeout": 20000
+				}
+			},
+			"id": "c1750341-329f-4266-8100-9c3d0ff445e6",
+			"name": "Weiterleiten (POST)",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1120,
+				96
+			],
+			"executeOnce": true,
+			"alwaysOutputData": true,
+			"onError": "continueRegularOutput"
+		},
+		{
+			"parameters": {
+				"jsCode": "// ===== C_Verteiler.js =====\n// Verteiler für Webhooks mit fester Adresse (Gruppe D, Beschluss 11.12.2026): Meta (wa-eingang) und GoHighLevel\n// (vertrieb-reaktivierung-antwort) kennen nur eine Adresse und lesen docs/team/konfig.js nicht. Der Verteiler-Workflow\n// (team/n8n/bauen-verteiler.mjs) übernimmt die feste Adresse, liest die Datenbank-Wahl (C_DatenbankWahl) und reicht den Aufruf\n// unverändert an die gewählte Variante weiter: <pfad>-sb (Supabase) oder <pfad>-pg (PostgreSQL). Deren Antwort gibt er unverändert zurück.\n// Der Body geht byte-genau weiter (Binärdaten des Webhooks, rawBody), dazu die nötigen Kopfzeilen (z. B. die Meta-Signatur);\n// jede Variante prüft Signatur bzw. Secret also weiter selbst.\n// Läuft in Node (Tests) und eingebettet in den n8n-Code-Knoten (nach C_DatenbankWahl): kein require, kein URL.\n\nclass C_Verteiler {\n\tstatic ENDUNG = { supabase: '-sb', postgre: '-pg' };\n\tstatic TEXT_WAHL_FEHLT = 'Die Datenbank-Wahl fehlt oder ist ungültig. Bitte den Betreuer des Portals informieren.';\n\n\t/**\n\t * Wohin geht der Aufruf?\n\t *   zeilen:    Zeilen der Datentabelle Portal_Einstellungen (Knoten „Datenbank-Wahl lesen“)\n\t *   basis:     Webhook-Basis der Instanz, z. B. 'https://n8n.hm-storage.de/webhook/'\n\t *   pfad:      feste Adresse, z. B. 'wa-eingang'\n\t *   eintrag:   json des Webhooks ({ headers, query })\n\t *   kopfNamen: Kopfzeilen, die weitergehen (klein geschrieben, wie n8n sie liefert)\n\t * Ergebnis: { weiter: true, gewaehlt, url, kopf: { name: wert } }\n\t *        oder { weiter: false, code: 503, typ, text, intern } (Wahl fehlt: Antwort an den Aufrufer, danach Abbruch mit intern)\n\t */\n\tstatic auftrag(zeilen, basis, pfad, eintrag, kopfNamen) {\n\t\tconst gewaehlt = C_DatenbankWahl.gewaehlt(zeilen);\n\t\tif (!gewaehlt) {\n\t\t\treturn { weiter: false, code: 503, typ: 'application/json; charset=utf-8', text: JSON.stringify({ ok: false, fehler: C_Verteiler.TEXT_WAHL_FEHLT }),\n\t\t\t\tintern: C_DatenbankWahl.pruefen(zeilen, 'postgre').fehler + ' (Verteiler ' + pfad + ')' };\n\t\t}\n\t\tconst e = eintrag || {};\n\t\tconst q = e.query && typeof e.query === 'object' ? e.query : {};\n\t\tconst qs = Object.keys(q).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(String(q[k] == null ? '' : q[k]))).join('&');\n\t\tconst h = e.headers || {};\n\t\tconst kopf = {};\n\t\tfor (const n of kopfNamen || []) if (h[n] !== undefined && h[n] !== null && h[n] !== '') kopf[n] = String(h[n]);\n\t\treturn { weiter: true, gewaehlt, url: String(basis).replace(/\\/+$/, '') + '/' + pfad + C_Verteiler.ENDUNG[gewaehlt] + (qs ? '?' + qs : ''), kopf };\n\t}\n\n\t/**\n\t * Antwort der Variante (HTTP-Knoten mit fullResponse, neverError, Antwort als Text) → Antwort an den Aufrufer.\n\t * Ergebnis: { code, typ, text, fehler } – fehler (Text) bei nicht erreichbarer Variante (502) oder Antwort 5xx: Lauf danach abbrechen,\n\t * damit der Fehler-Workflow meldet.\n\t */\n\tstatic antwort(http) {\n\t\tconst r = http || {};\n\t\tconst code = Number(r.statusCode) || 0;\n\t\tif (!code) {\n\t\t\tconst grund = (r.error && (r.error.message || r.error.description)) || r.message || 'keine Antwort';\n\t\t\treturn { code: 502, typ: 'text/plain; charset=utf-8', text: 'bad gateway', fehler: 'Verteiler: Variante nicht erreichbar (' + String(grund).slice(0, 200) + ')' };\n\t\t}\n\t\t// n8n legt den Text bei responseFormat text unter data ab (Zahlen-/JSON-Text dabei schon geparst, z. B. 12345 als Zahl)\n\t\tconst b = r.data !== undefined ? r.data : r.body;\n\t\tconst text = typeof b === 'string' ? b : (b === undefined || b === null ? '' : JSON.stringify(b));\n\t\tconst h = r.headers || {};\n\t\treturn { code, typ: String(h['content-type'] || 'text/plain; charset=utf-8'), text, fehler: code >= 500 ? 'Verteiler: Variante antwortet mit HTTP ' + code : '' };\n\t}\n}\n\nreturn [{ json: C_Verteiler.antwort($input.first().json) }];"
+			},
+			"id": "1dbd9fef-9d7c-42dd-96a6-1105ad889c1a",
+			"name": "Antwort auswerten",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1344,
+				0
+			]
+		},
+		{
+			"parameters": {
+				"respondWith": "text",
+				"responseBody": "={{ $json.text }}",
+				"options": {
+					"responseCode": "={{ $json.code }}",
+					"responseHeaders": {
+						"entries": [
+							{
+								"name": "Content-Type",
+								"value": "={{ $json.typ }}"
+							}
+						]
+					}
+				}
+			},
+			"id": "616c4600-2cff-401e-bcbb-1dab7bfcaeb8",
+			"name": "Antwort weitergeben",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				1568,
+				0
+			]
+		},
+		{
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "loose",
+						"version": 1
+					},
+					"conditions": [
+						{
+							"leftValue": "={{ !!$json.fehler }}",
+							"operator": {
+								"type": "boolean",
+								"operation": "true",
+								"singleValue": true
+							}
+						}
+					],
+					"combinator": "and"
+				},
+				"options": {}
+			},
+			"id": "3ed047ff-9e61-4885-b7a1-096379211fe6",
+			"name": "Weiterleitung gescheitert?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				1792,
+				0
+			]
+		},
+		{
+			"parameters": {
+				"errorMessage": "={{ $json.fehler }}"
+			},
+			"id": "97ab0344-8e5d-4498-ad54-dd45dac5b292",
+			"name": "Weiterleitung gescheitert: Fehler auslösen",
+			"type": "n8n-nodes-base.stopAndError",
+			"typeVersion": 1,
+			"position": [
+				2016,
+				0
+			]
+		}
+	],
+	"connections": {
+		"Reaktivierung-Antwort": {
+			"main": [
+				[
+					{
+						"node": "Datenbank-Wahl lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Datenbank-Wahl lesen": {
+			"main": [
+				[
+					{
+						"node": "Ziel bestimmen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Ziel bestimmen": {
+			"main": [
+				[
+					{
+						"node": "Ziel gewählt?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Ziel gewählt?": {
+			"main": [
+				[
+					{
+						"node": "Weiterleiten (POST)",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Wahl fehlt melden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Wahl fehlt melden": {
+			"main": [
+				[
+					{
+						"node": "Wahl fehlt: Fehler auslösen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Weiterleiten (POST)": {
+			"main": [
+				[
+					{
+						"node": "Antwort auswerten",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Antwort auswerten": {
+			"main": [
+				[
+					{
+						"node": "Antwort weitergeben",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Antwort weitergeben": {
+			"main": [
+				[
+					{
+						"node": "Weiterleitung gescheitert?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Weiterleitung gescheitert?": {
+			"main": [
+				[
+					{
+						"node": "Weiterleitung gescheitert: Fehler auslösen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

@@ -1,0 +1,197 @@
+{
+	"id": "4HrUZscYjjlL3HV1",
+	"name": "SOCIAL: Kennzahlen Instagram lesen (intern, Claude)",
+	"active": false,
+	"isArchived": false,
+	"versionId": "d3ad7c0a-e2be-4305-a6b8-f829e87f882b",
+	"updatedAt": "2026-10-27T16:27:26.471Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "e91dae5a-f12b-4f67-838e-30b13295b257",
+			"name": "Abfrage von Claude",
+			"type": "n8n-nodes-base.webhook",
+			"typeVersion": 2.1,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {
+				"httpMethod": "POST",
+				"path": "social-kennzahlen-intern",
+				"responseMode": "lastNode",
+				"responseData": "firstEntryJson",
+				"options": {}
+			},
+			"webhookId": "1ed06993-fbd0-4ede-8d73-399c8b36950e"
+		},
+		{
+			"id": "e8f05622-fc7d-4c73-8c5b-ac75fdf0d3a6",
+			"name": "Konto lesen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				240,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "https://graph.instagram.com/v25.0/me?fields=user_id,username,followers_count,follows_count,media_count",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpBearerAuth",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"credentials": {
+				"httpBearerAuth": {
+					"id": "pzNc7jryiXm03Tj8",
+					"name": "Instagram  Momentum"
+				}
+			}
+		},
+		{
+			"id": "4f06a9cc-e277-4880-9008-0da8600277b2",
+			"name": "Beiträge lesen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				480,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "=https://graph.instagram.com/v25.0/me/media?fields=id,caption,media_type,media_product_type,timestamp,permalink,like_count,comments_count&limit={{ Math.min(50, Number($(\"Abfrage von Claude\").first().json.body?.anzahl) || 30) }}",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpBearerAuth",
+				"options": {
+					"timeout": 30000
+				}
+			},
+			"credentials": {
+				"httpBearerAuth": {
+					"id": "pzNc7jryiXm03Tj8",
+					"name": "Instagram  Momentum"
+				}
+			}
+		},
+		{
+			"id": "304645dd-9a7a-4590-b39d-970137aa591b",
+			"name": "Beiträge einzeln",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				720,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "const l = (($input.first().json.data) || []).map(m => ({ json: m }));\nreturn l.length ? l : [{ json: { leer: true } }];"
+			}
+		},
+		{
+			"id": "809efc5c-fb1b-467f-926f-e1461594b75e",
+			"name": "Insights je Beitrag",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				960,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "=https://graph.instagram.com/v25.0/{{ $json.id || \"0\" }}/insights?metric=reach,views,saved,shares,total_interactions",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpBearerAuth",
+				"options": {
+					"timeout": 30000
+				}
+			},
+			"credentials": {
+				"httpBearerAuth": {
+					"id": "pzNc7jryiXm03Tj8",
+					"name": "Instagram  Momentum"
+				}
+			},
+			"onError": "continueRegularOutput"
+		},
+		{
+			"id": "5c6e0cf2-d77c-492e-98c5-85b2ed2ec150",
+			"name": "Bericht bauen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1200,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "const k = $('Konto lesen').first().json || {};\nconst posts = $('Beiträge einzeln').all().map(i => i.json);\nconst ins = $('Insights je Beitrag').all().map(i => i.json || {});\nconst beitraege = posts.map((p, i) => ({ p, x: ins[i] || {} })).filter(o => o.p.id).map(({ p, x }) => {\n  const m = {}; (x.data || []).forEach(d => { m[d.name] = d.values && d.values[0] ? d.values[0].value : (d.total_value ? d.total_value.value : null); });\n  return { id: p.id, datum: p.timestamp, typ: p.media_type, permalink: p.permalink, hook: String(p.caption || '').split('\\n')[0].slice(0, 140),\n    likes: p.like_count ?? null, kommentare: p.comments_count ?? null, reichweite: m.reach ?? null, aufrufe: m.views ?? null, saves: m.saved ?? null, shares: m.shares ?? null, interaktionen: m.total_interactions ?? null,\n    insights_fehler: x.error ? String(x.error.message || x.error).slice(0, 200) : '' };\n});\nreturn [{ json: { stand: new Date().toISOString(), konto: { username: k.username, follower: k.followers_count, folgt: k.follows_count, beitraege: k.media_count }, beitraege } }];"
+			},
+			"executeOnce": true
+		}
+	],
+	"connections": {
+		"Abfrage von Claude": {
+			"main": [
+				[
+					{
+						"node": "Konto lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Konto lesen": {
+			"main": [
+				[
+					{
+						"node": "Beiträge lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Beiträge lesen": {
+			"main": [
+				[
+					{
+						"node": "Beiträge einzeln",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Beiträge einzeln": {
+			"main": [
+				[
+					{
+						"node": "Insights je Beitrag",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Insights je Beitrag": {
+			"main": [
+				[
+					{
+						"node": "Bericht bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

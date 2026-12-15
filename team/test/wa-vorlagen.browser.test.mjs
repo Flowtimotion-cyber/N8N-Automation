@@ -50,7 +50,8 @@ async function seite(vp, name, wer, vorlageAntwort) {
     r.fulfill({ status: res.status, contentType: 'application/json', body: await res.text() });
   });
   p.inbox = []; p.vorlagen = [];
-  await p.route(/webhook\/team-inbox$/, r => {
+  // team-inbox bzw. team-inbox-pg: je nach DATENBANK in docs/team/konfig.js
+  await p.route(/webhook\/team-inbox(-pg)?$/, r => {
     const b = JSON.parse(r.request().postData()); p.inbox.push(b);
     const j = b.aktion === 'liste' ? { ok: true, gespraeche: liste() } : b.aktion === 'verlauf' ? verlauf(b.daten.konversation_id) : { ok: true };
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(j) });
@@ -104,6 +105,12 @@ test('Fenster zu: Hinweis und Knopf statt Antwortfeld, große Vorlagen-Knöpfe, 
   assert.deepEqual(b.daten, { konversation_id: 'k_zu', vorlage: 'nachfassen_interesse', werte: ['Anna', '18.11.', 'Mitarbeiterschulung'] });
   assert.match(await p.locator('#wc_msgs').innerText(), /TEXT/, 'gesendete Nachricht steht im Verlauf');
   assert.equal(await p.locator('#wc_vl').count(), 0, 'Auswahl ist wieder zu');
+  // Erfolgsmeldung: grün, mittig, mit ✕ schließbar (bleibt 10 s)
+  assert.equal(await p.locator('#toast.erfolg.show').count(), 1, 'Erfolgsmeldung sichtbar');
+  assert.match(await p.locator('#toast .m-text').innerText(), /^✓ /);
+  await shot(p, 'wa-vorlage-gesendet-meldung', DESKTOP);
+  await p.click('#toast .m-x');
+  assert.equal(await p.locator('#toast.show').count(), 0, 'mit ✕ geschlossen');
   assert.equal(await p.locator('#vl_auf').count(), 1);
   await p.close();
   assert.deepEqual(fehler, []);

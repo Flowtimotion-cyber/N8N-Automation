@@ -1,0 +1,714 @@
+{
+	"id": "ogODRRnEHNP5yg4B",
+	"name": "KOM: WhatsApp Eingang (Workflow A)",
+	"active": true,
+	"isArchived": false,
+	"versionId": "e5bd11b6-b4ab-45f9-b842-a84bad1f980b",
+	"updatedAt": "2026-10-27T08:12:37.482Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true,
+		"errorWorkflow": "pka7MaqDJwuhjHpY",
+		"saveManualExecutions": true,
+		"saveDataErrorExecution": "all",
+		"saveDataSuccessExecution": "none",
+		"executionTimeout": 60
+	},
+	"nodes": [
+		{
+			"id": "ad689930-72a6-44ed-85d1-ab3a6101c2b9",
+			"name": "WA Verifizierung (GET)",
+			"type": "n8n-nodes-base.webhook",
+			"typeVersion": 2.1,
+			"position": [
+				0,
+				96
+			],
+			"parameters": {
+				"httpMethod": "GET",
+				"path": "wa-eingang",
+				"responseMode": "responseNode",
+				"options": {}
+			},
+			"webhookId": "cd5a3b19-8bd9-4f86-bc04-74b29a0bfb6a"
+		},
+		{
+			"id": "1b121bf2-70dd-4f34-beb2-5e198cda64eb",
+			"name": "Verify-Token prüfen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				224,
+				96
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/kom_wa_verify_ok",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ token: String($json.query[\"hub.verify_token\"] || \"\") }) }}",
+				"options": {
+					"timeout": 15000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"retryOnFail": true,
+			"maxTries": 3,
+			"waitBetweenTries": 1000
+		},
+		{
+			"id": "cf472510-9990-4126-ba1f-fdfd6ed5482e",
+			"name": "Token und Modus ok?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				448,
+				96
+			],
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "loose"
+					},
+					"conditions": [
+						{
+							"leftValue": "={{ $json.ok }}",
+							"operator": {
+								"type": "boolean",
+								"operation": "true",
+								"singleValue": true
+							}
+						},
+						{
+							"leftValue": "={{ $(\"WA Verifizierung (GET)\").first().json.query[\"hub.mode\"] }}",
+							"operator": {
+								"type": "string",
+								"operation": "equals"
+							},
+							"rightValue": "subscribe"
+						}
+					],
+					"combinator": "and"
+				}
+			}
+		},
+		{
+			"id": "75913d7f-bb09-4abc-bd03-df9e049828b0",
+			"name": "Challenge zurück",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				672,
+				0
+			],
+			"parameters": {
+				"respondWith": "text",
+				"responseBody": "={{ String($(\"WA Verifizierung (GET)\").first().json.query[\"hub.challenge\"] || \"\") }}",
+				"options": {
+					"responseCode": 200
+				}
+			}
+		},
+		{
+			"id": "f5e5913b-bbdf-4f29-9cf3-1b95009c0c1e",
+			"name": "403 Verifizierung",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				672,
+				192
+			],
+			"parameters": {
+				"respondWith": "text",
+				"responseBody": "forbidden",
+				"options": {
+					"responseCode": 403
+				}
+			}
+		},
+		{
+			"id": "e2959c29-0a07-43a4-81db-e8acf7e0e7d5",
+			"name": "WA Eingang (POST)",
+			"type": "n8n-nodes-base.webhook",
+			"typeVersion": 2.1,
+			"position": [
+				0,
+				704
+			],
+			"parameters": {
+				"httpMethod": "POST",
+				"path": "wa-eingang",
+				"responseMode": "responseNode",
+				"options": {
+					"rawBody": true
+				}
+			},
+			"webhookId": "3c4b1d5c-17be-40c9-bc72-1bfbb5a062bb"
+		},
+		{
+			"id": "35c053de-1f5a-4f0a-beb2-ce25950895e7",
+			"name": "Einstellungen",
+			"type": "n8n-nodes-base.set",
+			"typeVersion": 3.4,
+			"position": [
+				224,
+				704
+			],
+			"parameters": {
+				"mode": "manual",
+				"includeOtherFields": false,
+				"assignments": {
+					"assignments": [
+						{
+							"id": "pnid",
+							"name": "phone_number_id",
+							"value": "1412160901975864",
+							"type": "string"
+						},
+						{
+							"id": "waba",
+							"name": "waba_id",
+							"value": "1681755303343172",
+							"type": "string"
+						}
+					]
+				}
+			}
+		},
+		{
+			"id": "f7627a3c-6bb2-4016-a20a-c91263834b66",
+			"name": "Rohdaten lesen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				448,
+				704
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "// Roher Body (für die HMAC-Prüfung byte-genau) und Signatur-Header. Ohne Rohdaten bleibt roh leer → Prüfung schlägt fehl.\n// Die Binärdaten hängen am Webhook-Eintrag (nicht am Eingang dieses Knotens), deshalb direkt von dort dekodieren.\nconst it = $('WA Eingang (POST)').first();\nconst h = it.json.headers || {};\nconst b = it.binary && it.binary.data;\nlet roh = '';\nif (b) {\n  if (b.id) throw new Error('Rohdaten liegen im n8n-Dateispeicher (binaryDataMode filesystem/s3). Knoten \"Rohdaten lesen\" muss dann per Helper lesen.');\n  roh = Buffer.from(String(b.data || ''), 'base64').toString('utf8');\n}\nreturn [{ json: { roh, signatur: String(h['x-hub-signature-256'] || '') } }];"
+			}
+		},
+		{
+			"id": "34f386dc-16a7-4eaa-9885-ecde7bf41b8d",
+			"name": "Signatur prüfen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				672,
+				704
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/kom_wa_signatur_ok",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ roh: $json.roh, signatur: $json.signatur }) }}",
+				"options": {
+					"timeout": 15000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"retryOnFail": true,
+			"maxTries": 3,
+			"waitBetweenTries": 1000
+		},
+		{
+			"id": "3d53be5b-678d-4909-8420-1ebb52dd1504",
+			"name": "Signatur gültig?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				896,
+				704
+			],
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "loose"
+					},
+					"conditions": [
+						{
+							"leftValue": "={{ $json.ok }}",
+							"operator": {
+								"type": "boolean",
+								"operation": "true",
+								"singleValue": true
+							}
+						}
+					],
+					"combinator": "and"
+				}
+			}
+		},
+		{
+			"id": "8b453b41-3ae9-45cb-bd9d-6909698f4f69",
+			"name": "200 an Meta",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				1120,
+				608
+			],
+			"parameters": {
+				"respondWith": "text",
+				"responseBody": "EVENT_RECEIVED",
+				"options": {
+					"responseCode": 200
+				}
+			}
+		},
+		{
+			"id": "dd83d288-21ed-4805-be5d-5a64b5a37d22",
+			"name": "Normalisieren",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1344,
+				608
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "// GENERIERT von kommunikation/n8n/bauen.mjs aus kommunikation/lib/whatsapp.js – nicht von Hand ändern.\n// Kommunikation: WhatsApp-Cloud-API-Webhook in ein einheitliches Format bringen.\n// Läuft unverändert im n8n-Code-Knoten (wird von kommunikation/n8n/bauen.mjs eingebettet) und in Node (Tests).\n// Keine Netzwerkzugriffe, kein require. Signaturprüfung macht Supabase (kom_wa_signatur_ok), nicht dieser Code.\n\nconst TYPEN_MIT_MEDIEN = ['image', 'audio', 'video', 'document', 'sticker'];\nconst STATUS = { sent: 'gesendet', delivered: 'zugestellt', read: 'gelesen', failed: 'fehlgeschlagen' };\n\n/** wa_id (nur Ziffern, mit Ländervorwahl) → E.164 mit „+“. Ungültiges → null. */\nfunction e164(waId) {\n  const z = String(waId || '').replace(/\\D/g, '');\n  return z.length >= 8 && z.length <= 15 ? '+' + z : null;\n}\n\n/** Unix-Sekunden von Meta → ISO-Zeit. Fehlt der Wert, gilt die Empfangszeit. */\nfunction zeit(sekunden, jetzt) {\n  const n = Number(sekunden);\n  return Number.isFinite(n) && n > 0 ? new Date(n * 1000).toISOString() : new Date(jetzt || Date.now()).toISOString();\n}\n\n/** Text und Medien einer eingehenden Nachricht lesen, je nach Typ. */\nfunction inhalt(m) {\n  const typ = String(m.type || 'unsupported');\n  if (typ === 'text') return { typ, text: String((m.text && m.text.body) || ''), medien: null };\n  if (typ === 'interactive') {\n    const i = m.interactive || {};\n    const r = i.button_reply || i.list_reply || i.nfm_reply || {};\n    return { typ, text: String(r.title || r.body || ''), medien: { auswahl_id: r.id || null, art: i.type || null } };\n  }\n  if (typ === 'button') return { typ, text: String((m.button && m.button.text) || ''), medien: { payload: (m.button && m.button.payload) || null } };\n  if (TYPEN_MIT_MEDIEN.includes(typ)) {\n    const d = m[typ] || {};\n    return { typ, text: String(d.caption || ''), medien: { id: d.id || null, mime_type: d.mime_type || null, dateiname: d.filename || null, sha256: d.sha256 || null } };\n  }\n  if (typ === 'location') {\n    const l = m.location || {};\n    return { typ, text: [l.name, l.address].filter(Boolean).join(', '), medien: { lat: l.latitude, lon: l.longitude } };\n  }\n  if (typ === 'reaction') return { typ, text: String((m.reaction && m.reaction.emoji) || ''), medien: { auf: (m.reaction && m.reaction.message_id) || null } };\n  if (typ === 'contacts') return { typ, text: '[Kontakt geteilt]', medien: { anzahl: Array.isArray(m.contacts) ? m.contacts.length : 0 } };\n  return { typ: 'unsupported', text: '', medien: { original_typ: typ } };\n}\n\n/** Click-to-WhatsApp-Referral nur übernehmen, wenn Meta es wirklich mitschickt (keine erfundene Attribution). */\nfunction quelle(m) {\n  const r = m && m.referral;\n  if (!r || typeof r !== 'object') return null;\n  const q = {};\n  for (const k of ['source_type', 'source_id', 'source_url', 'headline', 'ctwa_clid']) if (r[k]) q[k] = String(r[k]);\n  return Object.keys(q).length ? q : null;\n}\n\n/**\n * Webhook-Body → { nachrichten, status, ignoriert }.\n * Nur Änderungen für die eigene Nummer (phoneNumberId) werden übernommen; alles andere zählt als ignoriert.\n */\nfunction normalisiere(body, phoneNumberId, jetzt) {\n  const out = { nachrichten: [], status: [], ignoriert: 0 };\n  if (!body || body.object !== 'whatsapp_business_account' || !Array.isArray(body.entry)) { out.ignoriert++; return out; }\n  for (const e of body.entry) {\n    for (const c of (e && Array.isArray(e.changes) ? e.changes : [])) {\n      const v = (c && c.value) || {};\n      const nummer = v.metadata && String(v.metadata.phone_number_id || '');\n      if (!c || c.field !== 'messages' || !nummer || (phoneNumberId && nummer !== String(phoneNumberId))) { out.ignoriert++; continue; }\n      const namen = {};\n      for (const k of (Array.isArray(v.contacts) ? v.contacts : [])) if (k && k.wa_id) namen[String(k.wa_id)] = (k.profile && k.profile.name) || null;\n      for (const m of (Array.isArray(v.messages) ? v.messages : [])) {\n        if (!m || !m.id || !m.from) { out.ignoriert++; continue; }\n        const von = String(m.from);\n        const i = inhalt(m);\n        out.nachrichten.push({\n          art: 'nachricht',\n          kanal: 'whatsapp',\n          konversation_id: 'wa:' + von.replace(/\\D/g, ''),\n          kontakt_extern: von,\n          kontakt_name: namen[von] || null,\n          telefon_e164: e164(von),\n          nachricht_id: String(m.id),\n          antwort_auf: (m.context && m.context.id) || null,\n          typ: i.typ,\n          text: i.text.slice(0, 4096),\n          medien: i.medien,\n          quelle: quelle(m),\n          zeit: zeit(m.timestamp, jetzt)\n        });\n      }\n      for (const s of (Array.isArray(v.statuses) ? v.statuses : [])) {\n        const st = s && STATUS[s.status];\n        if (!s || !s.id || !st) { out.ignoriert++; continue; }\n        const fehler = Array.isArray(s.errors) && s.errors.length\n          ? s.errors.map(f => ({ code: f.code, titel: f.title || null, details: (f.error_data && f.error_data.details) || f.message || null }))\n          : null;\n        out.status.push({ art: 'status', nachricht_id: String(s.id), status: st, fehler, zeit: zeit(s.timestamp, jetzt) });\n      }\n    }\n  }\n  return out;\n}\n\n// ===== Knoten: Webhook-Body normalisieren =====\nconst E = $('Einstellungen').first().json;\nlet body;\ntry { body = JSON.parse($('Rohdaten lesen').first().json.roh); } catch (e) { return []; }\nconst r = normalisiere(body, E.phone_number_id, Date.now());\nreturn [...r.nachrichten, ...r.status].map(x => ({ json: x }));\n"
+			}
+		},
+		{
+			"id": "4c345307-0b6e-4690-95d3-84fb8a774439",
+			"name": "Nachricht oder Status?",
+			"type": "n8n-nodes-base.switch",
+			"typeVersion": 3.2,
+			"position": [
+				1568,
+				608
+			],
+			"parameters": {
+				"rules": {
+					"values": [
+						{
+							"outputKey": "nachricht",
+							"conditions": {
+								"options": {
+									"caseSensitive": true,
+									"leftValue": "",
+									"typeValidation": "strict"
+								},
+								"conditions": [
+									{
+										"leftValue": "={{ $json.art }}",
+										"operator": {
+											"type": "string",
+											"operation": "equals"
+										},
+										"rightValue": "nachricht"
+									}
+								],
+								"combinator": "and"
+							}
+						},
+						{
+							"outputKey": "status",
+							"conditions": {
+								"options": {
+									"caseSensitive": true,
+									"leftValue": "",
+									"typeValidation": "strict"
+								},
+								"conditions": [
+									{
+										"leftValue": "={{ $json.art }}",
+										"operator": {
+											"type": "string",
+											"operation": "equals"
+										},
+										"rightValue": "status"
+									}
+								],
+								"combinator": "and"
+							}
+						}
+					]
+				},
+				"options": {}
+			}
+		},
+		{
+			"id": "2502070b-4a1f-44a2-9202-e9c245a8e6b6",
+			"name": "Nachricht speichern (kom_eingang)",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1792,
+				512
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/kom_eingang",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ p: $json }) }}",
+				"options": {
+					"timeout": 15000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"retryOnFail": true,
+			"maxTries": 3,
+			"waitBetweenTries": 1000
+		},
+		{
+			"id": "1ddeca84-db98-4a79-8842-3e1569346eca",
+			"name": "Neue Nachricht?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				2016,
+				512
+			],
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "loose"
+					},
+					"conditions": [
+						{
+							"leftValue": "={{ $json.neu }}",
+							"operator": {
+								"type": "boolean",
+								"operation": "true",
+								"singleValue": true
+							}
+						}
+					],
+					"combinator": "and"
+				}
+			}
+		},
+		{
+			"id": "c3ef9f70-b3d5-46cd-9e79-be9116e75934",
+			"name": "Duplikat – nichts tun",
+			"type": "n8n-nodes-base.noOp",
+			"typeVersion": 1,
+			"position": [
+				2240,
+				608
+			],
+			"parameters": {}
+		},
+		{
+			"id": "8b6ce74e-7fbc-45d5-9a61-580873e99e95",
+			"name": "Status speichern (kom_status)",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1792,
+				704
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/kom_status",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ p: $json }) }}",
+				"options": {
+					"timeout": 15000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"retryOnFail": true,
+			"maxTries": 3,
+			"waitBetweenTries": 1000
+		},
+		{
+			"id": "afbfa4ca-50e5-40de-bd5d-29bd71d1705e",
+			"name": "401 Signatur",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				1120,
+				800
+			],
+			"parameters": {
+				"respondWith": "text",
+				"responseBody": "invalid signature",
+				"options": {
+					"responseCode": 401
+				}
+			}
+		},
+		{
+			"id": "defcae22-94de-49e1-9ed7-c45c5b7a33e0",
+			"name": "Für Workflow B",
+			"type": "n8n-nodes-base.set",
+			"typeVersion": 3.4,
+			"position": [
+				1800,
+				600
+			],
+			"parameters": {
+				"assignments": {
+					"assignments": [
+						{
+							"id": "n",
+							"name": "nachricht",
+							"type": "object",
+							"value": "={{ $('Normalisieren').item.json }}"
+						},
+						{
+							"id": "e",
+							"name": "eingang",
+							"type": "object",
+							"value": "={{ $json }}"
+						}
+					]
+				},
+				"includeOtherFields": false,
+				"mode": "manual"
+			}
+		},
+		{
+			"id": "356c4d6d-af7d-4d9f-9f05-f0e025fcfe9c",
+			"name": "Workflow B starten",
+			"type": "n8n-nodes-base.executeWorkflow",
+			"typeVersion": 1.3,
+			"position": [
+				2020,
+				600
+			],
+			"parameters": {
+				"mode": "each",
+				"options": {
+					"waitForSubWorkflow": false
+				},
+				"source": "database",
+				"workflowId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "DVGX3cltu2qbqLJE"
+				}
+			}
+		}
+	],
+	"connections": {
+		"WA Verifizierung (GET)": {
+			"main": [
+				[
+					{
+						"node": "Verify-Token prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Verify-Token prüfen": {
+			"main": [
+				[
+					{
+						"node": "Token und Modus ok?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Token und Modus ok?": {
+			"main": [
+				[
+					{
+						"node": "Challenge zurück",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "403 Verifizierung",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"WA Eingang (POST)": {
+			"main": [
+				[
+					{
+						"node": "Einstellungen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Einstellungen": {
+			"main": [
+				[
+					{
+						"node": "Rohdaten lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Rohdaten lesen": {
+			"main": [
+				[
+					{
+						"node": "Signatur prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Signatur prüfen": {
+			"main": [
+				[
+					{
+						"node": "Signatur gültig?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Signatur gültig?": {
+			"main": [
+				[
+					{
+						"node": "200 an Meta",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "401 Signatur",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"200 an Meta": {
+			"main": [
+				[
+					{
+						"node": "Normalisieren",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Normalisieren": {
+			"main": [
+				[
+					{
+						"node": "Nachricht oder Status?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Nachricht oder Status?": {
+			"main": [
+				[
+					{
+						"node": "Nachricht speichern (kom_eingang)",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Status speichern (kom_status)",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Nachricht speichern (kom_eingang)": {
+			"main": [
+				[
+					{
+						"node": "Neue Nachricht?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Neue Nachricht?": {
+			"main": [
+				[
+					{
+						"node": "Für Workflow B",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Duplikat – nichts tun",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Für Workflow B": {
+			"main": [
+				[
+					{
+						"node": "Workflow B starten",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

@@ -2,7 +2,30 @@
 // Arbeitet auf derselben Chat-Nachbildung wie /api/chat (C_ChatDbNachbildung), damit Nachrichten mit Dateien im Verlauf auftauchen.
 // Die echten SQL-Funktionen prüft chat/test/sql-anhaenge.test.mjs gegen Postgres (PGlite).
 // Speicher: Upload per PUT an <basis>/object/upload/sign/team-anhaenge/<pfad>?token=…, Lesen per GET <basis>/object/sign/team-anhaenge/<pfad>?token=…
-import { anhangAnfrage, anhangNachDb, anhangNachSpeicher, ANHANG_BUCKET } from '../lib/anhaenge.js';
+import { C_ChatAnhaenge } from '../../team/n8n/C_ChatAnhaenge.js';
+const ANHANG_BUCKET = C_ChatAnhaenge.BUCKET;
+
+/** Antwort im PostgREST-Format { statusCode, body } → Form von dataBase.ergebnis (Funktion mit einem Rückgabewert) */
+function httpErgebnis(http) {
+	const status = Number(http && http.statusCode) || 0;
+	let b = http ? http.body : null;
+	if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { b = b ? { message: b } : null; } }
+	if (status >= 200 && status < 300) return { ok: true, zeilen: [], wert: b, status };
+	return { ok: false, zeilen: [], wert: null, fehler: String((b && (b.message || b.error)) || ''), status, code: b && b.code ? String(b.code) : null };
+}
+
+/** Speicher für den Testserver (wie Supabase-Storage): Aufträge festhalten, Adressen unter storageBasis ausstellen */
+function speicherNachbildung(storageBasis) {
+	const pfadUrl = p => String(p).split('/').map(encodeURIComponent).join('/');
+	const basis = String(storageBasis).replace(/\/+$/, '');
+	return {
+		uploadAdresseHolen: (bereich, pfad) => ({ zweck: 'upload', pfad }),
+		leseAdresseHolen: (bereich, pfad, sek, name) => ({ zweck: 'lesen', pfad, name: name || null }),
+		uploadKopf: () => ({ 'x-upsert': 'false' }),
+		adresse: a => basis + '/object/' + (a.zweck === 'upload' ? 'upload/' : '') + 'sign/' + ANHANG_BUCKET + '/' + pfadUrl(a.pfad) +
+			'?token=test-' + (a.zweck === 'upload' ? 'upload' : 'lesen') + (a.name ? '&download=' + encodeURIComponent(a.name) : '')
+	};
+}
 
 export class C_AnhangNachbildung {
 	constructor({ chat, eingerichtet = true, jetzt = () => new Date().toISOString() } = {}) {
@@ -75,13 +98,17 @@ export class C_AnhangNachbildung {
 
 /** Nachbildung des n8n-Workflows „TEAM: Anhänge (Portal)“: [code, antwort]. storageBasis = Adresse des Testservers + /api/test/speicher */
 export function anhangAntwortMock(body, mitglieder, db, storageBasis) {
+	const A = C_ChatAnhaenge, ms = speicherNachbildung(storageBasis);
 	const t = String((body && body.token) || '');
 	const ich = /^[a-f0-9]{20,64}$/.test(t) ? ((mitglieder || []).find(m => m.token === t) || null) : null;
-	const a = anhangAnfrage(ich, String((body && body.aktion) || ''), (body && body.daten && typeof body.daten === 'object') ? body.daten : {});
+	const a = A.anfrage(ich, String((body && body.aktion) || ''), (body && body.daten && typeof body.daten === 'object') ? body.daten : {});
 	if (a.aktion !== 'rpc') return [a.code, Object.assign({}, a.antwort, { testadapter: true })];
-	const dbAntwort = db.rpc(a.fn, a.body);
-	const n = anhangNachDb(a, dbAntwort, storageBasis);
-	if (n.aktion !== 'storage') return [n.code, Object.assign({}, n.antwort, { testadapter: true })];
-	const r = anhangNachSpeicher(a, dbAntwort.body, db.signieren(a, n.url, n.body), storageBasis);
+	const n = A.nachDb(a, httpErgebnis(db.rpc(a.fn, a.body)), ms, null);
+	let r;
+	if (n.aktion === 'upload') r = A.uploadAntwort(n, { ok: true, url: ms.adresse(n.speicher) }, ms);
+	else if (n.aktion === 'links') {
+		const adressen = herunterladen => A.linkAuftraege(n.liste, ms, herunterladen).map(x => ({ ok: true, url: ms.adresse(x.speicher) }));
+		r = A.linksAntwort(n.liste, adressen(false), adressen(true));
+	} else r = n;
 	return [r.code, Object.assign({}, r.antwort, { testadapter: true })];
 }

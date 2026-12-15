@@ -1,0 +1,308 @@
+{
+	"id": "HBLIXUKZ6UcA0SOd",
+	"name": "KURS: Doku-Wissen für den Assistenten einlesen (PostgreSQL)",
+	"active": true,
+	"isArchived": false,
+	"versionId": "a5fd5de0-b93f-4817-8100-c7964c66d0e8",
+	"updatedAt": "2026-12-10T10:31:19.901Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"binaryMode": "separate",
+		"timeSavedMode": "fixed",
+		"errorWorkflow": "wmaJLBzQVG17KRny",
+		"callerPolicy": "workflowsFromSameOwner",
+		"availableInMCP": true,
+		"timezone": "Europe/Berlin"
+	},
+	"nodes": [
+		{
+			"parameters": {},
+			"id": "a3ac1d33-58e6-4d4a-bd5c-73f1046cc000",
+			"name": "Von Hand starten",
+			"type": "n8n-nodes-base.manualTrigger",
+			"typeVersion": 1,
+			"position": [
+				1440,
+				496
+			]
+		},
+		{
+			"parameters": {
+				"operation": "executeQuery",
+				"query": "do $$ begin if to_regclass('public.kurs_wissen') is not null then delete from kurs_wissen; end if; end $$;",
+				"options": {}
+			},
+			"id": "328ebf85-4c4b-4232-8e89-51e2764de898",
+			"name": "Alte Einträge löschen",
+			"type": "n8n-nodes-base.postgres",
+			"typeVersion": 2.6,
+			"position": [
+				2112,
+				640
+			],
+			"executeOnce": true,
+			"alwaysOutputData": true,
+			"credentials": {
+				"postgres": {
+					"id": "QCSqlmUINIjfOuvI",
+					"name": "Postgres account"
+				}
+			}
+		},
+		{
+			"parameters": {
+				"rule": {
+					"interval": [
+						{
+							"field": "weeks",
+							"triggerAtHour": 3
+						}
+					]
+				}
+			},
+			"id": "50971efa-0db4-4b91-9067-8b025e91475f",
+			"name": "Jeden Sonntag 3 Uhr",
+			"type": "n8n-nodes-base.scheduleTrigger",
+			"typeVersion": 1.3,
+			"position": [
+				1440,
+				688
+			]
+		},
+		{
+			"parameters": {
+				"jsCode": "// Jede Zeile = eine kleine Portion, die der Unter-Workflow einzeln einliest\nconst q = [];\nconst n8n = ['https://docs.n8n.io/llms-full.txt'];\nfor (let i = 1; i < 20; i++) n8n.push('https://docs.n8n.io/llms-full.txt/' + i);\nfor (const url of n8n) {\n  q.push({ quelle: 'n8n', url, von: 0, bis: 40 });\n  q.push({ quelle: 'n8n', url, von: 40, bis: 80 });\n  q.push({ quelle: 'n8n', url, von: 80, bis: 100000 });\n}\nfor (let v = 0; v < 250; v += 25) q.push({ quelle: 'claude-code', url: 'https://code.claude.com/docs/llms-full.txt', von: v, bis: v + 25 });\nq.push({ quelle: 'codex', url: 'https://learn.chatgpt.com/docs/codex-manual.md', von: 0, bis: 9 });\nq.push({ quelle: 'codex', url: 'https://learn.chatgpt.com/docs/codex-manual.md', von: 9, bis: 100000 });\nreturn q.map(json => ({ json }));"
+			},
+			"id": "ac167d7e-0d9e-4df3-9377-2c6ca15823c7",
+			"name": "Quellen festlegen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				2336,
+				640
+			],
+			"executeOnce": true
+		},
+		{
+			"parameters": {
+				"options": {}
+			},
+			"id": "4b487086-3f29-406d-b6fe-a655b901c682",
+			"name": "Nächste Quelle",
+			"type": "n8n-nodes-base.splitInBatches",
+			"typeVersion": 3,
+			"position": [
+				2560,
+				640
+			]
+		},
+		{
+			"parameters": {
+				"workflowId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "FXY8L7mGJF3hGAfp",
+					"cachedResultName": "KURS: Doku-Wissen – einen Teil einlesen (PostgreSQL)"
+				},
+				"workflowInputs": {
+					"attemptToConvertTypes": false,
+					"convertFieldsToString": false,
+					"mappingMode": "defineBelow",
+					"matchingColumns": [],
+					"schema": [
+						{
+							"canBeUsedToMatch": true,
+							"defaultMatch": false,
+							"display": true,
+							"displayName": "quelle",
+							"id": "quelle",
+							"required": false,
+							"type": "string"
+						},
+						{
+							"canBeUsedToMatch": true,
+							"defaultMatch": false,
+							"display": true,
+							"displayName": "url",
+							"id": "url",
+							"required": false,
+							"type": "string"
+						},
+						{
+							"canBeUsedToMatch": true,
+							"defaultMatch": false,
+							"display": true,
+							"displayName": "von",
+							"id": "von",
+							"required": false,
+							"type": "number"
+						},
+						{
+							"canBeUsedToMatch": true,
+							"defaultMatch": false,
+							"display": true,
+							"displayName": "bis",
+							"id": "bis",
+							"required": false,
+							"type": "number"
+						}
+					],
+					"value": {
+						"bis": "={{ $json.bis }}",
+						"quelle": "={{ $json.quelle }}",
+						"url": "={{ $json.url }}",
+						"von": "={{ $json.von }}"
+					}
+				},
+				"options": {
+					"waitForSubWorkflow": true
+				}
+			},
+			"id": "ac24bdcf-9b1a-45cb-8ae9-12ffaa91cd9b",
+			"name": "Portion einlesen",
+			"type": "n8n-nodes-base.executeWorkflow",
+			"typeVersion": 1.2,
+			"position": [
+				2784,
+				640
+			],
+			"alwaysOutputData": true,
+			"onError": "continueRegularOutput"
+		},
+		{
+			"parameters": {
+				"operation": "get",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "PGjb65LEpOSRWxqS",
+					"cachedResultName": "Portal_Einstellungen"
+				},
+				"matchType": "allConditions",
+				"filters": {
+					"conditions": [
+						{
+							"keyName": "schluessel",
+							"keyValue": "DATENBANK"
+						}
+					]
+				}
+			},
+			"name": "Datenbank-Wahl lesen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"executeOnce": true,
+			"alwaysOutputData": true,
+			"id": "453205c9-e374-4f6a-b30a-bbff172f4e14",
+			"position": [
+				1664,
+				640
+			]
+		},
+		{
+			"parameters": {
+				"jsCode": "// ===== C_DatenbankWahl.js =====\n// Datenbank-Wahl (Weiche) für n8n-Workflows, die es in zwei Varianten gibt (Supabase / PostgreSQL), Beschluss 09.12.2026:\n// Es läuft immer nur die Variante, die docs/team/konfig.js (DATENBANK) wählt; die andere bricht als Erstes ab – auch beim Handstart.\n//\n// n8n kann die lokale konfig.js nicht lesen. Darum steht die Wahl in der n8n-Datentabelle Portal_Einstellungen (Spalten\n// schluessel, wert, gesetzt_am; Zeile schluessel = 'DATENBANK'). Gesetzt wird sie mit\n//\tnpm run team:datenbank-wahl            (liest DATENBANK aus der lokalen konfig.js und schickt sie an n8n)\n// über den Workflow „PORTAL: Datenbank-Wahl setzen“ (team/n8n/bauen-datenbank-wahl.mjs), im Notfall auch von Hand in der Tabelle.\n//\n// In den Workflows: C_DataBaseKnoten.weiche(…) setzt direkt hinter den Auslöser die Knoten „Datenbank-Wahl lesen“ (Datentabelle)\n// und „Gewählte Variante?“ (Code mit dieser Klasse). Läuft in Node (Tests) und eingebettet in n8n-Code-Knoten: kein require, kein URL.\n\nclass C_DatenbankWahl {\n\t// n8n-Datentabelle Portal_Einstellungen (angelegt 09.12.2026; Spalten schluessel, wert, gesetzt_am, alle Text)\n\tstatic TABELLE = 'PGjb65LEpOSRWxqS';\n\tstatic TABELLEN_NAME = 'Portal_Einstellungen';\n\tstatic SCHLUESSEL = 'DATENBANK';\n\tstatic WERTE = ['supabase', 'postgre'];\n\n\t/** Gewählte Datenbank aus den Zeilen der Datentabelle: 'supabase' | 'postgre' | null (fehlt oder ungültig). */\n\tstatic gewaehlt(zeilen) {\n\t\tconst z = (zeilen || []).find(x => x && x.schluessel === C_DatenbankWahl.SCHLUESSEL);\n\t\tconst w = z ? String(z.wert == null ? '' : z.wert).trim() : '';\n\t\treturn C_DatenbankWahl.WERTE.includes(w) ? w : null;\n\t}\n\n\t/**\n\t * Darf die Variante laufen?\n\t *   zeilen:   Zeilen der Datentabelle (Knoten „Datenbank-Wahl lesen“)\n\t *   variante: 'supabase' | 'postgre' (die Variante des Workflows)\n\t * Ergebnis: { weiter, gewaehlt, fehler }. fehler (Text) heißt: Wahl fehlt oder ist ungültig → Abbruch MIT Fehlermeldung\n\t * (beide Varianten stehen dann still, das soll auffallen); weiter false ohne fehler → still abbrechen (andere Variante gewählt).\n\t */\n\tstatic pruefen(zeilen, variante) {\n\t\tif (!C_DatenbankWahl.WERTE.includes(variante)) throw new Error('C_DatenbankWahl: unbekannte Variante „' + variante + '“');\n\t\tconst gewaehlt = C_DatenbankWahl.gewaehlt(zeilen);\n\t\tif (!gewaehlt) return { weiter: false, gewaehlt: null, fehler: 'Datenbank-Wahl fehlt oder ist ungültig (n8n-Datentabelle ' + C_DatenbankWahl.TABELLEN_NAME + ', Zeile ' + C_DatenbankWahl.SCHLUESSEL + ': ' + C_DatenbankWahl.WERTE.join(' oder ') + '). Setzen mit: npm run team:datenbank-wahl' };\n\t\treturn { weiter: gewaehlt === variante, gewaehlt, fehler: '' };\n\t}\n\n\t/**\n\t * Anfrage an den Workflow „PORTAL: Datenbank-Wahl setzen“ prüfen.\n\t *   eintrag: json des Webhooks ({ headers, body })\n\t *   geheim:  erwartetes Geheimwort (Kopfzeile x-wahl-geheim)\n\t *   zeilen:  bisherige Zeilen der Datentabelle\n\t *   jetzt:   Zeitpunkt (ms)\n\t * Ergebnis: { speichern, code, antwort, zeile? }. Ohne body.wert wird nur gelesen.\n\t */\n\tstatic anfrage(eintrag, geheim, zeilen, jetzt) {\n\t\tconst e = eintrag || {};\n\t\tconst kopf = e.headers || {};\n\t\tconst body = e.body && typeof e.body === 'object' ? e.body : {};\n\t\tconst bisher = C_DatenbankWahl.gewaehlt(zeilen);\n\t\tif (!geheim || String(kopf['x-wahl-geheim'] || '') !== geheim) return { speichern: false, code: 401, antwort: { ok: false, fehler: 'Geheimwort fehlt oder falsch' } };\n\t\tif (body.wert === undefined) return { speichern: false, code: 200, antwort: { ok: true, bisher, jetzt: bisher } };\n\t\tconst wert = String(body.wert).trim();\n\t\tif (!C_DatenbankWahl.WERTE.includes(wert)) return { speichern: false, code: 400, antwort: { ok: false, fehler: 'Ungültiger Wert „' + wert + '“ (erlaubt: ' + C_DatenbankWahl.WERTE.join(', ') + ')', bisher } };\n\t\treturn { speichern: true, code: 200, antwort: { ok: true, bisher, jetzt: wert }, zeile: { schluessel: C_DatenbankWahl.SCHLUESSEL, wert, gesetzt_am: new Date(jetzt).toISOString() } };\n\t}\n}\n\n// ===== Weiche (team/n8n/C_DataBaseKnoten.mjs, weiche) =====\n// Nur die in docs/team/konfig.js gewählte Variante läuft (npm run team:datenbank-wahl überträgt die Wahl nach n8n).\nconst w = C_DatenbankWahl.pruefen($(\"Datenbank-Wahl lesen\").all().map(i => i.json), \"postgre\");\nif (w.fehler) throw new Error(w.fehler);\nif (!w.weiter) return [];\t// andere Variante gewählt: still beenden\nconst start = [\"Von Hand starten\",\"Jeden Sonntag 3 Uhr\"].find(n => $(n).isExecuted);\nreturn $(start).all();"
+			},
+			"name": "Gewählte Variante?",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"id": "d4cc2a9b-307a-4fea-b641-6f21a2270eb0",
+			"position": [
+				1888,
+				640
+			]
+		}
+	],
+	"connections": {
+		"Quellen festlegen": {
+			"main": [
+				[
+					{
+						"node": "Nächste Quelle",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Alte Einträge löschen": {
+			"main": [
+				[
+					{
+						"node": "Quellen festlegen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Nächste Quelle": {
+			"main": [
+				[],
+				[
+					{
+						"node": "Portion einlesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Portion einlesen": {
+			"main": [
+				[
+					{
+						"node": "Nächste Quelle",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Von Hand starten": {
+			"main": [
+				[
+					{
+						"node": "Datenbank-Wahl lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Jeden Sonntag 3 Uhr": {
+			"main": [
+				[
+					{
+						"node": "Datenbank-Wahl lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Gewählte Variante?": {
+			"main": [
+				[
+					{
+						"node": "Alte Einträge löschen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Datenbank-Wahl lesen": {
+			"main": [
+				[
+					{
+						"node": "Gewählte Variante?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

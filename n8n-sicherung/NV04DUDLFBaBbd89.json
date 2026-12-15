@@ -1,0 +1,144 @@
+{
+	"id": "NV04DUDLFBaBbd89",
+	"name": "TEAM: Einmal-Import Projekte und Links aus Notion",
+	"active": false,
+	"isArchived": true,
+	"versionId": "39bd4681-02e6-4411-a5a9-e16d894683b9",
+	"updatedAt": "2026-10-17T07:03:21.000Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "253c1fd6-1fdb-42b4-a907-14b894d21669",
+			"name": "Einmal starten",
+			"type": "n8n-nodes-base.manualTrigger",
+			"typeVersion": 1,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {}
+		},
+		{
+			"id": "9cf538e4-95b9-4326-8685-5d4a22a605a9",
+			"name": "Team-Daten laden",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				224,
+				0
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/team_laden",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "{}",
+				"options": {}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"id": "c96ff017-81e6-438d-a7b1-280aba8e0764",
+			"name": "Import vorbereiten",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				448,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Einmaliger Import: Projekte aus Notion + bekannte Links ins Team-Portal (team_projekte.links).\n// Vorhandene Projekte (gleicher Name) bekommen nur fehlende Links ergänzt; Beschreibung nur, wenn leer.\nconst D = $('Team-Daten laden').first().json || {};\nconst P = (D.projekte || []).filter(p => p && p.projekt_id);\nconst jetzt = new Date().toISOString();\nconst N = 'https://app.notion.com/p/';\nconst L = (titel, url) => ({ titel, url });\nconst PORTAL = 'https://flowtimotion-cyber.github.io/N8N-Automation/';\nconst IMPORT = [\n  // Momentum-Projekte (schon im Portal) – bekannte Links ergänzen\n  { name: 'Kurs Modul 1', links: [L('Meine Kurse (Kursübersicht)', PORTAL), L('Teil 1 – Automationen verstehen', PORTAL + 'modul-1-1/'), L('Teil 2 – Automationen bauen lassen', PORTAL + 'modul-1-2/'), L('Community', PORTAL + 'community/'), L('Kurs-n8n (Teilnehmende)', 'https://momentumki.app.n8n.cloud')] },\n  { name: 'Webseite', links: [L('momentum-ki-akademie.de', 'https://momentum-ki-akademie.de/')] },\n  { name: 'Social Media', links: [L('Instagram @momentumkiakademie', 'https://www.instagram.com/momentumkiakademie/')] },\n  { name: 'Systeme', links: [L('n8n (eigener Server)', 'https://n8n.hm-storage.de'), L('Supabase-Projekt', 'https://supabase.com/dashboard/project/llhwmzhvhluamxwemaqx'), L('GitHub-Repo (Portal & Kurs)', 'https://github.com/Flowtimotion-cyber/N8N-Automation'), L('Team-Portal', PORTAL + 'team/')] },\n  { name: 'Momentum Office', links: [L('Agents Office (Vorlage)', 'https://github.com/ajsahni/agents-office')] },\n  // Kunden- und Hermetik-Projekte aus Notion\n  { name: 'TeamRebelMedia / Max Görtler', aliase: ['Max'], status: 'aktiv', farbe: '#E98A15',\n    beschreibung: 'Pilotprojekt mit Max Görtler (TeamRebelMedia / Femina X): eigene Infrastruktur auf einem Hetzner-Server statt Pabbly und Close – EasyPanel, n8n, Hermes, Twenty CRM, optional Documenso, dazu Netzlaufwerk mit Obsidian-Vault. Vorlage für das spätere Kundenangebot. Server am 10.09.2026 übergeben.',\n    links: [L('Notion-Projektseite', N + '«GESCHWÄRZT»'), L('Schritteplan Server-Umzug (Notion)', N + '«GESCHWÄRZT»'), L('Whimsical-Board', 'https://whimsical.com/Ak4tR9WHkmiEofgLWroo1U'), L('Twenty CRM (GitHub)', 'https://github.com/twentyhq/twenty'), L('Hermes Agent (Doku)', 'https://hermes-agent.nousresearch.com/'), L('Anleitung Hermes-Installation (YouTube)', 'https://youtu.be/DOgZCwLvsko')] },\n  { name: 'Healthhack', status: 'aktiv',\n    beschreibung: 'Marketing- und CRM-System für Healthhack (Gesundheit, Ernährung, Kochkurse). Aktuell: „Healthhack Retreat 1.0“ mit Landingpage, Tracking, Newsletter, Facebook Ads, SEO-Artikeln und Upsell zum Reboot-Protokoll.',\n    links: [L('Notion-Projektseite', N + '«GESCHWÄRZT»'), L('Webseite', 'https://healthhack.de'), L('Healthhack Academy', 'https://healthhack-academy.de'), L('Retreat-Landingpage (geplant)', 'https://retreat.healthhack.de')] },\n  { name: 'Hermetik Marketing', aliase: ['HermetikMarketing'], status: 'aktiv', farbe: '#14123A',\n    beschreibung: 'Eigene Agentur: Projektumsetzungen für Kunden (Automationen, KI-Systeme), eigener Server mit n8n, Twenty CRM (Umzug von GoHighLevel) und Hermes-Agent.',\n    links: [L('Webseite', 'https://hermetikmarketing.de'), L('n8n (eigener Server)', 'https://n8n.hm-storage.de'), L('Twenty CRM', 'https://twenty.hm-storage.de'), L('Notion-Projektseite', N + '«GESCHWÄRZT»'), L('Hermes Agent (Doku)', 'https://hermes-agent.nousresearch.com/')] },\n  { name: 'AWS GmbH', status: 'aktiv', farbe: '#5B6EE6',\n    beschreibung: 'Alzeyer Werkzeugmaschinen Service GmbH (Ersatzteile und Reparatur von CNC-Maschinen). Vier Mitarbeitende im KI-Kurs seit 20.07.2026; daraus Automatisierungsprojekt: Big Picture, Roadmap, Hallendisplay-Prototyp, n8n-Piloten (Belege digitalisieren, Preisvergleich Lieferanten).',\n    links: [L('Notion-Projektseite', N + '«GESCHWÄRZT»'), L('Webseite', 'https://www.awsgmbh.de/'), L('Onlineshop', 'https://shop.awsgmbh.de/')] },\n  { name: 'IFA GmbH', status: 'aktiv', farbe: '#1FA9B0',\n    beschreibung: 'IFA GmbH Frankfurt (Informationsstelle für Arzneispezialitäten, Daten für den Pharmamarkt). Vier Mitarbeitende im KI-Kurs ab 27.08.2026. Themen: Datensicherheit, KI für Anforderungen und Tests, Automatisierung von Rechnungen und Mahnungen.',\n    links: [L('Notion-Projektseite', N + '«GESCHWÄRZT»'), L('Webseite', 'https://www.ifaffm.de/')] },\n  { name: 'Yoga mit Seher', aliase: ['Seher Henrichs – Yoga mit Seher'], status: 'aktiv', farbe: '#1F9D6B',\n    beschreibung: 'Seher Henrichs, Yoga vor Ort in Nehren und per Zoom. Vereinbart (10.08.2026): persönlicher KI-Agent (Hermes PA) mit Server, Obsidian-Gedächtnis, erste n8n-Workflows, Werbekampagnen-Grundstruktur, Mitbewerber-Analyse. Markus macht Video und Social Media.',\n    links: [L('Notion-Projektseite', N + '«GESCHWÄRZT»'), L('Webseite', 'https://yogamitseher.de/')] },\n  { name: 'Spirit WoMen Zentrum', aliase: ['Spiritwomenzentrum'], status: 'aktiv', farbe: '#D9452F',\n    beschreibung: 'CRM- und KI-Projekt zur Entlastung von Antje: KI-Chatbot auf Instagram (später Webseite) zur Vorqualifizierung, Formulare für Raumanfragen, Firmen und Teilnehmende, Newsletter mit Double-Opt-in, Pipeline für Vermietungsanfragen. Formulare setzt Kurt um.',\n    links: [L('Notion-Projektseite', N + '«GESCHWÄRZT»'), L('Webseite (neue Domain)', 'http://spiritwomenzentrum.info/'), L('Webseite (Impressum & AGB)', 'https://www.spiritwomenzentrum.de/impressum-und-agb')] },\n  { name: 'TEMP.Akademie', aliase: ['Tempakademie'], status: 'aktiv', farbe: '#8A2A3A',\n    beschreibung: 'Marketing und Kursbetrieb für die TEMP.Akademie (AZAV-zertifizierter Bildungsträger): LinkedIn-Strategie, Webseite mit Landingpages pro Kurs, Dozenten-Videos, Marketing für Solo-Selbstständige (ESF), Klassenbuch und Stundenerfassung.',\n    links: [L('Notion-Projektseite', N + '«GESCHWÄRZT»'), L('Klassenbuch-Automation (Notion)', N + '«GESCHWÄRZT»'), L('Lernjournal-Vorlage für Teilnehmende', 'https://jonbor.notion.site/DEIN-NAME-Digitales-Lernjournal-«GESCHWÄRZT»')] },\n  { name: 'Wioletta Tuschnio', aliase: ['Wioletta'], status: 'aktiv', farbe: '#B4479A',\n    beschreibung: 'Vertriebsautomation: Leads aus KI Flow (CRM), Notion und Calendly in einer zentralen Notion-Datenbank, Anrufe automatisch zusammengefasst und als Notiz ins CRM, Fragebögen in die Kundenkartei. In Arbeit: KPI-Dashboard pro Closer und Monat, Kundenkarten nach Zahlungseingang, Hermes fürs Handy.',\n    links: [L('Notion: Projekt-Stand & Plan', N + '«GESCHWÄRZT»')] },\n  { name: 'AGOMED – Medtech', aliase: ['AGOMED – Medtech (Pascale & Hannes)'], status: 'geplant', farbe: '#62607E',\n    beschreibung: 'Geplantes Projekt mit AGOMED Medizintechnik (Ansprechpartner Pascale und Hannes): KI-Werbevideo erstellt, Angebot verschickt. Start voraussichtlich zum Jahresende.',\n    links: [L('Notion-Projektseite', N + '«GESCHWÄRZT»')] },\n  { name: 'KI-Agentur-Pipeline', status: 'geplant', farbe: '#7B3FE4',\n    beschreibung: 'Angelegt am 10.08.2026, Inhalt noch offen.',\n    links: [L('Notion-Projektseite', N + '«GESCHWÄRZT»')] }\n];\n\nconst ops = [], bericht = [];\nconst finde = it => P.find(p => [it.name].concat(it.aliase || []).some(n => p.name.toLowerCase() === n.toLowerCase()));\nlet nr = 0;\nfor (const it of IMPORT) {\n  const alt = finde(it);\n  if (alt) {\n    const vorher = Array.isArray(alt.links) ? alt.links : [];\n    const urls = new Set(vorher.map(l => l.url));\n    const neuL = vorher.concat(it.links.filter(l => !urls.has(l.url)));\n    const row = { links: neuL, geaendert: jetzt };\n    if (!String(alt.beschreibung || '').trim() && it.beschreibung) row.beschreibung = it.beschreibung;\n    ops.push({ methode: 'PATCH', pfad: 'team_projekte?projekt_id=eq.' + encodeURIComponent(alt.projekt_id), body: row });\n    bericht.push('ergänzt: ' + alt.name + ' (+' + (neuL.length - vorher.length) + ' Links)');\n  } else {\n    nr++;\n    const id = 'j_imp' + Date.now().toString(36) + nr;\n    ops.push({ methode: 'POST', pfad: 'team_projekte', body: { projekt_id: id, name: it.name, beschreibung: it.beschreibung || '', status: it.status || 'aktiv', farbe: it.farbe || '#7B3FE4', verantwortlich: 'm_timo', reihenfolge: 60, geaendert: jetzt, links: it.links } });\n    bericht.push('neu: ' + it.name + ' (' + it.links.length + ' Links)');\n  }\n}\nreturn ops.map((o, i) => ({ json: Object.assign(o, { bericht: i === 0 ? bericht.join('\\n') : '' }) }));\n"
+			}
+		},
+		{
+			"id": "17b5a5d0-f4ad-463c-a72b-b5e37332633b",
+			"name": "In Supabase schreiben",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				672,
+				0
+			],
+			"parameters": {
+				"method": "={{ $json.methode }}",
+				"url": "={{ 'https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/' + $json.pfad }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendHeaders": true,
+				"headerParameters": {
+					"parameters": [
+						{
+							"name": "Prefer",
+							"value": "return=minimal"
+						}
+					]
+				},
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify($json.body) }}",
+				"options": {
+					"response": {
+						"response": {
+							"fullResponse": true,
+							"neverError": true
+						}
+					}
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		}
+	],
+	"connections": {
+		"Einmal starten": {
+			"main": [
+				[
+					{
+						"node": "Team-Daten laden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Team-Daten laden": {
+			"main": [
+				[
+					{
+						"node": "Import vorbereiten",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Import vorbereiten": {
+			"main": [
+				[
+					{
+						"node": "In Supabase schreiben",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

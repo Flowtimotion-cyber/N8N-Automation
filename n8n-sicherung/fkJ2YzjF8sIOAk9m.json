@@ -1,0 +1,370 @@
+{
+	"id": "fkJ2YzjF8sIOAk9m",
+	"name": "KOM TEST: Supabase-Funktionen prüfen (manuell)",
+	"active": false,
+	"isArchived": false,
+	"versionId": "ef849ec1-1733-4ae2-b7a5-6b1d80d53e6f",
+	"updatedAt": "2026-10-26T20:12:10.723Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "5d30b9a0-2421-4777-be23-6e7831702e7f",
+			"name": "Start",
+			"type": "n8n-nodes-base.manualTrigger",
+			"typeVersion": 1,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {}
+		},
+		{
+			"id": "1537d11c-172e-4a7f-bda8-26d616acc5fd",
+			"name": "Geheimnisse vorhanden?",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				224,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/kom_einstellungen?select=schluessel,geaendert",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"response": {
+						"response": {
+							"fullResponse": false,
+							"neverError": true
+						}
+					}
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true
+		},
+		{
+			"id": "a830f252-ebc0-4d4c-9702-07fc3642c03e",
+			"name": "Signatur falsch",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				448,
+				0
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/kom_wa_signatur_ok",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "{\"roh\":\"{\\\"object\\\":\\\"whatsapp_business_account\\\"}\",\"signatur\":\"sha256=«GESCHWÄRZT»\"}",
+				"options": {}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true
+		},
+		{
+			"id": "ddaa2906-c05a-411d-af45-82c6336615bc",
+			"name": "Signatur fehlt",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				672,
+				0
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/kom_wa_signatur_ok",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "{\"roh\":\"{}\",\"signatur\":\"\"}",
+				"options": {}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true
+		},
+		{
+			"id": "de5e5156-aaec-4f23-bc34-b3506363cb05",
+			"name": "Eingang 1",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				896,
+				0
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/kom_eingang",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "{\"p\":{\"konversation_id\":\"wa:test0000000001\",\"kanal\":\"whatsapp\",\"kontakt_extern\":\"test0000000001\",\"kontakt_name\":\"TEST\",\"nachricht_id\":\"wamid.KOMTEST.1\",\"typ\":\"text\",\"text\":\"Testnachricht\",\"zeit\":\"2026-10-26T20:00:00Z\"}}",
+				"options": {}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true
+		},
+		{
+			"id": "59cc6bcd-e4be-4720-a6b7-100b8064575c",
+			"name": "Eingang 1 doppelt",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1120,
+				0
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/kom_eingang",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "{\"p\":{\"konversation_id\":\"wa:test0000000001\",\"kanal\":\"whatsapp\",\"kontakt_extern\":\"test0000000001\",\"nachricht_id\":\"wamid.KOMTEST.1\",\"typ\":\"text\",\"text\":\"Testnachricht\",\"zeit\":\"2026-10-26T20:00:00Z\"}}",
+				"options": {}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true
+		},
+		{
+			"id": "6f314ec5-0c28-4793-827d-a27d8bbe5fc7",
+			"name": "Status gelesen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1344,
+				0
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/kom_status",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "{\"p\":{\"nachricht_id\":\"wamid.KOMTEST.1\",\"status\":\"gelesen\",\"zeit\":\"2026-10-26T20:01:00Z\"}}",
+				"options": {}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true
+		},
+		{
+			"id": "8fa12ba9-96da-453f-bc8e-6e7edeb803c4",
+			"name": "Aufräumen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1568,
+				0
+			],
+			"parameters": {
+				"method": "DELETE",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/kom_konversationen?konversation_id=eq.wa:test0000000001",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendHeaders": true,
+				"specifyHeaders": "keypair",
+				"headerParameters": {
+					"parameters": [
+						{
+							"name": "Prefer",
+							"value": "return=representation"
+						}
+					]
+				},
+				"options": {}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true
+		},
+		{
+			"id": "c9b7d2d3-1c58-455c-9d9f-628a788d7531",
+			"name": "Aufräumen Status",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1792,
+				0
+			],
+			"parameters": {
+				"method": "DELETE",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/kom_status_ereignisse?nachricht_id=eq.wamid.KOMTEST.1",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true
+		},
+		{
+			"id": "071e32c8-558d-400a-be56-f0711458a0e3",
+			"name": "Ergebnis",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				2016,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "const g = $('Geheimnisse vorhanden?').all().map(i => i.json.schluessel).filter(Boolean);\nreturn [{ json: {\n  geheimnisse: g,\n  signatur_falsch: $('Signatur falsch').first().json,\n  signatur_fehlt: $('Signatur fehlt').first().json,\n  eingang_1: $('Eingang 1').first().json,\n  eingang_doppelt: $('Eingang 1 doppelt').first().json,\n  status: $('Status gelesen').first().json,\n  aufgeraeumt: $('Aufräumen').all().length\n} }];"
+			}
+		}
+	],
+	"connections": {
+		"Start": {
+			"main": [
+				[
+					{
+						"node": "Geheimnisse vorhanden?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Geheimnisse vorhanden?": {
+			"main": [
+				[
+					{
+						"node": "Signatur falsch",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Signatur falsch": {
+			"main": [
+				[
+					{
+						"node": "Signatur fehlt",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Signatur fehlt": {
+			"main": [
+				[
+					{
+						"node": "Eingang 1",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Eingang 1": {
+			"main": [
+				[
+					{
+						"node": "Eingang 1 doppelt",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Eingang 1 doppelt": {
+			"main": [
+				[
+					{
+						"node": "Status gelesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Status gelesen": {
+			"main": [
+				[
+					{
+						"node": "Aufräumen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Aufräumen": {
+			"main": [
+				[
+					{
+						"node": "Aufräumen Status",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Aufräumen Status": {
+			"main": [
+				[
+					{
+						"node": "Ergebnis",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

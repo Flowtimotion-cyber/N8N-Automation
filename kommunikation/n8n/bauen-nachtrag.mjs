@@ -3,6 +3,10 @@
 // Eingebettet werden kommunikation/lib/crm.js und kommunikation/lib/nachtrag.js (beide getestet).
 // Zweck: WhatsApp-Gespräche von vor der automatischen Übergabe (Workflow B) einmalig in die Vertriebs-Pipeline (Twenty) tragen.
 // Nur manuell starten. Standard: nur zählen, höchstens 1 Treffer.
+//
+// STILLGELEGT (Entscheidung Kurt, 07.12.2026): keine PostgreSQL-Variante, hängt weiter an Supabase. In n8n nie gelaufen (keine Ausführungen)
+// und nicht veröffentlicht; bleibt liegen, falls die Altfälle doch noch nachgetragen werden sollen. Die Notiz „überflüssig?“ (Kurt, 07.12.2026)
+// steht wörtlich in NOTIZ unten und im Workflow.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
@@ -16,6 +20,8 @@ const LIB = ohneKommentare(lies('lib/crm.js').replace(/^export /gm, '') + '\n' +
 
 const SUPA = 'https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/';
 const TWENTY = 'https://twenty.hm-storage.de/rest/';
+// Notiz im Workflow (Kurt, 07.12.2026), wörtlich aus n8n übernommen; Größe und Lage wie dort
+const NOTIZ = { text: "## überflüssig?\nDieser Workflow ist ein Relikt:\n\nMeinung von Claude:\n**Was er tut:** Bevor Workflow B neue WhatsApp-Kontakte selbst an Twenty übergeben hat (PR #71, Mitte November), landeten die Gespräche nur in der Inbox und nicht in der Vertriebs-Pipeline. Der Nachtrag ist eine einmalige Aufräumhilfe: Er sucht WhatsApp-Gespräche ohne Twenty-Chance und trägt sie nachträglich als Person, Chance und Notiz ins **echte** Twenty ein. Man startet ihn nur von Hand. Standardmäßig zählt er nur und nimmt höchstens einen Treffer.\n\n**„Stilllegen“ heißt hier konkret:**\n- In n8n ändert sich **nichts**. Der Workflow ist schon jetzt nicht veröffentlicht und bleibt dort liegen, falls man ihn doch noch einmal braucht.\n- Ich baue **keine** PostgreSQL-Variante dafür.\n- Im Repo vermerke ich bei `kommunikation/n8n/bauen-nachtrag.mjs`, dass er nicht umgestellt wurde und hängt weiter an Supabase.\n\n**Warum ich das empfehle:** Neue Gespräche übergibt Workflow B längst selbst an Twenty. Der Nachtrag betrifft nur Altfälle von vor Mitte November und war als einmaliger Lauf gedacht. In n8n gibt es keinen gespeicherten Lauf von ihm, ob er gelaufen ist, weiß ich also nicht. Eine PG-Variante ließe sich nur sinnvoll testen, indem sie ins echte Twenty schreibt.\n\n**Die andere Möglichkeit:** Ich stelle ihn genauso um wie die anderen. Das lohnt sich nur, wenn die Altfälle noch nicht nachgetragen sind und das erst nach dem Umzug auf PostgreSQL geschehen soll. Dann bräuchte es eine Testliste mit Test-Datensätzen in Twenty, wie bei Testliste L.", width: 560, height: 560, position: [2816,1072] };
 // Zugangsdaten nur als Verweis auf die n8n-Credentials (Werte liegen in n8n, nie im Repo)
 const CRED_SUPA = "{ supabaseApi: { id: 'NpKrSLYxAsarf8ar', name: 'Supabase account' } }";
 const CRED_TWENTY = "{ httpBearerAuth: { id: 'rlJP4wWKYVbUon0O', name: 'Twentyapi' } }";
@@ -81,7 +87,7 @@ const KONV_PATCH_URL = e(`${SUPA}kom_konversationen?konversation_id=eq.{{ encode
 const sdk = `// GENERIERT von kommunikation/n8n/bauen-nachtrag.mjs – nicht von Hand ändern.
 // KOM: Nachtrag Pipeline (manuell). Trägt WhatsApp-Gespräche ohne Chance (von vor der automatischen Übergabe) in Twenty nach.
 // Nur manuell starten. Standard: nur_zaehlen = true, max_anzahl = 1. Kein Telegram. Teammitglieder: RPC kom_team_kontakt wie in Workflow B.
-import { workflow, node, trigger, ifElse, splitInBatches, nextBatch, expr } from '@n8n/workflow-sdk';
+import { workflow, node, trigger, ifElse, splitInBatches, nextBatch, expr, sticky } from '@n8n/workflow-sdk';
 
 // Gemeinsame Logik aus kommunikation/lib/crm.js + kommunikation/lib/nachtrag.js (getestet)
 const LIB = ${JSON.stringify(LIB)};
@@ -118,8 +124,11 @@ ${code('fehlerVermerken', 'Fehler vermerken', 'continueRegularOutput')}
 ${supa('fehlerSpeichern', 'Fehler speichern', 'PATCH', e(`${SUPA}kom_konversationen?konversation_id=eq.{{ encodeURIComponent($('Je Gespräch').first().json.konversation_id) }}`), e('{{ JSON.stringify($json.patch) }}'), " onError: 'continueRegularOutput',")}
 ${code('trefferFehler', 'Treffer fehlgeschlagen')}
 ${code('ergebnis', 'Ergebnis')}
+// Notiz „überflüssig?“ (Kurt, 07.12.2026): Workflow stillgelegt, keine PostgreSQL-Variante
+const notiz = sticky(${JSON.stringify(NOTIZ.text)}, [], { width: ${NOTIZ.width}, height: ${NOTIZ.height}, position: ${JSON.stringify(NOTIZ.position)} });
 
 export default workflow('kom-nachtrag-pipeline', 'KOM: Nachtrag Pipeline (manuell)')
+  .add(notiz)
   .add(start).to(einstellung).to(laden).to(teamPruefen).to(auswahl)
   .to(nurZaehlen.onTrue(gezaehlt).onFalse(schleife))
   .add(schleife.onDone(ergebnis).onEachBatch(personSuchen))

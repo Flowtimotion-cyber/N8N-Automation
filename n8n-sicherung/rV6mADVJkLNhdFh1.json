@@ -1,0 +1,130 @@
+{
+	"id": "rV6mADVJkLNhdFh1",
+	"name": "SOCIAL: Plan & Änderungen (intern, Claude)",
+	"active": false,
+	"isArchived": false,
+	"versionId": "0c37b0ba-c7b8-42b9-8cb0-33498c296971",
+	"updatedAt": "2026-11-30T19:04:22.156Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "419f4038-8e4d-44b2-af09-32ae20ac9c35",
+			"name": "Plan von Claude",
+			"type": "n8n-nodes-base.webhook",
+			"typeVersion": 2.1,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {
+				"httpMethod": "POST",
+				"path": "social-plan-luecken-intern",
+				"responseMode": "lastNode",
+				"options": {}
+			},
+			"webhookId": "f997f343-996a-4787-8a38-be4720351fc2"
+		},
+		{
+			"id": "469ad28d-3953-465d-8e71-7da67c520376",
+			"name": "Eingang prüfen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				240,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "let b = $input.first().json.body || {};\nif (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { b = {}; } }\nconst a = String(b.aktion || 'luecken');\nconst zahl = (v, min, max, d) => { const n = parseInt(v, 10); return isNaN(n) ? d : Math.min(max, Math.max(min, n)); };\nif (a === 'aenderungen') return [{ json: { aktion: a, fn: 'social_aenderungen_offen', rpc: {} } }];\nif (a === 'umsetzen') {\n  const id = String(b.post_id || '');\n  if (!/^p_[A-Za-z0-9_]{3,40}$/.test(id)) throw new Error('post_id fehlt oder ist ungültig.');\n  const erlaubt = ['thema', 'hook', 'text', 'hashtags', 'medien', 'quelle', 'format', 'datum', 'uhrzeit'];\n  const f = {}; const q = b.felder && typeof b.felder === 'object' ? b.felder : {};\n  for (const k of erlaubt) if (q[k] !== undefined && q[k] !== null) f[k] = String(q[k]);\n  return [{ json: { aktion: a, fn: 'social_aenderung_umsetzen', rpc: { p_post: id, p_felder: f, p_antwort: String(b.antwort || '').slice(0, 2000), p_von: 'agent-claude' } } }];\n}\nreturn [{ json: { aktion: 'luecken', fn: 'social_plan_luecken', rpc: { p_tage: zahl(b.tage, 1, 31, 14), p_abstand: zahl(b.abstand, 1, 7, 2) } } }];"
+			}
+		},
+		{
+			"id": "dbcd11d2-eeeb-494f-ad83-305f4d61eac0",
+			"name": "Lücken lesen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				480,
+				0
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "=https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/{{ $json.fn }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify($json.rpc) }}",
+				"options": {
+					"response": {
+						"response": {
+							"neverError": true
+						}
+					},
+					"timeout": 20000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"alwaysOutputData": true
+		},
+		{
+			"id": "f3e11de9-d2e5-45dd-8d5b-4481474ea429",
+			"name": "Antwort",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				720,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "const a = $('Eingang prüfen').first().json.aktion;\nconst alle = $input.all().map(i => i.json);\nconst r = alle[0] || {};\nif (a === 'aenderungen') {\n  const fehler = alle.length === 1 && !r.post_id && (r.message || r.error);\n  const liste = fehler ? [] : alle.filter(x => x && x.post_id);\n  return [{ json: { ok: !fehler, aktion: a, aenderungen: liste, fehler: fehler || null } }];\n}\nif (a === 'umsetzen') return [{ json: { ok: r.ok === true, aktion: a, ergebnis: r, fehler: r.message || r.error || null } }];\nreturn [{ json: { ok: Array.isArray(r.luecken), aktion: a, heute: r.heute || null, luecken: r.luecken || [], geplant: r.geplant ?? null, zur_freigabe: r.zur_freigabe ?? null, fehler: r.message || r.error || null } }];"
+			}
+		}
+	],
+	"connections": {
+		"Plan von Claude": {
+			"main": [
+				[
+					{
+						"node": "Eingang prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Eingang prüfen": {
+			"main": [
+				[
+					{
+						"node": "Lücken lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Lücken lesen": {
+			"main": [
+				[
+					{
+						"node": "Antwort",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

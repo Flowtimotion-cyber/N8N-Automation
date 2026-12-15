@@ -1,0 +1,136 @@
+{
+	"id": "jxssRs6T9gZQCYTR",
+	"name": "SOCIAL: Team-Ideen lesen & markieren (intern, Claude)",
+	"active": false,
+	"isArchived": false,
+	"versionId": "d0045edc-5e39-4b4a-8be1-fe14b26aba47",
+	"updatedAt": "2026-10-27T18:43:12.528Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "0afb2660-974f-48b9-90ff-7fc0e2fb7a8a",
+			"name": "Ideen intern",
+			"type": "n8n-nodes-base.webhook",
+			"typeVersion": 2.1,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {
+				"httpMethod": "POST",
+				"path": "social-ideen-intern",
+				"responseMode": "lastNode",
+				"options": {}
+			},
+			"webhookId": "cd1c92e8-ffa1-4551-8e6c-1a3630226c6e"
+		},
+		{
+			"id": "94d4c615-e8d1-4bf2-8eff-a9824a83caf6",
+			"name": "Auftrag bauen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				220,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "const SB = 'https://llhwmzhvhluamxwemaqx.supabase.co';\nlet b = $input.first().json.body || {};\nif (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { b = {}; } }\nif (b.aktion === 'markieren') {\n  if (!/^i_\\w+$/.test(String(b.idee_id || ''))) throw new Error('idee_id fehlt');\n  const st = ['neu', 'eingeplant', 'umgesetzt', 'verworfen'].includes(b.status) ? b.status : 'eingeplant';\n  const body = { status: st, geaendert: new Date().toISOString() };\n  if (b.notiz) body.notiz = String(b.notiz).slice(0, 1000);\n  if (b.post_id) body.post_id = String(b.post_id).slice(0, 80);\n  return [{ json: { methode: 'PATCH', url: SB + '/rest/v1/team_social_ideen?idee_id=eq.' + encodeURIComponent(b.idee_id), body } }];\n}\nreturn [{ json: { methode: 'GET', url: SB + '/rest/v1/team_social_ideen?select=*&status=in.(neu,eingeplant)&order=erstellt.asc&limit=50', body: {} } }];"
+			}
+		},
+		{
+			"id": "2a582474-8d30-48ab-8ef0-e52cf1f659aa",
+			"name": "Supabase",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				440,
+				0
+			],
+			"parameters": {
+				"method": "={{ $json.methode }}",
+				"url": "={{ $json.url }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendHeaders": true,
+				"headerParameters": {
+					"parameters": [
+						{
+							"name": "Prefer",
+							"value": "return=representation"
+						}
+					]
+				},
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify($json.body || {}) }}",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"alwaysOutputData": true
+		},
+		{
+			"id": "93593552-daa2-472f-9ee8-8147c223ae07",
+			"name": "Antwort",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				660,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "const ideen = $input.all().map(i => i.json).filter(x => x && x.idee_id);\nreturn [{ json: { ok: true, anzahl: ideen.length, ideen } }];"
+			}
+		}
+	],
+	"connections": {
+		"Ideen intern": {
+			"main": [
+				[
+					{
+						"node": "Auftrag bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Auftrag bauen": {
+			"main": [
+				[
+					{
+						"node": "Supabase",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Supabase": {
+			"main": [
+				[
+					{
+						"node": "Antwort",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

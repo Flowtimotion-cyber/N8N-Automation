@@ -1,0 +1,339 @@
+{
+	"id": "P2HEPY3mR5aunh20",
+	"name": "TEAM: Einmal-Umzug n8n-Tabellen nach Supabase",
+	"active": false,
+	"isArchived": true,
+	"versionId": "7ab91625-ebde-4695-b194-65e5cdc47dd7",
+	"updatedAt": "2026-10-14T13:02:42.000Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "92596331-231f-4781-8f51-54ab9a583199",
+			"name": "Start",
+			"type": "n8n-nodes-base.manualTrigger",
+			"typeVersion": 1,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {}
+		},
+		{
+			"id": "e22097f1-3c48-463a-b717-a005eda81b6f",
+			"name": "Mitglieder lesen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				224,
+				0
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "get",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "mb3Tin9uLzAPwlMx",
+					"cachedResultName": "Team_Mitglieder"
+				},
+				"returnAll": true
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "98acf3d6-1b22-4173-8014-07e27058baf1",
+			"name": "Aufgaben lesen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				448,
+				0
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "get",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "6DDIX1Gg5npfCiAO",
+					"cachedResultName": "Team_Aufgaben"
+				},
+				"returnAll": true
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "766516c4-0ed5-488c-a2bb-0485ca51f10e",
+			"name": "Projekte lesen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				672,
+				0
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "get",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "TV8RDdAJbc0OWVu2",
+					"cachedResultName": "Team_Projekte"
+				},
+				"returnAll": true
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "6e348369-9274-428a-859e-e13496d024e1",
+			"name": "Notizen lesen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				896,
+				0
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "get",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "3nV0wcDnJTIhJYU6",
+					"cachedResultName": "Team_Notizen"
+				},
+				"returnAll": true
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "6d77f0f5-ad96-471f-8367-1095a6eb05fd",
+			"name": "Zeiten lesen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				1120,
+				0
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "get",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "8hbMkRV7TCBEgJEq",
+					"cachedResultName": "Team_Zeiten"
+				},
+				"returnAll": true
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "c6936aba-62cd-488b-8aad-85fc52ea482c",
+			"name": "Social lesen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				1344,
+				0
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "get",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "ZYd3hUNmrsSHvuai",
+					"cachedResultName": "Team_Social"
+				},
+				"returnAll": true
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "fb4eb2f3-6c27-4108-83fb-93e0cd637066",
+			"name": "Systeme lesen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				1568,
+				0
+			],
+			"parameters": {
+				"resource": "row",
+				"operation": "get",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "XErTeLgu6wxbi3fp",
+					"cachedResultName": "Team_Systeme"
+				},
+				"returnAll": true
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "9bb920ad-33a6-4276-9c05-a8e827d98e40",
+			"name": "Zeilen aufbereiten",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1792,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "const T = {\n  team_mitglieder: ['Mitglieder lesen', 'mitglied_id', ['mitglied_id','name','email','telefon','funktion','rolle','typ','status','token','whatsapp_ok','registriert','zuletzt_aktiv']],\n  team_projekte: ['Projekte lesen', 'projekt_id', ['projekt_id','name','beschreibung','status','farbe','verantwortlich','reihenfolge','geaendert']],\n  team_aufgaben: ['Aufgaben lesen', 'aufgabe_id', ['aufgabe_id','titel','beschreibung','status','prio','label','projekt','verantwortlich','erstellt_von','deadline','erstellt','geaendert','erledigt_am']],\n  team_notizen: ['Notizen lesen', 'notiz_id', ['notiz_id','titel','inhalt','projekt','autor','geaendert_von','erstellt','geaendert']],\n  team_zeiten: ['Zeiten lesen', 'zeit_id', ['zeit_id','mitglied_id','datum','von','bis','pause_min','minuten','taetigkeit','projekt','aufgabe_id','kw','status','eingereicht_am','freigegeben_von','freigegeben_am','kommentar','geaendert']],\n  team_social: ['Social lesen', 'post_id', ['post_id','datum','kanal','thema','text','status','verantwortlich','link','geaendert']],\n  team_systeme: ['Systeme lesen', 'system_id', ['system_id','name','bereich','beschreibung','status','werkzeug','link','verantwortlich','geaendert']]\n};\n// Abgleich: nur Zeilen, die im alten System NACH dem ersten Umzug (14.10.2026 12:41 UTC) geändert wurden.\nconst CUT = new Date('2026-10-14T12:41:00Z').getTime();\nconst ZEIT = ['registriert','zuletzt_aktiv','geaendert','erstellt','erledigt_am','eingereicht_am','freigegeben_am'];\nconst ZAHL = ['reihenfolge','prio','pause_min','minuten'];\nconst out = [];\nconst info = [];\nfor (const [tab, [quelle, pk, cols]] of Object.entries(T)) {\n  const rows = $(quelle).all().map(i => i.json).filter(r => r && r[pk] && new Date(r.updatedAt || 0).getTime() > CUT);\n  info.push(tab + ': ' + rows.length);\n  if (!rows.length) continue;\n  const body = rows.map(r => {\n    const o = {};\n    for (const c of cols) {\n      let v = r[c];\n      if (ZEIT.includes(c)) v = v ? new Date(v).toISOString() : null;\n      else if (ZAHL.includes(c)) v = v === '' || v == null ? null : Number(v);\n      else if (c === 'whatsapp_ok') v = v === true;\n      else if (c === 'typ') v = 'mensch';\n      else v = v == null ? null : v;\n      o[c] = v;\n    }\n    if (tab === 'team_aufgaben' && !o.erstellt) o.erstellt = new Date().toISOString();\n    if ('geaendert' in o && !o.geaendert) o.geaendert = new Date().toISOString();\n    return o;\n  });\n  out.push({ json: { pfad: tab + '?on_conflict=' + pk, body, anzahl: body.length, ids: body.map(b => b[pk]) } });\n}\nreturn out.length ? out : [{ json: { nichts: true, info } }];"
+			},
+			"alwaysOutputData": false
+		},
+		{
+			"id": "753e45f4-4f74-4e92-a13a-9227f7c207da",
+			"name": "In Supabase einfügen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				2016,
+				0
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "={{ 'https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/' + $json.pfad }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendHeaders": true,
+				"headerParameters": {
+					"parameters": [
+						{
+							"name": "Prefer",
+							"value": "resolution=merge-duplicates,return=minimal"
+						}
+					]
+				},
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify($json.body) }}",
+				"options": {}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		}
+	],
+	"connections": {
+		"Start": {
+			"main": [
+				[
+					{
+						"node": "Mitglieder lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Mitglieder lesen": {
+			"main": [
+				[
+					{
+						"node": "Aufgaben lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Aufgaben lesen": {
+			"main": [
+				[
+					{
+						"node": "Projekte lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Projekte lesen": {
+			"main": [
+				[
+					{
+						"node": "Notizen lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Notizen lesen": {
+			"main": [
+				[
+					{
+						"node": "Zeiten lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Zeiten lesen": {
+			"main": [
+				[
+					{
+						"node": "Social lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Social lesen": {
+			"main": [
+				[
+					{
+						"node": "Systeme lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Systeme lesen": {
+			"main": [
+				[
+					{
+						"node": "Zeilen aufbereiten",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Zeilen aufbereiten": {
+			"main": [
+				[
+					{
+						"node": "In Supabase einfügen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

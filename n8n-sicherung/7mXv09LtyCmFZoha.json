@@ -1,0 +1,60 @@
+{
+	"id": "7mXv09LtyCmFZoha",
+	"name": "TEST: Meeting-Seite lesen (n8n)",
+	"active": false,
+	"isArchived": true,
+	"versionId": "253e5e68-7c68-45db-b6e7-ef3ca3a9e262",
+	"updatedAt": "2026-09-06T12:11:46.000Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "a23a0c28-ae9f-49a4-837d-2e7bcf22dcfc",
+			"name": "Start Test",
+			"type": "n8n-nodes-base.manualTrigger",
+			"typeVersion": 1,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {}
+		},
+		{
+			"id": "018cbe4f-6b99-403f-82ce-61e10cdc6eef",
+			"name": "Meeting-Seite abrufen",
+			"type": "n8n-nodes-base.notion",
+			"typeVersion": 3,
+			"position": [
+				224,
+				0
+			],
+			"parameters": {
+				"resource": "page",
+				"operation": "getMarkdown",
+				"pageId": "={{ $json.pageId }}"
+			},
+			"credentials": {
+				"notionApi": {
+					"id": "DfG1Stn3CzVxMVrg",
+					"name": "Notion account"
+				}
+			}
+		}
+	],
+	"connections": {
+		"Start Test": {
+			"main": [
+				[
+					{
+						"node": "Meeting-Seite abrufen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

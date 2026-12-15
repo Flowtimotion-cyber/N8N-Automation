@@ -1,0 +1,94 @@
+{
+	"id": "wmaJLBzQVG17KRny",
+	"name": "PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)",
+	"active": true,
+	"isArchived": false,
+	"versionId": "14d1af02-a147-4c64-a12f-d5c52d2927d1",
+	"updatedAt": "2026-12-14T11:49:54.787Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"binaryMode": "separate",
+		"timeSavedMode": "fixed",
+		"callerPolicy": "workflowsFromSameOwner",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"parameters": {},
+			"id": "651e0e47-a004-484c-b1be-f8f8aa27e5de",
+			"name": "Fehler abgefangen",
+			"type": "n8n-nodes-base.errorTrigger",
+			"typeVersion": 1,
+			"position": [
+				0,
+				0
+			]
+		},
+		{
+			"parameters": {
+				"jsCode": "// Fehlermeldung per E-Mail für die Workflows der PostgreSQL-Entwicklung (portal_dev), Namespace-Klasse (nur static).\n// Läuft im Code-Knoten „Melden?“ des Fehler-Workflows (gebaut von team/n8n/bauen-fehler-meldung.mjs) und in Node (Tests).\n// Kein Netz, kein require. Getestet: team/test/fehler-meldung.test.mjs\n//\n// Spam-Bremse (Idee aus Timos „⚠️ Überwacher“, 02.12.2026): Jeder Fehler wird beim ersten Mal sofort gemeldet. Derselbe Fehler\n// (gleicher Workflow, gleicher Text ohne Zahlen) ist danach gestuft still: 15 Min → 60 Min → 6 Std; unterdrückte Läufe werden gezählt\n// und in der nächsten Meldung genannt. Nach 2 Std ohne diesen Fehler beginnt die Stufung von vorn.\n// Höchstens 12 Meldungen pro Stunde über alle Workflows, danach eine Sammelmeldung pro Stunde.\nclass C_FehlerMeldung {\n\tstatic STUFEN_MIN = [15, 60, 360];\n\tstatic MAX_PRO_STUNDE = 12;\n\tstatic N8N = 'https://n8n.hm-storage.de';\n\n\t/** Schlüssel eines Fehlers: Workflow + Fehlertext ohne Zahlen (Zeiten, IDs) */\n\tstatic schluessel(wf, text) {\n\t\tconst norm = String(text || '').toLowerCase().replace(/\\d+/g, '#').replace(/\\s+/g, ' ').trim().slice(0, 120);\n\t\treturn String(wf.id || wf.name || 'Workflow') + '|' + norm;\n\t}\n\n\t/**\n\t * Entscheiden, ob gemeldet wird. s = $getWorkflowStaticData('global') (wird verändert), d = Ausgabe des Error Triggers, jetzt = ms.\n\t * Ergebnis: null (still) oder { betreff, text }.\n\t */\n\tstatic pruefen(s, d, jetzt) {\n\t\tconst F = C_FehlerMeldung;\n\t\tconst wf = (d && d.workflow) || {}, ex = (d && d.execution) || {};\n\t\tconst fehler = String((ex.error && (ex.error.message || ex.error.description)) || '');\n\t\tconst name = wf.name || 'Workflow';\n\t\ts.bremse = s.bremse || {};\n\t\ts.global = s.global || { fenster: 0, gesendet: 0, unterdrueckt: 0, sammelBis: 0 };\n\t\tfor (const k of Object.keys(s.bremse)) if ((s.bremse[k].zuletzt || 0) < jetzt - 24 * 3600e3) delete s.bremse[k];\n\t\tconst key = F.schluessel(wf, fehler);\n\t\tlet e = s.bremse[key] || { bis: 0, n: 0, stufe: 0, zuletzt: 0 };\n\t\tif (e.zuletzt && e.zuletzt < jetzt - 2 * 3600e3) e = { bis: 0, n: 0, stufe: 0, zuletzt: 0 };\n\t\te.zuletzt = jetzt;\n\t\tif (e.bis > jetzt) { e.n += 1; s.bremse[key] = e; return null; }\n\t\tconst g = s.global;\n\t\tif (g.fenster < jetzt - 3600e3) { g.fenster = jetzt; g.gesendet = 0; g.unterdrueckt = 0; }\n\t\tif (g.gesendet >= F.MAX_PRO_STUNDE) {\n\t\t\tg.unterdrueckt += 1; e.n += 1; s.bremse[key] = e;\n\t\t\tif (g.sammelBis && g.sammelBis > jetzt) return null;\n\t\t\tg.sammelBis = jetzt + 3600e3;\n\t\t\treturn { betreff: '⚠️ n8n (PostgreSQL-Entwicklung): zu viele Fehler',\n\t\t\t\ttext: 'In der letzten Stunde ' + g.gesendet + ' Fehler gemeldet, ' + g.unterdrueckt + ' weitere unterdrückt.\\nBitte in n8n nachsehen: ' + F.N8N + '/home/executions' };\n\t\t}\n\t\tconst ruhe = F.STUFEN_MIN[Math.min(e.stufe, F.STUFEN_MIN.length - 1)];\n\t\ts.bremse[key] = { bis: jetzt + ruhe * 60e3, n: 0, stufe: e.stufe + 1, zuletzt: jetzt };\n\t\tg.gesendet += 1;\n\t\tconst zeit = new Date(jetzt).toLocaleString('de-DE', { timeZone: 'Europe/Berlin' });\n\t\tconst zeilen = [\n\t\t\t'Der Workflow „' + name + '“ ist gescheitert.',\n\t\t\t'',\n\t\t\t'Baustein: ' + (ex.lastNodeExecuted || '—'),\n\t\t\t'Fehler:   ' + (fehler ? fehler.slice(0, 1500) : '—'),\n\t\t\t'Zeit:     ' + zeit,\n\t\t\t'Lauf:     ' + (ex.url || (wf.id && ex.id ? F.N8N + '/workflow/' + wf.id + '/executions/' + ex.id : '—'))\n\t\t];\n\t\tif (e.n > 0) zeilen.push('', 'Seit der letzten Meldung ' + e.n + ' weitere Läufe mit demselben Fehler (nicht einzeln gemeldet).');\n\t\tzeilen.push('', 'Derselbe Fehler wird jetzt ' + (ruhe >= 60 ? ruhe / 60 + ' Std' : ruhe + ' Min') + ' lang nicht erneut gemeldet.');\n\t\treturn { betreff: '⚠️ n8n-Fehler: ' + name, text: zeilen.join('\\n') };\n\t}\n}\n\n// ===== Knoten „Melden?“ =====\nconst m = C_FehlerMeldung.pruefen($getWorkflowStaticData('global'), $input.first().json, Date.now());\nreturn m ? [{ json: m }] : [];\n"
+			},
+			"id": "cddddd2c-bfb9-4a8d-b4ac-e197253fb7bd",
+			"name": "Melden?",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				224,
+				0
+			],
+			"onError": "continueRegularOutput"
+		},
+		{
+			"parameters": {
+				"fromEmail": "n8n Portal-Entwicklung <hermetikm@gmail.com>",
+				"toEmail": "«E-MAIL»",
+				"subject": "={{ $json.betreff }}",
+				"emailFormat": "text",
+				"text": "={{ $json.text }}",
+				"options": {
+					"appendAttribution": false
+				}
+			},
+			"id": "bf187e68-2387-4d27-8db1-399bbf539e14",
+			"name": "E-Mail",
+			"type": "n8n-nodes-base.emailSend",
+			"typeVersion": 2.1,
+			"position": [
+				448,
+				0
+			],
+			"webhookId": "ccbdac81-866a-419a-95b5-36909b5dced6",
+			"credentials": {
+				"smtp": {
+					"id": "AmekA6FZj4ee7KiO",
+					"name": "SMTP account"
+				}
+			}
+		}
+	],
+	"connections": {
+		"Fehler abgefangen": {
+			"main": [
+				[
+					{
+						"node": "Melden?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Melden?": {
+			"main": [
+				[
+					{
+						"node": "E-Mail",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

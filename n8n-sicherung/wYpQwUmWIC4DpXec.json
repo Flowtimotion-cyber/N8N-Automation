@@ -1,0 +1,122 @@
+{
+	"id": "wYpQwUmWIC4DpXec",
+	"name": "SOCIAL: Medien über kie.ai erzeugen (intern, Claude)",
+	"active": false,
+	"isArchived": false,
+	"versionId": "72fcfeac-1ed1-42b3-b756-d66a021a4ebc",
+	"updatedAt": "2026-11-06T09:18:05.337Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true,
+		"binaryMode": "separate"
+	},
+	"nodes": [
+		{
+			"parameters": {
+				"httpMethod": "POST",
+				"path": "social-kie-intern",
+				"responseMode": "lastNode",
+				"options": {}
+			},
+			"id": "8b96a3f0-8e14-4b77-a0e8-bf5f67f25db3",
+			"name": "kie intern",
+			"type": "n8n-nodes-base.webhook",
+			"typeVersion": 2.1,
+			"position": [
+				0,
+				0
+			],
+			"webhookId": "86cf73ee-16cf-4450-bd90-4aa75f38b147"
+		},
+		{
+			"parameters": {
+				"jsCode": "const API = 'https://api.kie.ai/api/v1';\nconst MODELLE = ['gpt-image-2-6/sunburst-text-to-image','gpt-image-2-6/sunburst-image-to-image','gpt-image-2-6/economy-text-to-image','gpt-image-2-6/economy-image-to-image','kling-3.0/video','grok-imagine/image-to-video'];\nlet b = $input.first().json.body || {};\nif (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { b = {}; } }\nconst aktion = String(b.aktion || '');\nif (aktion === 'guthaben') return [{ json: { aktion, methode: 'GET', url: API + '/chat/credit', body: {} } }];\nif (aktion === 'status') {\n  if (!/^[\\w-]{6,80}$/.test(String(b.taskId || ''))) throw new Error('taskId fehlt');\n  return [{ json: { aktion, methode: 'GET', url: API + '/jobs/recordInfo?taskId=' + encodeURIComponent(b.taskId), body: {} } }];\n}\nif (aktion === 'erzeugen') {\n  if (!MODELLE.includes(b.model)) throw new Error('Modell nicht erlaubt: ' + b.model + ' (erlaubt: ' + MODELLE.join(', ') + ')');\n  const input = (b.input && typeof b.input === 'object') ? b.input : null;\n  if (!input || !input.prompt) throw new Error('input.prompt fehlt');\n  if (input.duration !== undefined && Number(input.duration) > 10) throw new Error('duration max. 10 Sekunden');\n  if (b.model === 'kling-3.0/video') input.mode = 'std';\n  if (input.resolution === '4K') throw new Error('4K nicht erlaubt, 2K nehmen');\n  return [{ json: { aktion, methode: 'POST', url: API + '/jobs/createTask', body: { model: b.model, input } } }];\n}\nthrow new Error('aktion muss guthaben, erzeugen oder status sein');"
+			},
+			"id": "78375b8d-c530-4d7a-9c44-19e08179447a",
+			"name": "Auftrag bauen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				224,
+				0
+			]
+		},
+		{
+			"parameters": {
+				"method": "={{ $json.methode }}",
+				"url": "={{ $json.url }}",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpHeaderAuth",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify($json.body || {}) }}",
+				"options": {
+					"timeout": 30000
+				}
+			},
+			"id": "e1e4bffc-baf4-43ac-93f0-b7c054e43fbb",
+			"name": "kie.ai",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				448,
+				0
+			],
+			"credentials": {
+				"httpHeaderAuth": {
+					"id": "1sEGXh5TuBglKQKf",
+					"name": "Kie.Ai API"
+				}
+			}
+		},
+		{
+			"parameters": {
+				"jsCode": "const r = $input.first().json || {};\nconst aktion = $('Auftrag bauen').first().json.aktion;\nconst d = r.data || {};\nif (r.code && r.code !== 200) return [{ json: { ok: false, aktion, code: r.code, meldung: r.msg || r.message || 'Fehler' } }];\nif (aktion === 'guthaben') return [{ json: { ok: true, aktion, credits: d } }];\nif (aktion === 'erzeugen') return [{ json: { ok: true, aktion, taskId: d.taskId } }];\nlet urls = [];\ntry { const rj = typeof d.resultJson === 'string' ? JSON.parse(d.resultJson) : (d.resultJson || {}); urls = rj.resultUrls || []; } catch (e) {}\nreturn [{ json: { ok: true, aktion, taskId: d.taskId, state: d.state, resultUrls: urls, credits: d.creditsConsumed, fehler: d.failMsg || null } }];"
+			},
+			"id": "10177cf1-bd3c-4a13-affa-51fd5d3f4bcd",
+			"name": "Antwort",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				672,
+				0
+			]
+		}
+	],
+	"connections": {
+		"kie intern": {
+			"main": [
+				[
+					{
+						"node": "Auftrag bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Auftrag bauen": {
+			"main": [
+				[
+					{
+						"node": "kie.ai",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"kie.ai": {
+			"main": [
+				[
+					{
+						"node": "Antwort",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

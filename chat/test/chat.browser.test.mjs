@@ -157,3 +157,21 @@ test('Mobil: Liste, dann Chat mit Zurück-Knopf', async t => {
 	await k.close();
 	assert.deepEqual(fehler, []);
 });
+
+test('Jede Fensterbreite: Knöpfe mit Abstand über dem Chat, Eingabefeld ohne Scrollen sichtbar', async t => {
+	if (!B) return t.skip();
+	const k = await seite(DESKTOP, 'Breiten', 'm_kurt');
+	await k.click('#ch_liste [data-ch]'); await k.waitForTimeout(400);
+	for (const [width, height] of [[1280, 860], [970, 1480], [900, 1480], [790, 1570], [640, 800], [390, 844]]) {
+		await k.setViewportSize({ width, height }); await k.waitForTimeout(200);
+		const m = await k.evaluate(() => {
+			const r = s => document.querySelector(s).getBoundingClientRect();
+			return { knopf: r('#ch_neu').bottom, chat: r('#ch').top, senden: r('#ch_senden').bottom, hoehe: innerHeight, scroll: document.documentElement.scrollHeight - innerHeight };
+		});
+		assert.ok(m.chat - m.knopf >= 8, width + ' px: Abstand ' + (m.chat - m.knopf));
+		assert.ok(m.senden <= m.hoehe, width + ' px: „Senden“ endet bei ' + m.senden + ' von ' + m.hoehe);
+		if (process.env.BREITEN_BILDER) { console.log(width, JSON.stringify(m)); await k.screenshot({ path: join(process.env.BREITEN_BILDER, 'b' + width + '.png') }); }
+	}
+	await k.close();
+	assert.deepEqual(fehler, []);
+});

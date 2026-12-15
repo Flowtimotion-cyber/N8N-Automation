@@ -1,0 +1,209 @@
+{
+	"id": "s8OfrONvk8JKXTrs",
+	"name": "TEAM: Vorschlag-Hinweis (Telegram)",
+	"active": false,
+	"isArchived": false,
+	"versionId": "f6ccac97-5083-4c10-ac89-c66ee9247023",
+	"updatedAt": "2026-12-10T10:53:58.981Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true,
+		"errorWorkflow": "pka7MaqDJwuhjHpY",
+		"binaryMode": "separate",
+		"timeSavedMode": "fixed",
+		"timezone": "Europe/Berlin",
+		"callerPolicy": "workflowsFromSameOwner"
+	},
+	"nodes": [
+		{
+			"id": "6eb3aa1d-f146-4fba-bbbd-42b2d1e38530",
+			"name": "Alle 10 Minuten",
+			"type": "n8n-nodes-base.scheduleTrigger",
+			"typeVersion": 1.3,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {
+				"rule": {
+					"interval": [
+						{
+							"field": "minutes",
+							"minutesInterval": 10
+						}
+					]
+				}
+			}
+		},
+		{
+			"id": "b4a0d101-bb4b-4bd7-943e-4c86b1f4a8c0",
+			"name": "Zeitfenster",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				224,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "// Seit wann suchen? Beim ersten Lauf: die letzten 24 Stunden.\nconst sd = $getWorkflowStaticData('global');\nconst seit = sd.seit || new Date(Date.now() - 24 * 3600 * 1000).toISOString();\nreturn [{ json: { seit } }];"
+			}
+		},
+		{
+			"id": "10c37b6e-6676-4220-9772-0ceb86327642",
+			"name": "Neue Vorschläge",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				448,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "=https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_vorschlaege?select=vorschlag_id,titel,text,bereich,autor,erstellt&status=eq.neu&erstellt=gt.{{ encodeURIComponent($json.seit) }}&order=erstellt.asc&limit=20",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"executeOnce": true,
+			"retryOnFail": true,
+			"maxTries": 3,
+			"waitBetweenTries": 2000,
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"id": "458fd465-86f4-4e16-bf8c-a539811e110c",
+			"name": "Mitglieder",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				672,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_mitglieder?select=mitglied_id,name",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"executeOnce": true,
+			"retryOnFail": true,
+			"maxTries": 3,
+			"waitBetweenTries": 2000,
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"id": "2664efe2-4f93-4c5f-8ce9-647910da90c5",
+			"name": "Nachricht bauen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				896,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "// Baut eine Nachricht aus allen neuen Vorschlägen und merkt sich den jüngsten Zeitstempel.\nconst neu = $('Neue Vorschläge').all().map(i => i.json).filter(v => v && v.vorschlag_id);\nif (!neu.length) return [];\nconst M = $('Mitglieder').all().map(i => i.json).filter(m => m && m.mitglied_id);\nconst name = id => (M.find(m => m.mitglied_id === id) || {}).name || id || 'jemand';\nconst kurz = (t, n) => { const s = String(t || '').replace(/\\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };\nconst zeile = v => '• ' + kurz(v.titel, 90) + ' (' + name(v.autor) + (v.bereich ? ', ' + v.bereich : '') + ')' + (v.text ? '\\n  ' + kurz(v.text, 160) : '');\nconst text = (neu.length === 1 ? 'Neuer Vorschlag im Team-Portal' : neu.length + ' neue Vorschläge im Team-Portal') + '\\n\\n' + neu.map(zeile).join('\\n') +\n  '\\n\\nAnnehmen oder ablehnen: Übersicht → „Für dich“\\n' + \"https://flowtimotion-cyber.github.io/N8N-Automation/team/\" + '#/tab/start';\nconst sd = $getWorkflowStaticData('global');\nsd.seit = neu.map(v => v.erstellt).sort().pop();\nreturn [{ json: { text, anzahl: neu.length, seit: sd.seit } }];"
+			}
+		},
+		{
+			"id": "74a99a1f-34ad-49e6-bf70-f469d08d2103",
+			"name": "Telegram an Timo",
+			"type": "n8n-nodes-base.telegram",
+			"typeVersion": 1.2,
+			"position": [
+				1120,
+				0
+			],
+			"parameters": {
+				"resource": "message",
+				"operation": "sendMessage",
+				"chatId": "1535402553",
+				"text": "={{ $json.text }}",
+				"additionalFields": {
+					"appendAttribution": false
+				}
+			},
+			"credentials": {
+				"telegramApi": {
+					"id": "hZktbgIoaHaiDLB7",
+					"name": "Telegram Dialyse"
+				}
+			},
+			"webhookId": "77fdb250-0054-4199-a609-e9626baa1a07"
+		}
+	],
+	"connections": {
+		"Alle 10 Minuten": {
+			"main": [
+				[
+					{
+						"node": "Zeitfenster",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Zeitfenster": {
+			"main": [
+				[
+					{
+						"node": "Neue Vorschläge",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Neue Vorschläge": {
+			"main": [
+				[
+					{
+						"node": "Mitglieder",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Mitglieder": {
+			"main": [
+				[
+					{
+						"node": "Nachricht bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Nachricht bauen": {
+			"main": [
+				[
+					{
+						"node": "Telegram an Timo",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

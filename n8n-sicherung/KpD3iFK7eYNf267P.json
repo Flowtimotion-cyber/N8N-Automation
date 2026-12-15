@@ -1,0 +1,135 @@
+{
+	"id": "KpD3iFK7eYNf267P",
+	"name": "KOM PRÜFUNG: letzte Nachrichten ansehen (manuell)",
+	"active": false,
+	"isArchived": false,
+	"versionId": "c686fc9f-2f02-458a-87b5-68d30c79dfa9",
+	"updatedAt": "2026-10-26T20:25:30.492Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "90b50c04-b22e-42e1-84cc-a282f8d15be3",
+			"name": "Start",
+			"type": "n8n-nodes-base.manualTrigger",
+			"typeVersion": 1,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {}
+		},
+		{
+			"id": "86e8f1a6-a656-410c-8ce0-02f8cf4c926f",
+			"name": "Letzte Nachrichten",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				224,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/kom_nachrichten?select=nachricht_id,konversation_id,richtung,typ,text,status,zeit,erstellt&order=erstellt.desc&limit=5",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"response": {
+						"response": {
+							"neverError": true
+						}
+					}
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true
+		},
+		{
+			"id": "45241f49-54d0-4998-8f01-3ad9a7be259e",
+			"name": "Letzte Konversationen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				448,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/kom_konversationen?select=konversation_id,kanal,kontakt_name,telefon_e164,modus,status,begruesst_am,letzte_kunde_am&order=geaendert.desc&limit=5",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"response": {
+						"response": {
+							"neverError": true
+						}
+					}
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true
+		},
+		{
+			"id": "58980298-26c3-4b14-a59b-53741968c047",
+			"name": "Ergebnis",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				672,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "return [{ json: { nachrichten: $('Letzte Nachrichten').all().map(i => i.json), konversationen: $('Letzte Konversationen').all().map(i => i.json) } }];"
+			}
+		}
+	],
+	"connections": {
+		"Start": {
+			"main": [
+				[
+					{
+						"node": "Letzte Nachrichten",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Letzte Nachrichten": {
+			"main": [
+				[
+					{
+						"node": "Letzte Konversationen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Letzte Konversationen": {
+			"main": [
+				[
+					{
+						"node": "Ergebnis",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

@@ -1,0 +1,511 @@
+{
+	"id": "9VazVIlQZKxzp6IM",
+	"name": "TEST: Nachrichten-Datenbank (temporär)",
+	"active": false,
+	"isArchived": true,
+	"versionId": "3d9b8182-4547-415a-b2b7-758d6387053d",
+	"updatedAt": "2026-11-16T12:13:17.000Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "634a527a-5f9b-4fda-a03d-68b00596cdce",
+			"name": "Start",
+			"type": "n8n-nodes-base.manualTrigger",
+			"typeVersion": 1,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {}
+		},
+		{
+			"id": "45a407d5-9804-4280-95b8-10b1959a36bf",
+			"name": "Senden (System)",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				224,
+				0
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/team_msgs_senden",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "{\"p_absender\": null, \"p_empfaenger\": [\"agent-claude\", \"agent-claude\"], \"p_text\": \"TEST Nachrichtendienst – wird sofort wieder gelöscht\"}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 20000,
+					"response": {
+						"response": {
+							"fullResponse": true,
+							"neverError": true
+						}
+					}
+				}
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true,
+			"onError": "continueRegularOutput",
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"id": "01cfc355-1b69-49a9-8226-65ae4f22e188",
+			"name": "Laden 1",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				448,
+				0
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/team_msgs_laden",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "{\"p_mitglied\": \"agent-claude\", \"p_max\": 5}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 20000,
+					"response": {
+						"response": {
+							"fullResponse": true,
+							"neverError": true
+						}
+					}
+				}
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true,
+			"onError": "continueRegularOutput",
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"id": "dea937c0-ddbe-4626-aed3-febe07ec96c7",
+			"name": "Oeffnen 1",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				672,
+				0
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/team_msgs_oeffnen",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ p_mitglied: \"agent-claude\", p_msg_id: $(\"Senden (System)\").first().json.body.nachricht.msg_id }) }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 20000,
+					"response": {
+						"response": {
+							"fullResponse": true,
+							"neverError": true
+						}
+					}
+				}
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true,
+			"onError": "continueRegularOutput",
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"id": "160bf173-8404-4320-97e3-912c6a8e19d7",
+			"name": "Oeffnen 2",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				896,
+				0
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/team_msgs_oeffnen",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ p_mitglied: \"agent-claude\", p_msg_id: $(\"Senden (System)\").first().json.body.nachricht.msg_id }) }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 20000,
+					"response": {
+						"response": {
+							"fullResponse": true,
+							"neverError": true
+						}
+					}
+				}
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true,
+			"onError": "continueRegularOutput",
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"id": "2f1b02ff-2603-4d3b-aaf6-1b4013893e5c",
+			"name": "Ungelesen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1120,
+				0
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/team_msgs_ungelesen",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ p_mitglied: \"agent-claude\", p_msg_id: $(\"Senden (System)\").first().json.body.nachricht.msg_id }) }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 20000,
+					"response": {
+						"response": {
+							"fullResponse": true,
+							"neverError": true
+						}
+					}
+				}
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true,
+			"onError": "continueRegularOutput",
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"id": "51c4c072-1e6a-4a89-822c-6caa55f284da",
+			"name": "Laden 2",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1344,
+				0
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/team_msgs_laden",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "{\"p_mitglied\": \"agent-claude\", \"p_max\": 5}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 20000,
+					"response": {
+						"response": {
+							"fullResponse": true,
+							"neverError": true
+						}
+					}
+				}
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true,
+			"onError": "continueRegularOutput",
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"id": "b31fcccd-ca61-4dd5-b998-172adcdffe51",
+			"name": "Fremde Nachricht oeffnen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1568,
+				0
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/team_msgs_oeffnen",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ p_mitglied: \"agent-codex\", p_msg_id: $(\"Senden (System)\").first().json.body.nachricht.msg_id }) }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 20000,
+					"response": {
+						"response": {
+							"fullResponse": true,
+							"neverError": true
+						}
+					}
+				}
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true,
+			"onError": "continueRegularOutput",
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"id": "5869f85a-1f42-46a6-bf94-23e8fc75dabd",
+			"name": "Senden an Unbekannt",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1792,
+				0
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/team_msgs_senden",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "{\"p_absender\": \"agent-claude\", \"p_empfaenger\": [\"gibt_es_nicht_123\"], \"p_text\": \"x\"}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 20000,
+					"response": {
+						"response": {
+							"fullResponse": true,
+							"neverError": true
+						}
+					}
+				}
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true,
+			"onError": "continueRegularOutput",
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"id": "38b4d710-c32e-46d6-9332-8cef638ca30c",
+			"name": "Testnachricht loeschen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				2016,
+				0
+			],
+			"parameters": {
+				"method": "DELETE",
+				"url": "=https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_msgs?msg_id=eq.{{ $(\"Senden (System)\").first().json.body.nachricht.msg_id }}",
+				"sendHeaders": true,
+				"headerParameters": {
+					"parameters": [
+						{
+							"name": "Prefer",
+							"value": "return=representation"
+						}
+					]
+				},
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 20000,
+					"response": {
+						"response": {
+							"fullResponse": true,
+							"neverError": true
+						}
+					}
+				}
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true,
+			"onError": "continueRegularOutput",
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"id": "3927eb48-36ca-4dad-b55b-cad7f604e966",
+			"name": "Rest pruefen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				2240,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "=https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_msgs_user?select=*&msg_id=eq.{{ $(\"Senden (System)\").first().json.body.nachricht.msg_id }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 20000,
+					"response": {
+						"response": {
+							"fullResponse": true,
+							"neverError": true
+						}
+					}
+				}
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true,
+			"onError": "continueRegularOutput",
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		}
+	],
+	"connections": {
+		"Start": {
+			"main": [
+				[
+					{
+						"node": "Senden (System)",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Senden (System)": {
+			"main": [
+				[
+					{
+						"node": "Laden 1",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Laden 1": {
+			"main": [
+				[
+					{
+						"node": "Oeffnen 1",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Oeffnen 1": {
+			"main": [
+				[
+					{
+						"node": "Oeffnen 2",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Oeffnen 2": {
+			"main": [
+				[
+					{
+						"node": "Ungelesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Ungelesen": {
+			"main": [
+				[
+					{
+						"node": "Laden 2",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Laden 2": {
+			"main": [
+				[
+					{
+						"node": "Fremde Nachricht oeffnen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Fremde Nachricht oeffnen": {
+			"main": [
+				[
+					{
+						"node": "Senden an Unbekannt",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Senden an Unbekannt": {
+			"main": [
+				[
+					{
+						"node": "Testnachricht loeschen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Testnachricht loeschen": {
+			"main": [
+				[
+					{
+						"node": "Rest pruefen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

@@ -1,0 +1,890 @@
+{
+	"id": "KwRsEDr743IGDPJ1",
+	"name": "TEAM: Office-Ausführer verwaltung-status",
+	"active": true,
+	"isArchived": false,
+	"versionId": "7d7b2325-6100-4f00-803d-3adad2452617",
+	"updatedAt": "2026-10-31T14:11:01.484Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true,
+		"timezone": "Europe/Berlin",
+		"saveManualExecutions": false,
+		"saveDataErrorExecution": "all",
+		"saveDataSuccessExecution": "none",
+		"errorWorkflow": "pka7MaqDJwuhjHpY"
+	},
+	"nodes": [
+		{
+			"id": "109a29c2-828a-41a3-a25c-a00dc34c68d9",
+			"name": "Sticky Note a38e5a45",
+			"type": "n8n-nodes-base.stickyNote",
+			"typeVersion": 1,
+			"position": [
+				0,
+				-40
+			],
+			"parameters": {
+				"content": "## TEAM: Office-Ausführer verwaltung-status\nErster echter Ausführer des KI Office (docs/office/ARCHITEKTUR.md Abschnitt 10). Quelle: office/n8n/ausfuehrer-verwaltung-status.workflow.js.\n\n**Zugang:** Der Token des Mitglieds agent-claude wird zur Laufzeit aus team_mitglieder gelesen (Supabase-Credential). Der Rückmelde-Schlüssel aus dem Aufruf muss zu office_run_schluessel passen, sonst wird der Aufruf verworfen.\n\n**Deterministisch:** Der Wochenstand entsteht ohne Modell. „Glättung“ (gpt-5-mini) ist in „Einstellungen“ standardmäßig AUS und kostet Geld, wenn eingeschaltet.\n\n**Keine externen Aktionen.** Werkzeuge: aufgaben_lesen, notiz_speichern (Registry-Allowlist).",
+				"color": 4,
+				"width": 460,
+				"height": 300
+			}
+		},
+		{
+			"id": "3757b773-0710-4030-b21b-7449ff2f6866",
+			"name": "Auftrag vom Office",
+			"type": "n8n-nodes-base.webhook",
+			"typeVersion": 2.1,
+			"position": [
+				0,
+				300
+			],
+			"parameters": {
+				"httpMethod": "POST",
+				"path": "office-ausfuehrer-verwaltung",
+				"responseMode": "onReceived",
+				"options": {}
+			},
+			"webhookId": "41693801-922d-483e-971a-9c79783ea7b4"
+		},
+		{
+			"id": "e8d65a65-a33c-4d08-8758-40f2289d6fe9",
+			"name": "Einstellungen",
+			"type": "n8n-nodes-base.set",
+			"typeVersion": 3.4,
+			"position": [
+				220,
+				300
+			],
+			"parameters": {
+				"mode": "manual",
+				"assignments": {
+					"assignments": [
+						{
+							"id": "e1",
+							"name": "run_id",
+							"type": "string",
+							"value": "={{ $json.body?.run_id ?? \"\" }}"
+						},
+						{
+							"id": "e2",
+							"name": "agent_id",
+							"type": "string",
+							"value": "={{ $json.body?.agent_id ?? \"\" }}"
+						},
+						{
+							"id": "e3",
+							"name": "art",
+							"type": "string",
+							"value": "={{ $json.body?.art ?? \"\" }}"
+						},
+						{
+							"id": "e4",
+							"name": "schluessel",
+							"type": "string",
+							"value": "={{ $json.body?.rueckmelde_schluessel ?? \"\" }}"
+						},
+						{
+							"id": "e5",
+							"name": "mitglied_id",
+							"type": "string",
+							"value": "agent-claude"
+						},
+						{
+							"id": "e6",
+							"name": "office_api",
+							"type": "string",
+							"value": "https://n8n.hm-storage.de/webhook/office-api"
+						},
+						{
+							"id": "e7",
+							"name": "supabase",
+							"type": "string",
+							"value": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/"
+						},
+						{
+							"id": "e8",
+							"name": "glaettung",
+							"type": "boolean",
+							"value": false
+						},
+						{
+							"id": "e9",
+							"name": "modell",
+							"type": "string",
+							"value": "gpt-5-mini"
+						}
+					]
+				},
+				"options": {}
+			}
+		},
+		{
+			"id": "eaba644f-c5af-4a79-8f88-31997b970a1d",
+			"name": "Start?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				440,
+				300
+			],
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "loose",
+						"version": 2
+					},
+					"conditions": [
+						{
+							"leftValue": "={{ $json.art }}",
+							"operator": {
+								"type": "string",
+								"operation": "equals"
+							},
+							"rightValue": "start"
+						},
+						{
+							"leftValue": "={{ $json.run_id }}",
+							"operator": {
+								"type": "string",
+								"operation": "regex"
+							},
+							"rightValue": "^[A-Za-z0-9_.:-]{6,80}$"
+						},
+						{
+							"leftValue": "={{ $json.schluessel }}",
+							"operator": {
+								"type": "string",
+								"operation": "regex"
+							},
+							"rightValue": "^[A-Za-z0-9_-]{16,128}$"
+						}
+					],
+					"combinator": "and"
+				}
+			}
+		},
+		{
+			"id": "9d437e54-105f-4728-a255-887da1e3b4fc",
+			"name": "Zugang laden",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				660,
+				200
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "={{ $json.supabase }}team_mitglieder?mitglied_id=eq.{{ $json.mitglied_id }}&select=mitglied_id,status,token",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {}
+			},
+			"alwaysOutputData": true,
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"id": "f0e3780b-57c5-45d1-b37b-92111d161a89",
+			"name": "Abbruch zur Kenntnis",
+			"type": "n8n-nodes-base.noOp",
+			"typeVersion": 1,
+			"position": [
+				660,
+				520
+			],
+			"parameters": {}
+		},
+		{
+			"id": "a1e1f117-fa14-4b12-bfd2-8aba984b040f",
+			"name": "Schlüssel prüfen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				880,
+				200
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "={{ $(\"Einstellungen\").first().json.supabase }}office_run_schluessel?run_id=eq.{{ $(\"Einstellungen\").first().json.run_id }}&select=run_id,schluessel",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {}
+			},
+			"alwaysOutputData": true,
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"id": "b3a44a1d-3840-4f6d-89e8-88fdcbfa0b40",
+			"name": "Zugang prüfen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1100,
+				200
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Identität und Auftrag prüfen. Token kommt aus Supabase (team_mitglieder), nicht aus dem Workflow.\nconst E = $('Einstellungen').first().json;\nconst m = $('Zugang laden').all().map(i => i.json).find(x => x && x.mitglied_id === E.mitglied_id);\nif (!m || !m.token) throw new Error('Kein Token für ' + E.mitglied_id + ' in team_mitglieder.');\nif (m.status !== 'aktiv') throw new Error('Mitglied ' + E.mitglied_id + ' ist nicht aktiv.');\nconst s = $('Schlüssel prüfen').all().map(i => i.json).find(x => x && x.run_id === E.run_id);\nif (!s || !s.schluessel || String(s.schluessel) !== String(E.schluessel)) throw new Error('Rückmelde-Schlüssel passt nicht zum Run ' + E.run_id + '. Aufruf verworfen.');\nreturn [{ json: { token: m.token, run_id: E.run_id, agent_id: E.agent_id, mitglied_id: E.mitglied_id } }];\n"
+			}
+		},
+		{
+			"id": "7c2bbb60-0c86-4bb7-b110-0a9e1b813458",
+			"name": "Lebenszeichen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				1320,
+				200
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://n8n.hm-storage.de/webhook/office-api",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ token: $(\"Zugang prüfen\").first().json.token, aktion: \"lebenszeichen\", daten: { run_id: $(\"Zugang prüfen\").first().json.run_id } }) }}",
+				"options": {
+					"timeout": 30000
+				}
+			},
+			"onError": "continueErrorOutput"
+		},
+		{
+			"id": "4a16bac4-c1ab-490b-bcd7-671ea5bf9a44",
+			"name": "Daten laden",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				1540,
+				200
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://n8n.hm-storage.de/webhook/office-api",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ token: $(\"Zugang prüfen\").first().json.token, aktion: \"laden\", daten: {} }) }}",
+				"options": {
+					"timeout": 30000
+				}
+			},
+			"onError": "continueErrorOutput"
+		},
+		{
+			"id": "14941108-a996-4dd2-8ca5-a69e6188a042",
+			"name": "Wochenstand bauen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1760,
+				200
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Wochenstand deterministisch aus den Aufgaben, die die Office-API dem Agenten zeigt. Kein Modellaufruf.\nconst Z = $('Zugang prüfen').first().json;\nconst D = $('Daten laden').first().json || {};\nif (D.ok === false) throw new Error('Office-API laden: ' + (D.fehler || 'fehlgeschlagen'));\nconst tz = d => new Date(d).toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });\nconst heute = tz(Date.now());\nconst tagDate = s => new Date(String(s).slice(0, 10) + 'T12:00:00Z');\nconst plus = (s, n) => { const d = tagDate(s); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };\nconst bis7 = plus(heute, 7);\nconst isoWoche = ds => { const t = tagDate(ds); const w0 = (t.getUTCDay() + 6) % 7; t.setUTCDate(t.getUTCDate() - w0 + 3); const j = t.getUTCFullYear(); const e = new Date(Date.UTC(j, 0, 4)); const w = 1 + Math.round(((t - e) / 864e5 - 3 + ((e.getUTCDay() + 6) % 7)) / 7); return { j, w }; };\nconst kw = isoWoche(heute);\nconst fmt = s => s ? String(s).slice(8, 10) + '.' + String(s).slice(5, 7) + '.' + String(s).slice(0, 4) : '';\nconst GEHEIM = /(passw|kennw|password|pwd|\\bpw\\b|token|api[\\s_-]?key|secret|zugangsdaten)/i;\nconst sauber = t => String(t || '').split('\\n').filter(z => !GEHEIM.test(z)).join(' ').replace(/\\s+/g, ' ').trim().slice(0, 120) || '(ohne Titel)';\nconst name = id => ((D.mitglieder || []).find(m => m.mitglied_id === id) || {}).name || id || '–';\nconst tag = a => a.deadline ? String(a.deadline).slice(0, 10) : '';\nconst A = (D.aufgaben || []).filter(a => a && a.aufgabe_id);\nconst P = (D.projekte || []).filter(p => p && p.name && p.status !== 'archiviert');\nconst offen = A.filter(a => a.status !== 'Erledigt');\nconst ueberfaellig = offen.filter(a => tag(a) && tag(a) < heute).sort((a, b) => tag(a).localeCompare(tag(b)));\nconst faellig = offen.filter(a => tag(a) && tag(a) >= heute && tag(a) <= bis7).sort((a, b) => tag(a).localeCompare(tag(b)));\nconst blockiert = offen.filter(a => a.status === 'Wartet' || /blockiert|wartet auf/i.test(a.label || ''));\nconst run = (D.runs || []).find(r => r && r.run_id === Z.run_id) || {};\nconst projekt = run.projekt || '';\nconst zeile = a => sauber(a.titel) + (a.projekt ? ' (' + a.projekt + ')' : '') + (a.verantwortlich ? ' – ' + name(a.verantwortlich) : '');\nconst liste = (arr, f, leer, max) => { const n = max || 30; return arr.length ? arr.slice(0, n).map(x => '- ' + f(x)).join('\\n') + (arr.length > n ? '\\n- … und ' + (arr.length - n) + ' weitere' : '') : '- ' + leer; };\nconst mitOffen = P.filter(p => offen.some(a => a.projekt === p.name));\nconst zaehle = (p, arr) => arr.filter(a => a.projekt === p.name).length;\nconst tabelle = ['| Projekt | offen | in Arbeit | wartet | überfällig | fällig bis ' + fmt(bis7) + ' |', '|---|---|---|---|---|---|']\n  .concat(mitOffen.map(p => '| ' + p.name + ' | ' + zaehle(p, offen) + ' | ' + zaehle(p, offen.filter(a => a.status === 'In Arbeit')) + ' | ' + zaehle(p, blockiert) + ' | ' + zaehle(p, ueberfaellig) + ' | ' + zaehle(p, faellig) + ' |')).join('\\n');\nconst ohneProjekt = offen.filter(a => !P.some(p => p.name === a.projekt)).length;\nconst titel = 'Wochenstand KW ' + String(kw.w).padStart(2, '0') + '/' + kw.j;\nconst text = [\n  '# ' + titel + ' (Stand ' + fmt(heute) + ')', '',\n  'Automatisch erstellt vom Agenten „Verwaltungs-Status“ aus den Aufgaben des Team-Portals (Office-API, Aktion laden). Zählbare Daten, keine Bewertung von Personen.', '',\n  '## Überblick', '',\n  offen.length + ' offene Aufgaben in ' + mitOffen.length + ' Projekten, ' + ueberfaellig.length + ' überfällig, ' + faellig.length + ' fällig in den nächsten 7 Tagen, ' + blockiert.length + ' Blockaden (Status „Wartet“).' + (ohneProjekt ? ' ' + ohneProjekt + ' offene Aufgaben ohne sichtbares Projekt.' : ''), '',\n  tabelle, '',\n  '## Überfällig (' + ueberfaellig.length + ')', liste(ueberfaellig, a => 'seit ' + fmt(tag(a)) + ': ' + zeile(a), 'nichts überfällig'), '',\n  '## Fällig in den nächsten 7 Tagen (' + faellig.length + ')', liste(faellig, a => fmt(tag(a)) + ': ' + zeile(a), 'keine Fristen'), '',\n  '## Blockaden – Status „Wartet“ (' + blockiert.length + ')', liste(blockiert, a => zeile(a) + (a.label ? ' [' + sauber(a.label) + ']' : ''), 'keine Blockaden'), '',\n  '## Offene Aufgaben je Projekt'\n].concat(mitOffen.map(p => { const o = offen.filter(a => a.projekt === p.name).sort((a, b) => (Number(a.prio) || 2) - (Number(b.prio) || 2)); return '\\n### ' + p.name + ' (' + o.length + ')\\n' + liste(o, a => 'P' + (Number(a.prio) || 2) + ' ' + (a.status || 'Offen') + ': ' + sauber(a.titel) + (a.verantwortlich ? ' – ' + name(a.verantwortlich) : '') + (tag(a) ? ', bis ' + fmt(tag(a)) : ''), '–', 25); })).join('\\n');\nconst kurz = (titel + ': ' + offen.length + ' offene Aufgaben in ' + mitOffen.length + ' Projekten, ' + ueberfaellig.length + ' überfällig, ' + faellig.length + ' fällig bis ' + fmt(bis7) + ', ' + blockiert.length + ' Blockaden.'\n  + (ueberfaellig.length ? ' Überfällig: ' + ueberfaellig.slice(0, 5).map(a => sauber(a.titel)).join('; ') + (ueberfaellig.length > 5 ? ' …' : '') + '.' : '')\n  + (blockiert.length ? ' Blockaden: ' + blockiert.slice(0, 5).map(a => sauber(a.titel)).join('; ') + (blockiert.length > 5 ? ' …' : '') + '.' : '')).slice(0, 900);\nconst kennzahlen = { stand: heute, aufgaben_gesamt: A.length, offen: offen.length, ueberfaellig: ueberfaellig.length, faellig_7_tage: faellig.length, blockaden: blockiert.length, projekte_sichtbar: P.length, projekte_mit_offenen: mitOffen.length };\nreturn [{ json: { titel, text, kurz, kennzahlen, projekt, notiz_id: 'n_office_wochenstand_' + kw.j + 'w' + String(kw.w).padStart(2, '0'), heute, n8n_execution_id: $execution.id } }];\n"
+			},
+			"onError": "continueErrorOutput"
+		},
+		{
+			"id": "02104357-b644-4815-b199-bfe2790ae133",
+			"name": "Ereignis: Aufgaben gelesen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				1980,
+				200
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://n8n.hm-storage.de/webhook/office-api",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ token: $(\"Zugang prüfen\").first().json.token, aktion: \"ereignis\", daten: { run_id: $(\"Zugang prüfen\").first().json.run_id, art: \"tool\", tool: \"aufgaben_lesen\", titel: \"Aufgaben und Projekte über die Office-API geladen (\" + $json.kennzahlen.aufgaben_gesamt + \" Aufgaben, \" + $json.kennzahlen.projekte_sichtbar + \" Projekte)\", quelle_ref: \"https://n8n.hm-storage.de/webhook/office-api#laden\", details: { kennzahlen: $json.kennzahlen, n8n_execution_id: $json.n8n_execution_id, workflow: $workflow.name }, idempotenz: \"ws-gelesen-\" + $json.n8n_execution_id } }) }}",
+				"options": {
+					"timeout": 30000
+				}
+			},
+			"onError": "continueErrorOutput"
+		},
+		{
+			"id": "e25bce75-bde9-4155-be85-61e1e0a7dcec",
+			"name": "Glättung an?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				2200,
+				200
+			],
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "loose",
+						"version": 2
+					},
+					"conditions": [
+						{
+							"leftValue": "={{ $(\"Einstellungen\").first().json.glaettung }}",
+							"operator": {
+								"type": "boolean",
+								"operation": "true",
+								"singleValue": true
+							}
+						}
+					],
+					"combinator": "and"
+				}
+			}
+		},
+		{
+			"id": "4b42cc53-ec4b-4ddc-8544-414ba3bbad7d",
+			"name": "Glättung (gpt-5-mini)",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				2420,
+				80
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://api.openai.com/v1/chat/completions",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "openAiApi",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ model: $(\"Einstellungen\").first().json.modell, max_completion_tokens: 6000, messages: [ { role: \"system\", content: \"Du glättest einen deutschen Statusbericht sprachlich (Markdown bleibt erhalten). Ändere keine Zahlen, Daten, Namen, Projektnamen oder Listeneinträge. Füge nichts hinzu, lass nichts weg, bewerte niemanden. Antworte nur mit dem Bericht.\" }, { role: \"user\", content: $(\"Wochenstand bauen\").first().json.text } ] }) }}",
+				"options": {
+					"timeout": 90000
+				}
+			},
+			"onError": "continueRegularOutput",
+			"credentials": {
+				"openAiApi": {
+					"id": "rkuYTCGaH7Maoaf2",
+					"name": "OpenAI account"
+				}
+			}
+		},
+		{
+			"id": "4a0f7a43-e159-4dff-bcbf-7caa77f054f0",
+			"name": "Glättung übernehmen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				2640,
+				80
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Antwort von gpt-5-mini übernehmen – nur wenn alle Zahlen unverändert sind. Sonst bleibt der deterministische Text.\nconst W = $('Wochenstand bauen').first().json;\nconst E = $('Einstellungen').first().json;\nconst r = $input.first().json || {};\nconst neu = r.choices && r.choices[0] && r.choices[0].message ? String(r.choices[0].message.content || '').trim() : '';\nconst zahlen = t => (String(t).match(/\\d+/g) || []).sort().join(',');\nlet text = W.text, hinweis;\nif (neu && zahlen(neu) === zahlen(W.text)) { text = neu; hinweis = 'Glättung übernommen'; }\nelse if (neu) hinweis = 'Glättung verworfen: Zahlen weichen ab';\nelse hinweis = 'Glättung verworfen: keine Antwort' + (r.error ? ' (' + String(r.error.message || r.error).slice(0, 200) + ')' : '');\nconst u = r.usage || {};\nreturn [{ json: { text, glaettung: { aktiv: true, hinweis, modell: r.model || E.modell, tokens_ein: Number(u.prompt_tokens) || 0, tokens_aus: Number(u.completion_tokens) || 0 } } }];\n"
+			}
+		},
+		{
+			"id": "34b06035-497d-46ea-b4a4-7464c9ccd22d",
+			"name": "Bericht festlegen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				2860,
+				200
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Endgültigen Bericht festlegen (mit oder ohne Glättung) und die Notiz fürs Team-Portal vorbereiten.\nconst W = $('Wochenstand bauen').first().json;\nlet text = W.text, g = { aktiv: false, hinweis: 'ohne Modell (deterministisch)' };\ntry { const x = $('Glättung übernehmen').first().json; if (x && x.text) { text = x.text; g = x.glaettung; } } catch (e) {}\nlet hash = null; try { hash = require('crypto').createHash('sha256').update(text, 'utf8').digest('hex'); } catch (e) {}\nconst jetzt = new Date().toISOString();\nconst notizTitel = W.titel + ' – KI Office (Verwaltungs-Status)';\nreturn [{ json: { text, titel: W.titel, kurz: W.kurz, kennzahlen: W.kennzahlen, projekt: W.projekt, glaettung: g, n8n_execution_id: W.n8n_execution_id, groesse: text.length, inhalt_hash: hash, notiz_titel: notizTitel,\n  notiz: { notiz_id: W.notiz_id, titel: notizTitel, projekt: W.projekt, inhalt: text, autor: 'agent-claude', geaendert_von: 'agent-claude', erstellt: jetzt, geaendert: jetzt } } }];\n"
+			},
+			"onError": "continueErrorOutput"
+		},
+		{
+			"id": "8cb15e7c-766a-4d93-ab46-27a854b8fd38",
+			"name": "Notiz speichern",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				3080,
+				200
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_notizen?on_conflict=notiz_id",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendHeaders": true,
+				"headerParameters": {
+					"parameters": [
+						{
+							"name": "Prefer",
+							"value": "resolution=merge-duplicates,return=minimal"
+						}
+					]
+				},
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify($json.notiz) }}",
+				"options": {
+					"response": {
+						"response": {
+							"fullResponse": true,
+							"neverError": true
+						}
+					}
+				}
+			},
+			"onError": "continueRegularOutput",
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"id": "a93275ef-f146-407b-ab41-7975778d9b61",
+			"name": "Ablage prüfen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				3300,
+				200
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Prüfen, ob die Notiz gespeichert wurde, und die drei Rückmeldungen an die Office-API vorbereiten.\nconst Z = $('Zugang prüfen').first().json;\nconst B = $('Bericht festlegen').first().json;\nconst r = $input.first().json || {};\nconst code = Number(r.statusCode) || 0;\nconst notizOk = code >= 200 && code < 300;\nconst ablageort = notizOk ? 'Notiz „' + B.notiz_titel + '“ im Projekt „' + B.projekt + '“ (Team-Portal)' : '';\nconst verbrauch = B.glaettung && B.glaettung.aktiv ? { tokens_ein: B.glaettung.tokens_ein, tokens_aus: B.glaettung.tokens_aus, modell: B.glaettung.modell } : null;\nconst zusammenfassung = (B.kurz + (notizOk ? ' Vollständiger Bericht: ' + ablageort + '.' : ' Notiz konnte nicht gespeichert werden (HTTP ' + code + ').') + ' ' + B.glaettung.hinweis + '.').slice(0, 3900);\nconst details = { kennzahlen: B.kennzahlen, glaettung: B.glaettung, notiz_gespeichert: notizOk, notiz_http: code, notiz_id: B.notiz.notiz_id, n8n_execution_id: B.n8n_execution_id, zeichen: B.groesse };\nreturn [{ json: { token: Z.token, run_id: Z.run_id, notiz_ok: notizOk,\n  ereignis: { run_id: Z.run_id, art: 'schritt', titel: notizOk ? 'Wochenstand erstellt und als Notiz gespeichert' : 'Wochenstand erstellt, Notiz nicht gespeichert (HTTP ' + code + ')', tool: notizOk ? 'notiz_speichern' : null, quelle_ref: notizOk ? 'team_notizen/' + B.notiz.notiz_id : null, details, idempotenz: 'ws-erstellt-' + Z.run_id },\n  artefakt: { run_id: Z.run_id, art: 'bericht', titel: B.titel, zusammenfassung: B.kurz.slice(0, 1000), ablageort, inhalt_hash: B.inhalt_hash, groesse: B.groesse },\n  beenden: { run_id: Z.run_id, status: 'abgeschlossen', zusammenfassung, verbrauch } } }];\n"
+			},
+			"onError": "continueErrorOutput"
+		},
+		{
+			"id": "3791248e-027d-4209-83a7-e428e5d8333b",
+			"name": "Ereignis: Wochenstand erstellt",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				3520,
+				200
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://n8n.hm-storage.de/webhook/office-api",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ token: $(\"Ablage prüfen\").first().json.token, aktion: \"ereignis\", daten: $(\"Ablage prüfen\").first().json.ereignis }) }}",
+				"options": {
+					"timeout": 30000
+				}
+			},
+			"onError": "continueErrorOutput"
+		},
+		{
+			"id": "f1fe6e7e-107f-4c45-b9ee-5653e6e1dcec",
+			"name": "Artefakt melden",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				3740,
+				200
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://n8n.hm-storage.de/webhook/office-api",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ token: $(\"Ablage prüfen\").first().json.token, aktion: \"artefakt\", daten: $(\"Ablage prüfen\").first().json.artefakt }) }}",
+				"options": {
+					"timeout": 30000
+				}
+			},
+			"onError": "continueErrorOutput"
+		},
+		{
+			"id": "2f65f8b6-3c0a-4121-aad1-c37d7f9a0880",
+			"name": "Run abschließen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				3960,
+				200
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://n8n.hm-storage.de/webhook/office-api",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ token: $(\"Ablage prüfen\").first().json.token, aktion: \"run_beenden\", daten: $(\"Ablage prüfen\").first().json.beenden }) }}",
+				"options": {
+					"timeout": 30000
+				}
+			},
+			"onError": "continueErrorOutput"
+		},
+		{
+			"id": "45124d94-347b-4cff-ba77-6ee755e4d636",
+			"name": "Fertig",
+			"type": "n8n-nodes-base.noOp",
+			"typeVersion": 1,
+			"position": [
+				4180,
+				200
+			],
+			"parameters": {}
+		},
+		{
+			"id": "a6d7132d-7b8a-4fcc-b157-f4f12b927d9e",
+			"name": "Fehlertext bauen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				3080,
+				520
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Fehler aus einem der Schritte in einen Text fassen, den das Office anzeigen kann.\nlet Z = null; try { Z = $('Zugang prüfen').first().json; } catch (e) {}\nif (!Z || !Z.token) throw new Error('Kein Zugang – Fehler kann nicht an die Office-API gemeldet werden.');\nconst j = $input.first().json || {};\nconst e = j.error || j;\nconst msg = typeof e === 'string' ? e : (e.message || e.description || JSON.stringify(e).slice(0, 500));\nreturn [{ json: { token: Z.token, run_id: Z.run_id, fehler: ('Ausführer n8n (Execution ' + $execution.id + '): ' + msg).slice(0, 1900) } }];\n"
+			}
+		},
+		{
+			"id": "27c2a3df-901a-4dcc-a65e-b3bb1421f45c",
+			"name": "Run fehlgeschlagen melden",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				3300,
+				520
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://n8n.hm-storage.de/webhook/office-api",
+				"sendBody": true,
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ token: $json.token, aktion: \"run_beenden\", daten: { run_id: $json.run_id, status: \"fehlgeschlagen\", fehler: $json.fehler } }) }}",
+				"options": {
+					"timeout": 30000,
+					"response": {
+						"response": {
+							"fullResponse": true,
+							"neverError": true
+						}
+					}
+				}
+			},
+			"onError": "continueRegularOutput"
+		}
+	],
+	"connections": {
+		"Auftrag vom Office": {
+			"main": [
+				[
+					{
+						"node": "Einstellungen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Einstellungen": {
+			"main": [
+				[
+					{
+						"node": "Start?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Start?": {
+			"main": [
+				[
+					{
+						"node": "Zugang laden",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Abbruch zur Kenntnis",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Zugang laden": {
+			"main": [
+				[
+					{
+						"node": "Schlüssel prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Schlüssel prüfen": {
+			"main": [
+				[
+					{
+						"node": "Zugang prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Zugang prüfen": {
+			"main": [
+				[
+					{
+						"node": "Lebenszeichen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Lebenszeichen": {
+			"main": [
+				[
+					{
+						"node": "Daten laden",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehlertext bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Daten laden": {
+			"main": [
+				[
+					{
+						"node": "Wochenstand bauen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehlertext bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Wochenstand bauen": {
+			"main": [
+				[
+					{
+						"node": "Ereignis: Aufgaben gelesen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehlertext bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Ereignis: Aufgaben gelesen": {
+			"main": [
+				[
+					{
+						"node": "Glättung an?",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehlertext bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Glättung an?": {
+			"main": [
+				[
+					{
+						"node": "Glättung (gpt-5-mini)",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Bericht festlegen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Glättung (gpt-5-mini)": {
+			"main": [
+				[
+					{
+						"node": "Glättung übernehmen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Glättung übernehmen": {
+			"main": [
+				[
+					{
+						"node": "Bericht festlegen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Bericht festlegen": {
+			"main": [
+				[
+					{
+						"node": "Notiz speichern",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehlertext bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Notiz speichern": {
+			"main": [
+				[
+					{
+						"node": "Ablage prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Ablage prüfen": {
+			"main": [
+				[
+					{
+						"node": "Ereignis: Wochenstand erstellt",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehlertext bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Ereignis: Wochenstand erstellt": {
+			"main": [
+				[
+					{
+						"node": "Artefakt melden",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehlertext bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Artefakt melden": {
+			"main": [
+				[
+					{
+						"node": "Run abschließen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehlertext bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Run abschließen": {
+			"main": [
+				[
+					{
+						"node": "Fertig",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehlertext bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Fehlertext bauen": {
+			"main": [
+				[
+					{
+						"node": "Run fehlgeschlagen melden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

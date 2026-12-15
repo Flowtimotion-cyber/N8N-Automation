@@ -1,7 +1,17 @@
 // TESTADAPTER: Nachbildung der Supabase-Funktionen aus supabase/team_chat.sql im Speicher, für Testserver und Tests.
-// Antwortet wie PostgREST ({ statusCode, body }), damit chatAntwort hier genauso läuft wie im n8n-Workflow.
+// Antwortet wie PostgREST ({ statusCode, body }); httpErgebnis macht daraus die Form von dataBase.ergebnis, damit
+// C_Chat.antwort hier genauso läuft wie im n8n-Workflow.
 // Die echten SQL-Funktionen prüft chat/test/sql.test.mjs gegen Postgres (PGlite).
-import { chatAnfrage, chatAntwort } from '../lib/chat.js';
+import { C_Chat } from '../../team/n8n/C_Chat.js';
+
+/** Antwort im PostgREST-Format { statusCode, body } → Form von dataBase.ergebnis (Funktion mit einem Rückgabewert) */
+export function httpErgebnis(http) {
+	const status = Number(http && http.statusCode) || 0;
+	let b = http ? http.body : null;
+	if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { b = b ? { message: b } : null; } }
+	if (status >= 200 && status < 300) return { ok: true, zeilen: [], wert: b, status };
+	return { ok: false, zeilen: [], wert: null, fehler: String((b && (b.message || b.error)) || ''), status, code: b && b.code ? String(b.code) : null };
+}
 
 export class C_ChatDbNachbildung {
 	constructor({ eingerichtet = true, mitglieder = () => [], projekte = () => [], jetzt = () => new Date().toISOString() } = {}) {
@@ -155,8 +165,8 @@ export class C_ChatDbNachbildung {
 export function chatAntwortMock(body, mitglieder, db) {
 	const t = String((body && body.token) || '');
 	const ich = /^[a-f0-9]{20,64}$/.test(t) ? ((mitglieder || []).find(m => m.token === t) || null) : null;
-	const a = chatAnfrage(ich, String((body && body.aktion) || ''), (body && body.daten && typeof body.daten === 'object') ? body.daten : {});
+	const a = C_Chat.anfrage(ich, String((body && body.aktion) || ''), (body && body.daten && typeof body.daten === 'object') ? body.daten : {});
 	if (a.aktion !== 'rpc') return [a.code, Object.assign({}, a.antwort, { testadapter: true })];
-	const r = chatAntwort(a, db.rpc(a.fn, a.body));
+	const r = C_Chat.antwort(a, httpErgebnis(db.rpc(a.fn, a.body)));
 	return [r.code, Object.assign({}, r.antwort, { testadapter: true })];
 }

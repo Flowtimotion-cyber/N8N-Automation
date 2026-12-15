@@ -1,0 +1,848 @@
+{
+	"id": "NsBVEXrTZhGadD3s",
+	"name": "TEAM: Portal-API v2 (PostgreSQL, Agenten)",
+	"active": true,
+	"isArchived": false,
+	"versionId": "c2e09973-eefd-46ec-a49c-e2155c527d2f",
+	"updatedAt": "2026-12-11T11:04:36.958Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"binaryMode": "separate",
+		"availableInMCP": true,
+		"timeSavedMode": "fixed",
+		"errorWorkflow": "wmaJLBzQVG17KRny",
+		"callerPolicy": "workflowsFromSameOwner",
+		"timezone": "Europe/Berlin"
+	},
+	"nodes": [
+		{
+			"parameters": {
+				"httpMethod": "POST",
+				"path": "team-api-v2-pg",
+				"responseMode": "responseNode",
+				"options": {
+					"allowedOrigins": "https://flowtimotion-cyber.github.io"
+				}
+			},
+			"id": "76895d4f-15f9-4bbf-bdde-f0ffc842000f",
+			"name": "Team-API",
+			"type": "n8n-nodes-base.webhook",
+			"typeVersion": 2.1,
+			"position": [
+				8992,
+				4032
+			],
+			"webhookId": "3152171d-6f9a-4b7a-a706-a8e3b513a85c"
+		},
+		{
+			"parameters": {
+				"operation": "executeQuery",
+				"query": "SELECT team_laden_plus() AS daten",
+				"options": {}
+			},
+			"name": "Team-Daten lesen (SQL)",
+			"type": "n8n-nodes-base.postgres",
+			"typeVersion": 2.7,
+			"position": [
+				9584,
+				4224
+			],
+			"id": "5dcd865c-82ac-4a5a-84e1-6751ae61d26a",
+			"credentials": {
+				"postgres": {
+					"id": "QCSqlmUINIjfOuvI",
+					"name": "Postgres account"
+				}
+			},
+			"onError": "continueErrorOutput",
+			"notes": "Datenbank: portal_dev (docs/team/konfig.js)"
+		},
+		{
+			"parameters": {
+				"jsCode": "// Ergebnis von team_laden_plus() in derselben Form wie bei Supabase (ein Objekt mit mitglieder, aufgaben, …)\nreturn [{ json: $input.first().json.daten || {} }];\n"
+			},
+			"name": "Team-Daten laden",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				9696,
+				4032
+			],
+			"id": "2a1d6dc2-789a-4a98-bd1e-416565223380"
+		},
+		{
+			"parameters": {
+				"jsCode": "// GENERIERT von team/n8n/bauen.mjs (Variante „postgre“) – nicht von Hand ändern, Quelle: team/n8n/\n\n// ===== C_DataBase.js =====\n\n// Schnittstelle zwischen der Geschäftslogik (Portal-API, Social, Chat, …) und der Datenbank.\n// Die Logik beschreibt nur, WAS gelesen oder geschrieben werden soll; die abgeleitete Klasse (C_DataBase_Supabase, C_DataBase_Postgre)\n// macht daraus Aufträge in der Form, die die Ausführungsknoten ihres Workflows verstehen, und liest deren Antwort wieder\n// in eine gemeinsame Form zurück (ergebnis). Ob Supabase oder PostgreSQL dahintersteht, sieht die Logik nicht.\n// Im Betrieb gibt es genau ein Objekt „dataBase“; die Generatoren (team/n8n/bauen*.mjs) setzen die passende Klasse in die Code-Knoten ein.\n// Die Ausführungsknoten selbst baut C_DataBaseKnoten (team/n8n/C_DataBaseKnoten.mjs) je Variante.\n//\n// Ablauf im Workflow:  Code-Knoten  auftrag = dataBase.lesen(…)   →   Ausführungsknoten   →   Code-Knoten  dataBase.ergebnis(items)\nclass C_DataBase {\n\tconstructor(kennung) {\n\t\tif (new.target === C_DataBase) throw new Error('C_DataBase ist nur die Schnittstelle. Bitte C_DataBase_Supabase oder C_DataBase_Postgre verwenden.');\n\t\tthis.kennung = kennung;\n\t}\n\n\t// Neue Zeile in Tabelle „tab“ anlegen. row: ein Objekt oder eine Liste von Objekten (mehrere Zeilen auf einmal).\n\t// optionen.zurueck: true → das Ergebnis enthält die angelegten Zeilen (mit Defaults, z. B. erzeugten IDs)\n\tneu(tab, row, optionen) { this.fehlt('neu'); }\n\n\t// Eine Zeile ändern, gefunden über Primärschlüssel „pk“ = id\n\taendern(tab, pk, id, row) { this.fehlt('aendern'); }\n\n\t// Mehrere Zeilen gleich ändern, gefunden über „pk“ in ids\n\taendernViele(tab, pk, ids, row) { this.fehlt('aendernViele'); }\n\n\t// Alle Zeilen ändern, für die alle Bedingungen „wo“ gelten (Schreibweise wie bei lesen(), z. B. [['diktat_id', '=', id], ['geloescht_am', 'leer']]).\n\t// Ohne Bedingung geht es nicht (Schutz vor „alles ändern“). optionen.zurueck: true → das Ergebnis enthält die geänderten Zeilen\n\t// (keine Zeile geändert: zeilen = [])\n\taendernWo(tab, wo, row, optionen) { this.fehlt('aendernWo'); }\n\n\t// Eine Zeile löschen, gefunden über „pk“ = id\n\tloeschen(tab, pk, id) { this.fehlt('loeschen'); }\n\n\t// Zeilen anlegen oder, wenn es sie schon gibt (gleicher Wert in den Spalten „konflikt“), ändern („Upsert“).\n\t// row: Objekt oder Liste; konflikt: Spaltenname oder Liste von Spaltennamen (eindeutiger Schlüssel)\n\tersetzen(tab, row, konflikt) { this.fehlt('ersetzen'); }\n\n\t// SQL-Funktion in der Datenbank aufrufen, params = { p_name: wert, … }.\n\t// Werte: Text, Zahl, true/false, null, Objekt (→ json/jsonb). Für Parameter vom Typ text[], int[] … die Liste mit\n\t// C_DataBase.liste([…]) einpacken; eine einfache Liste geht als JSON (für jsonb-Parameter).\n\t// optionen.zeilen: true, wenn die Funktion Zeilen liefert (RETURNS SETOF / TABLE) → ergebnis().zeilen, sonst ergebnis().wert\n\tfunktion(name, params, optionen) { this.fehlt('funktion'); }\n\n\t// Zeilen aus Tabelle „tab“ lesen. Alle Angaben in „abfrage“ sind freiwillig:\n\t//   spalten:    ['a', 'b']                      (fehlt: alle Spalten)\n\t//   wo:         [['status', '<>', 'geloescht'], ['id', 'in', ['a', 'b']], ['permalink', 'nicht leer']]\n\t//               (alle Bedingungen müssen gelten). Vergleiche: = <> < <= > >= in, ohne Wert: leer, nicht leer (IS NULL / IS NOT NULL)\n\t//   sortierung: ['erstellt desc', 'name']       (asc, wenn nichts angegeben)\n\t//   limit:      50\n\t// Ergebnis ist ein Leseauftrag; ausgeführt liefert ergebnis().zeilen die Zeilen.\n\tlesen(tab, abfrage) { this.fehlt('lesen'); }\n\n\t// Antwort des Ausführungsknotens (alle Items als json, also $('Knoten').all().map(i => i.json)) in die gemeinsame Form:\n\t//   { ok: true,  zeilen: [ … ], wert }      zeilen: gelesene bzw. zurückgegebene Zeilen; wert: Rückgabe einer Funktion (sonst null)\n\t//   { ok: false, zeilen: [], wert: null, fehler: 'Text', status, code }   bei einem Fehler der Datenbank (code: Fehlercode der Datenbank, z. B.\n\t//                                                                         P0001 = raise exception, 42883 = Funktion fehlt; null, wenn unbekannt)\n\tergebnis(items, auftrag) { this.fehlt('ergebnis'); }\n\n\t// Liste für einen Array-Parameter einer SQL-Funktion (text[], int[] …), siehe funktion()\n\tstatic liste(werte) {\n\t\tif (!Array.isArray(werte)) throw new Error('C_DataBase.liste: Liste erwartet');\n\t\treturn { __liste: werte.map(w => w === null || w === undefined ? null : String(w)) };\n\t}\n\tstatic istListe(v) {\n\t\treturn !!(v && typeof v === 'object' && Array.isArray(v.__liste));\n\t}\n\n\t// Prüft eine Abfrage für lesen() und bringt sie in eine feste Form. Wirft bei allem, was nicht passt.\n\t// Namen von Tabellen und Spalten kommen aus dem Code, nie aus dem Browser; geprüft wird trotzdem.\n\tstatic abfrage(tab, abfrage) {\n\t\tconst a = abfrage || {};\n\t\tconst name = n => {\n\t\t\tif (!/^[a-z_][a-z0-9_]*$/.test(String(n))) throw new Error('C_DataBase.lesen: ungültiger Name „' + n + '“');\n\t\t\treturn String(n);\n\t\t};\n\t\tconst wo = (a.wo || []).map(([spalte, vergleich, wert]) => {\n\t\t\tif (!C_DataBase.VERGLEICHE.includes(vergleich)) throw new Error('C_DataBase.lesen: unbekannter Vergleich „' + vergleich + '“');\n\t\t\tif (C_DataBase.OHNE_WERT.includes(vergleich)) {\n\t\t\t\tif (wert !== undefined) throw new Error('C_DataBase.lesen: „' + vergleich + '“ hat keinen Wert (' + spalte + ')');\n\t\t\t\treturn [name(spalte), vergleich];\n\t\t\t}\n\t\t\tif (vergleich === 'in' ? !Array.isArray(wert) : (wert === null || wert === undefined || typeof wert === 'object')) {\n\t\t\t\tthrow new Error('C_DataBase.lesen: ungültiger Wert für ' + spalte + ' ' + vergleich);\n\t\t\t}\n\t\t\treturn [name(spalte), vergleich, vergleich === 'in' ? wert.map(String) : String(wert)];\n\t\t});\n\t\tconst sortierung = (a.sortierung || []).map(s => {\n\t\t\tconst [spalte, richtung = 'asc', rest] = String(s).trim().split(/\\s+/);\n\t\t\tif (rest !== undefined || !['asc', 'desc'].includes(richtung)) throw new Error('C_DataBase.lesen: ungültige Sortierung „' + s + '“');\n\t\t\treturn [name(spalte), richtung];\n\t\t});\n\t\tif (a.limit !== undefined && a.limit !== null && !(Number.isInteger(a.limit) && a.limit > 0)) throw new Error('C_DataBase.lesen: ungültiges Limit „' + a.limit + '“');\n\t\treturn { tab: name(tab), spalten: (a.spalten || []).map(name), wo, sortierung, limit: a.limit || null };\n\t}\n\n\tstatic VERGLEICHE = ['=', '<>', '<', '<=', '>', '>=', 'in', 'leer', 'nicht leer'];\n\tstatic OHNE_WERT = ['leer', 'nicht leer'];\n\n\t// Name einer Tabelle, Spalte oder Funktion: nur einfache Bezeichner (Kleinbuchstaben, Ziffern, _)\n\tstatic name(n) {\n\t\tif (!/^[a-z_][a-z0-9_]*$/.test(String(n))) throw new Error('C_DataBase: ungültiger Name „' + n + '“');\n\t\treturn String(n);\n\t}\n\n\t// Zeilen für neu/ersetzen: ein Objekt oder eine nicht leere Liste von Objekten → Liste\n\tstatic zeilen(tab, row) {\n\t\tconst L = Array.isArray(row) ? row : [row];\n\t\tif (!L.length || L.some(z => !z || typeof z !== 'object' || Array.isArray(z) || !Object.keys(z).length)) {\n\t\t\tthrow new Error('C_DataBase: Zeilen für ' + tab + ' fehlen oder sind leer');\n\t\t}\n\t\treturn L;\n\t}\n\n\t// Konflikt-Spalten für ersetzen(): Name oder Liste → Liste\n\tstatic konflikt(konflikt) {\n\t\tconst L = (Array.isArray(konflikt) ? konflikt : [konflikt]).map(C_DataBase.name);\n\t\tif (!L.length) throw new Error('C_DataBase.ersetzen: Konflikt-Spalte fehlt');\n\t\treturn L;\n\t}\n\n\t// Antwort an das Portal, wenn die Datenbank selbst nicht antwortet (Fehlerausgang des Lese-Knotens, siehe team/n8n/bauen.mjs).\n\t// Ohne sie meldet n8n dem Browser nur „Error in workflow“ (HTTP 500), und das Portal zeigt „Keine Verbindung“.\n\t// fehler: was n8n am Fehlerausgang liefert (Form je nach Knoten verschieden, darum wird nur nach Merkmalen gesucht).\n\t// anbieter: Name für die Meldung, z. B. 'Supabase' oder 'PostgreSQL'.\n\t// Ergebnis: { code: 503, antwort: { ok: false, grund, fehler } } mit grund\n\t//   datenbank_gesperrt          Anbieter hat den Zugang gesperrt (Supabase: HTTP 402, z. B. Kontingent überschritten, 01.12.2026)\n\t//   datenbank_nicht_erreichbar  keine Verbindung, Zeitüberschreitung, Server-Fehler des Anbieters\n\t//   datenbank_fehler            alles andere\n\tstatic fehlerAntwort(fehler, anbieter) {\n\t\tlet t = '';\n\t\ttry { t = typeof fehler === 'string' ? fehler : JSON.stringify(fehler); } catch (e) { t = String(fehler); }\n\t\tt = String(t || '');\n\t\tconst wer = anbieter || 'Datenbank';\n\t\tconst antwort = (grund, text) => ({ code: 503, antwort: { ok: false, grund, fehler: 'Datenbank: ' + text } });\n\t\tif (/exceed_\\w*quota|restricted due to|payment required|(status code|httpCode\\W{0,4})\\s*402\\b|\"402\\b|\"statusCode\"\\s*:\\s*402\\b/i.test(t)) {\n\t\t\tconst quota = /exceed_\\w*quota/i.exec(t);\n\t\t\treturn antwort('datenbank_gesperrt', 'Der Anbieter (' + wer + ') hat den Zugang zur Datenbank gesperrt' + (quota ? ' (' + quota[0] + ')' : '') +\n\t\t\t\t'. Das Portal kann gerade nichts laden oder speichern. Bitte Timo Bescheid geben.');\n\t\t}\n\t\tif (/ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|socket hang up|timeout|timed out|connection terminated|(status code|httpCode\\W{0,4})\\s*5\\d\\d\\b|\"5\\d\\d\"|\"statusCode\"\\s*:\\s*5\\d\\d\\b/i.test(t)) {\n\t\t\treturn antwort('datenbank_nicht_erreichbar', 'Die Datenbank (' + wer + ') ist gerade nicht erreichbar. Bitte versuch es in ein paar Minuten noch einmal.');\n\t\t}\n\t\t// Text des Fehlers: aus dataBase.ergebnis (fehler) oder aus der Antwort der Datenbank (message)\n\t\tconst m = /\"(?:fehler|message)\"\\s*:\\s*\"([^\"]{1,200})/.exec(t);\n\t\treturn antwort('datenbank_fehler', 'Die Datenbank (' + wer + ') hat mit einem Fehler geantwortet' + (m ? ': ' + m[1] : '.'));\n\t}\n\n\t// Aus einem fehlgeschlagenen ergebnis() die Antwort an das Portal machen (wie fehlerAntwort, mit dem Namen der Variante)\n\tfehlerAntwortVon(e) {\n\t\treturn C_DataBase.fehlerAntwort(e, this.constructor.ANBIETER || this.kennung);\n\t}\n\n\tfehlt(methode) {\n\t\tthrow new Error(this.constructor.name + ' implementiert ' + methode + '() nicht.');\n\t}\n\n\t// Sperre für Funktionen einer Variante, die noch nicht gegen die echte Datenbank getestet sind (Liste UNGETESTET der Variante).\n\t// Absichtlich ein Fehler statt eines stillen Versuchs: So fällt sofort auf, was noch nachzutesten ist.\n\tvorlaeufig(methode) {\n\t\tconst liste = this.constructor.UNGETESTET || {};\n\t\tif (!Object.prototype.hasOwnProperty.call(liste, methode)) return;\n\t\tthrow new Error('VORLÄUFIG gesperrt: ' + this.constructor.name + '.' + methode + ' ist noch nicht gegen ' + (this.constructor.ANBIETER || this.kennung) +\n\t\t\t' getestet (' + liste[methode] + '). Nach dem Test aus ' + this.constructor.name + '.UNGETESTET entfernen.');\n\t}\n}\n\n// ===== C_DataBase_Postgre.js =====\n\n// PostgreSQL-Variante von C_DataBase: Schreibaufträge für den Postgres-Knoten von n8n („Execute Query“).\n//\n// Jeder Auftrag enthält die Beschreibung  { art, tab, pk, id | ids, body, … }  und schon fertig  { sql, params }  für den\n// Ausführungsknoten (C_DataBaseKnoten, Variante postgre). Wer den body eines Auftrags nachträglich ändert (Portal-API:\n// „Social-Felder ergänzen“ zwischen „Anfrage prüfen“ und dem Schreiben), lässt sql/params mit C_DataBase_Postgre.sql(auftrag)\n// neu erzeugen (Code-Knoten „Schreibaufträge“).\n//\n// Typumwandlung wie bei PostgREST: Die Zeile geht als JSON-Text in json_populate_record(null::<tabelle>, $1::json),\n// so kommen Arrays, Datum und jsonb-Spalten genauso an wie bei Supabase. Nur die Spalten aus body werden geschrieben,\n// alle anderen behalten ihren Default bzw. bisherigen Wert. Werte gehen nie in den SQL-Text, nur als Parameter.\nclass C_DataBase_Postgre extends C_DataBase {\n\tconstructor() {\n\t\tsuper('postgre');\n\t}\n\n\tstatic ANBIETER = 'PostgreSQL';\n\tstatic UNGETESTET = {};\n\n\t// Beschreibung + fertiges { sql, params }\n\tstatic mitSql(op) {\n\t\treturn Object.assign(op, C_DataBase_Postgre.sql(op));\n\t}\n\n\tneu(tab, row, optionen) {\n\t\tC_DataBase.zeilen(tab, row);\n\t\treturn C_DataBase_Postgre.mitSql({ art: 'neu', tab, body: row, zurueck: !!(optionen && optionen.zurueck) });\n\t}\n\n\taendern(tab, pk, id, row) {\n\t\treturn C_DataBase_Postgre.mitSql({ art: 'aendern', tab, pk, id: String(id), body: row });\n\t}\n\n\taendernViele(tab, pk, ids, row) {\n\t\treturn C_DataBase_Postgre.mitSql({ art: 'aendernViele', tab, pk, ids: ids.map(String), body: row });\n\t}\n\n\taendernWo(tab, wo, row, optionen) {\n\t\tconst a = C_DataBase.abfrage(tab, { wo });\n\t\tif (!a.wo.length) throw new Error('C_DataBase.aendernWo: Bedingung fehlt');\n\t\treturn C_DataBase_Postgre.mitSql({ art: 'aendernWo', tab: a.tab, wo: a.wo, body: row, zurueck: !!(optionen && optionen.zurueck) });\n\t}\n\n\tloeschen(tab, pk, id) {\n\t\treturn C_DataBase_Postgre.mitSql({ art: 'loeschen', tab, pk, id: String(id), body: {} });\n\t}\n\n\tersetzen(tab, row, konflikt) {\n\t\tC_DataBase.zeilen(tab, row);\n\t\treturn C_DataBase_Postgre.mitSql({ art: 'ersetzen', tab, body: row, konflikt: C_DataBase.konflikt(konflikt) });\n\t}\n\n\tfunktion(name, params, optionen) {\n\t\treturn C_DataBase_Postgre.mitSql({ art: 'funktion', tab: name, body: params || {}, zeilen: !!(optionen && optionen.zeilen) });\n\t}\n\n\t// Leseauftrag: die geprüfte Abfrage + SQL\n\tlesen(tab, abfrage) {\n\t\treturn C_DataBase_Postgre.mitSql(Object.assign({ art: 'lesen' }, C_DataBase.abfrage(tab, abfrage)));\n\t}\n\n\t// items: Ausgabe des Postgres-Knotens (eine Zeile je Item; ohne Zeilen ein leeres Item; bei Fehler { error })\n\tergebnis(items, auftrag) {\n\t\tconst L = (items || []).filter(j => j && typeof j === 'object');\n\t\tconst fehlerFelder = ['error', 'message', 'description', 'stack', 'code', 'name', 'context', 'httpCode'];\n\t\tconst f = L.find(j => j.error !== undefined && Object.keys(j).every(k => fehlerFelder.includes(k)));\n\t\tif (f) {\n\t\t\t// Postgres-Knoten mit onError continueRegularOutput liefert { message, error: {…} }: Der Text der Datenbank (z. B. aus\n\t\t\t// raise exception) steht in message; error.description ist nur „Failed query: SELECT …“ (für Menschen unbrauchbar).\n\t\t\tconst e = f.error;\n\t\t\tconst text = (typeof f.message === 'string' && f.message) ||\n\t\t\t\t(e && typeof e === 'object' ? (e.message || e.description || JSON.stringify(e)) : String(e));\n\t\t\treturn { ok: false, zeilen: [], wert: null, fehler: String(text).slice(0, 500), status: 0, code: (e && typeof e === 'object' && e.code) || f.code ? String((e && typeof e === 'object' && e.code) || f.code) : null };\n\t\t}\n\t\tconst zeilen = L.filter(j => Object.keys(j).length);\n\t\tif (auftrag && auftrag.art === 'funktion' && !auftrag.zeilen) {\n\t\t\tconst w = zeilen.length ? zeilen[0].wert : null;\n\t\t\treturn { ok: true, zeilen: [], wert: w === undefined || w === '' ? null : w, status: 200 };\n\t\t}\n\t\treturn { ok: true, zeilen, wert: null, status: 200 };\n\t}\n\n\t// Wert für einen Parameter: Liste (C_DataBase.liste) → Array-Literal {…}, Objekt/Liste → JSON, true/false und Zahlen bleiben,\n\t// sonst Text. (Wahrheitswerte als Text 'true' nimmt nicht jeder Treiber für boolean-Parameter an, z. B. PGlite.)\n\tstatic wert(v) {\n\t\tif (v === null || v === undefined) return null;\n\t\tif (C_DataBase.istListe(v)) return '{' + v.__liste.map(x => x === null ? 'NULL' : '\"' + String(x).replace(/\\\\/g, '\\\\\\\\').replace(/\"/g, '\\\\\"') + '\"').join(',') + '}';\n\t\tif (typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v))) return v;\n\t\treturn typeof v === 'object' ? JSON.stringify(v) : String(v);\n\t}\n\n\t// Name von Tabelle, Spalte oder Funktion: nur einfache Bezeichner, in Anführungszeichen gesetzt\n\tstatic name(n) {\n\t\tif (!/^[a-z_][a-z0-9_]*$/.test(String(n))) throw new Error('C_DataBase_Postgre: ungültiger Name „' + n + '“');\n\t\treturn '\"' + n + '\"';\n\t}\n\n\t// Spalten aller Zeilen (bei einer Liste die Vereinigung, in der Reihenfolge des ersten Auftretens)\n\tstatic spaltenVon(body) {\n\t\tconst s = [];\n\t\tfor (const z of Array.isArray(body) ? body : [body || {}]) for (const k of Object.keys(z || {})) if (!s.includes(k)) s.push(k);\n\t\treturn s;\n\t}\n\n\t// Bedingungen (Form aus C_DataBase.abfrage) → SQL-Text mit AND; Werte hinten an params (Nummern $n laufen weiter).\n\t// Vergleiche ohne Typumwandlung: PostgreSQL leitet den Typ des Parameters aus der Spalte ab (wie PostgREST).\n\t// NULL erfüllt keinen Vergleich, auch nicht <> (wie PostgREST neq). praefix: z. B. 'z.' für die Tabelle in UPDATE … FROM.\n\tstatic bedingungen(wo, params, praefix) {\n\t\tconst N = s => (praefix || '') + C_DataBase_Postgre.name(s);\n\t\treturn wo.map(([spalte, vergleich, wert]) => {\n\t\t\tif (!C_DataBase.VERGLEICHE.includes(vergleich)) throw new Error('C_DataBase_Postgre: unbekannter Vergleich „' + vergleich + '“');\n\t\t\tif (vergleich === 'leer') return N(spalte) + ' IS NULL';\n\t\t\tif (vergleich === 'nicht leer') return N(spalte) + ' IS NOT NULL';\n\t\t\tparams.push(vergleich === 'in' ? JSON.stringify(wert) : wert);\n\t\t\treturn vergleich === 'in'\n\t\t\t\t? N(spalte) + '::text IN (SELECT json_array_elements_text($' + params.length + '::json))'\n\t\t\t\t: N(spalte) + ' ' + vergleich + ' $' + params.length;\n\t\t}).join(' AND ');\n\t}\n\n\t// Beschreibung → { sql, params } für den Postgres-Knoten\n\tstatic sql(op) {\n\t\tconst N = C_DataBase_Postgre.name;\n\t\tconst body = op.body || {};\n\t\tconst spalten = C_DataBase_Postgre.spaltenVon(body).map(N);\n\t\tconst zeile = 'json_populate_record(null::' + N(op.tab) + ', $1::json)';\n\t\t// neu/ersetzen nehmen auch eine Liste von Zeilen (json_populate_recordset)\n\t\tconst quelle = Array.isArray(body) ? 'json_populate_recordset(null::' + N(op.tab) + ', $1::json)' : zeile;\n\t\tswitch (op.art) {\n\t\t\tcase 'neu':\n\t\t\t\tif (!spalten.length) throw new Error('C_DataBase_Postgre: neue Zeile in ' + op.tab + ' ohne Spalten');\n\t\t\t\treturn { sql: 'INSERT INTO ' + N(op.tab) + ' (' + spalten.join(', ') + ') SELECT ' + spalten.join(', ') + ' FROM ' + quelle + (op.zurueck ? ' RETURNING *' : ''), params: [JSON.stringify(body)] };\n\t\t\tcase 'ersetzen': {\n\t\t\t\tif (!spalten.length) throw new Error('C_DataBase_Postgre: Zeile für ' + op.tab + ' ohne Spalten');\n\t\t\t\tconst k = (op.konflikt || []).map(N);\n\t\t\t\tif (!k.length) throw new Error('C_DataBase_Postgre: ersetzen ohne Konflikt-Spalte');\n\t\t\t\tconst rest = spalten.filter(x => !k.includes(x));\n\t\t\t\treturn {\n\t\t\t\t\tsql: 'INSERT INTO ' + N(op.tab) + ' (' + spalten.join(', ') + ') SELECT ' + spalten.join(', ') + ' FROM ' + quelle + ' ON CONFLICT (' + k.join(', ') + ') ' +\n\t\t\t\t\t\t(rest.length ? 'DO UPDATE SET ' + rest.map(x => x + ' = EXCLUDED.' + x).join(', ') : 'DO NOTHING'),\n\t\t\t\t\tparams: [JSON.stringify(body)]\n\t\t\t\t};\n\t\t\t}\n\t\t\tcase 'aendern':\n\t\t\tcase 'aendernViele': {\n\t\t\t\tif (!spalten.length) throw new Error('C_DataBase_Postgre: Änderung an ' + op.tab + ' ohne Spalten');\n\t\t\t\tconst wo = op.art === 'aendern'\n\t\t\t\t\t? 'z.' + N(op.pk) + '::text = $2'\n\t\t\t\t\t: 'z.' + N(op.pk) + '::text IN (SELECT json_array_elements_text($2::json))';\n\t\t\t\treturn {\n\t\t\t\t\tsql: 'UPDATE ' + N(op.tab) + ' AS z SET ' + spalten.map(s => s + ' = r.' + s).join(', ') + ' FROM ' + zeile + ' AS r WHERE ' + wo,\n\t\t\t\t\tparams: [JSON.stringify(body), op.art === 'aendern' ? op.id : JSON.stringify(op.ids)]\n\t\t\t\t};\n\t\t\t}\n\t\t\tcase 'aendernWo': {\n\t\t\t\tif (!spalten.length) throw new Error('C_DataBase_Postgre: Änderung an ' + op.tab + ' ohne Spalten');\n\t\t\t\tif (!(op.wo || []).length) throw new Error('C_DataBase_Postgre: aendernWo ohne Bedingung');\n\t\t\t\tconst params = [JSON.stringify(body)];\n\t\t\t\tconst wo = C_DataBase_Postgre.bedingungen(op.wo, params, 'z.');\n\t\t\t\treturn {\n\t\t\t\t\tsql: 'UPDATE ' + N(op.tab) + ' AS z SET ' + spalten.map(s => s + ' = r.' + s).join(', ') + ' FROM ' + zeile + ' AS r WHERE ' + wo + (op.zurueck ? ' RETURNING z.*' : ''),\n\t\t\t\t\tparams\n\t\t\t\t};\n\t\t\t}\n\t\t\tcase 'loeschen':\n\t\t\t\treturn { sql: 'DELETE FROM ' + N(op.tab) + ' WHERE ' + N(op.pk) + '::text = $1', params: [op.id] };\n\t\t\tcase 'funktion': {\n\t\t\t\t// Benannte Parameter wie bei PostgREST-rpc; Werte als Text, PostgreSQL wandelt sie in die Parametertypen der Funktion\n\t\t\t\t// Ergebnis: eine Zeile { wert } (einzelner Rückgabewert) bzw. die Zeilen der Funktion (optionen.zeilen)\n\t\t\t\tconst namen = Object.keys(body);\n\t\t\t\tconst aufruf = N(op.tab) + '(' + namen.map((p, i) => N(p) + ' := $' + (i + 1)).join(', ') + ')';\n\t\t\t\treturn {\n\t\t\t\t\tsql: op.zeilen ? 'SELECT * FROM ' + aufruf : 'SELECT ' + aufruf + ' AS wert',\n\t\t\t\t\tparams: namen.map(p => C_DataBase_Postgre.wert(body[p]))\n\t\t\t\t};\n\t\t\t}\n\t\t\tcase 'lesen': {\n\t\t\t\t// Bedingungen: siehe bedingungen(). op kommt aus lesen() (schon geprüft); Namen, Vergleich und Limit werden hier noch einmal geprüft.\n\t\t\t\tconst a = op;\n\t\t\t\tif (a.limit && !Number.isInteger(a.limit)) throw new Error('C_DataBase_Postgre: ungültiges Limit „' + a.limit + '“');\n\t\t\t\tconst params = [];\n\t\t\t\treturn {\n\t\t\t\t\tsql: 'SELECT ' + (a.spalten.length ? a.spalten.map(N).join(', ') : '*') + ' FROM ' + N(a.tab)\n\t\t\t\t\t\t+ (a.wo.length ? ' WHERE ' + C_DataBase_Postgre.bedingungen(a.wo, params, '') : '')\n\t\t\t\t\t\t+ (a.sortierung.length ? ' ORDER BY ' + a.sortierung.map(([spalte, richtung]) => N(spalte) + (richtung === 'desc' ? ' DESC' : ' ASC')).join(', ') : '')\n\t\t\t\t\t\t+ (a.limit ? ' LIMIT ' + a.limit : ''),\n\t\t\t\t\tparams\n\t\t\t\t};\n\t\t\t}\n\t\t\tdefault:\n\t\t\t\tthrow new Error('C_DataBase_Postgre: unbekannte Auftragsart „' + op.art + '“');\n\t\t}\n\t}\n}\n\nconst dataBase = new C_DataBase_Postgre();\n\n// ===== portal-api-anfrage-pruefen.js =====\n\n// Prüft Zugang und Rechte und bereitet die Schreibaufträge vor (über „dataBase“, siehe team/n8n/C_DataBase.js)\nlet b = $('Team-API').first().json.body || {};\nif (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { b = {}; } }\nconst D = $('Team-Daten laden').first().json || {};\nconst alle = (D.mitglieder || []).filter(m => m && m.mitglied_id);\nconst aufgaben = (D.aufgaben || []).filter(a => a && a.aufgabe_id);\nconst zeiten = (D.zeiten || []).filter(z => z && z.zeit_id);\nconst projekte = (D.projekte || []).filter(p => p && p.projekt_id);\nconst notizen = (D.notizen || []).filter(n => n && n.notiz_id);\nconst vorschlaege = (D.vorschlaege || []).filter(v => v && v.vorschlag_id);\nconst raus = (code, fehler) => [{ json: { weiter: 0, code, antwort: { ok: false, fehler } } }];\n// Schreibaufträge erzeugt das Objekt „dataBase“ (C_DataBase, eingesetzt von team/n8n/bauen.mjs)\nconst tok = String(b.token || '');\nconst ich = tok.length >= 20 ? alle.find(m => m.token === tok) : null;\nif (!ich || ich.status === 'gesperrt') return raus(401, 'Dein Zugang ist ungültig. Bitte frag Timo nach einem neuen Link.');\nconst aktion = String(b.aktion || '');\nconst jetzt = new Date().toISOString();\nconst txt = (v, n) => String(v ?? '').replace(/[\\u0000-\\u0008\\u000B-\\u001F]/g, '').trim().slice(0, n);\nconst istAdmin = ich.rolle === 'admin';\nconst istDozent = istAdmin || ich.rolle === 'dozent';\nconst rnd = n => { let s = ''; for (let i = 0; i < n; i++) s += Math.floor(Math.random() * 16).toString(16); return s; };\nconst neueId = p => p + '_' + Date.now().toString(36) + rnd(6);\nconst istAgent = ich.rolle === 'agent';\nconst ichKurz = { mitglied_id: ich.mitglied_id, name: ich.name, rolle: ich.rolle, status: ich.status };\nconst laden = () => [{ json: { weiter: 1, ich: ichKurz } }];\nconst schreiben = (ops, extra) => [{ json: { weiter: 2, ich: ichKurz, ops, ...extra } }];\nconst verlauf = (aufgabe_id, art, text) => dataBase.neu('team_aufgaben_verlauf', { aufgabe_id, autor: ich.mitglied_id, art, text: String(text).slice(0, 8000) });\nconst AGENT_DARF = ['aufgabe_speichern', 'kommentar', 'notiz_speichern', 'projekt_speichern', 'social_speichern', 'vorschlag_speichern'];\nconst telefonNorm = t => { let s = String(t || '').replace(/[^\\d+]/g, ''); if (s.startsWith('00')) s = '+' + s.slice(2); else if (s.startsWith('0')) s = '+49' + s.slice(1); return s.slice(0, 20); };\nconst d = b.daten || {};\nconst nameVon = id => (alle.find(m => m.mitglied_id === id) || {}).name || id || '';\n// Löschen geht in den Papierkorb: Datenbank-Funktion team_loeschen kopiert die Zeile (bei Aufgaben samt Verlauf) und löscht sie in einem Schritt\nconst inPapierkorb = (art, id) => dataBase.funktion('team_loeschen', { p_art: art, p_id: id, p_von: ich.mitglied_id });\n// Lesende Antworten ohne den großen Ladevorgang, über denselben Antwortknoten wie Fehler (Code 200)\nconst lesen = antwort => [{ json: { weiter: 0, code: 200, antwort: { ok: true, ...antwort } } }];\n// Gleichzeitiges Bearbeiten: Das Portal schickt mit, welchen Stand es geöffnet hatte. Weicht er ab, wird nicht still überschrieben.\nconst konflikt = (was, alt) => [{ json: { weiter: 0, code: 409, antwort: { ok: false, konflikt: true, geaendert: alt.geaendert || '', geaendert_von: nameVon(alt.geaendert_von),\n  fehler: was + ' wurde inzwischen ' + (alt.geaendert_von && alt.geaendert_von !== ich.mitglied_id ? 'von ' + nameVon(alt.geaendert_von) + ' ' : '') + 'geändert, während du sie offen hattest.' } } }];\nconst veraltet = alt => alt && d.stand && d.trotzdem !== true && String(d.stand) !== String(alt.geaendert || '');\nconst PK_TAGE = 30;\nconst papierkorb = (D.papierkorb || []).filter(e => e && e.eintrag_id);\n// Teilnehmer-Register\nconst tnListe = (D.teilnehmer || []).filter(t => t && t.tn_id);\nconst tnSpalten = (D.tn_spalten || []).filter(s => s && s.spalte_id).sort((a, b) => (Number(a.reihenfolge) || 50) - (Number(b.reihenfolge) || 50) || String(a.titel).localeCompare(String(b.titel)));\nconst TN_STATUS = ['interessent', 'aktiv', 'abgeschlossen', 'abgebrochen'];\nconst tnDatum = v => /^\\d{4}-\\d{2}-\\d{2}$/.test(String(v || '')) ? v : null;\nconst tnHaken = (tn, spalte, wert, datum) => dataBase.funktion('team_tn_haken', { p_tn: tn, p_spalte: spalte, p_wert: wert, p_datum: tnDatum(datum), p_von: ich.mitglied_id });\n\nif (aktion === 'laden') return laden();\nif (istAgent && !AGENT_DARF.includes(aktion)) return raus(403, 'Das dürfen Agenten nicht. Erlaubt: ' + AGENT_DARF.join(', ') + ', laden.');\nif (aktion === 'profil') {\n  const email = txt(d.email, 120).toLowerCase();\n  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(email)) return raus(400, 'Bitte gib eine gültige E-Mail-Adresse ein.');\n  const telefon = telefonNorm(d.telefon);\n  if (telefon && !/^\\+\\d{8,15}$/.test(telefon)) return raus(400, 'Bitte gib die Telefonnummer mit Vorwahl ein, z. B. +49 170 1234567.');\n  const row = { mitglied_id: ich.mitglied_id, email, telefon, whatsapp_ok: d.whatsapp_ok === true && !!telefon, status: 'aktiv', zuletzt_aktiv: jetzt };\n  if (ich.status !== 'aktiv') row.registriert = jetzt;\n  return schreiben([dataBase.aendern('team_mitglieder', 'mitglied_id', ich.mitglied_id, row)], { id: ich.mitglied_id });\n}\nif (ich.status !== 'aktiv') return raus(403, 'Bitte trag zuerst deine E-Mail-Adresse ein.');\n\nconst PROJEKTE = projekte.length ? projekte.map(p => p.name) : ['Sonstiges'];\nconst STATUS_A = ['Offen', 'Geplant', 'In Arbeit', 'Wartet', 'Wird getestet', 'Erledigt'];\nconst LABELS = ['', '🔥 Hohe Prio', '🐸 Eat the Frog', '💬 Zu besprechen', '🛑 Blockiert', 'wartet auf..', '🗂️ Zu klären', 'Übergabe an Kunden'];\nconst isoWoche = ds => { const t = new Date(ds + 'T12:00:00Z'); const wd = (t.getUTCDay() + 6) % 7; t.setUTCDate(t.getUTCDate() - wd + 3); const j = t.getUTCFullYear(); const e = new Date(Date.UTC(j, 0, 4)); const w = 1 + Math.round(((t - e) / 864e5 - 3 + ((e.getUTCDay() + 6) % 7)) / 7); return j + '-W' + String(w).padStart(2, '0'); };\nconst mitgliedDa = id => alle.some(m => m.mitglied_id === id);\nconst VBEREICHE = ['Übersicht', 'Aufgaben', 'Projekte', 'Arbeitszeit', 'Notizen', 'Social Media', 'Kurs & Teilnehmer', 'Systeme', 'Webseite', 'Team', 'Assistent', 'Sonstiges'];\nconst VSTATUS = ['neu', 'geplant', 'in Arbeit', 'umgesetzt', 'abgelehnt'];\n\n// Überstundenkonto: gemeinsame Logik (Portal und Monatsende-Workflow)\n// m: Mitglied {mitglied_id, vertrag_std, startguthaben_min, abrechnung_ab}\n// Z: alle Zeiteinträge, R: Abrechnungen, bisYm: letzter Monat 'YYYY-MM'\nfunction zeitkontoRechnen(m, Z, R, bisYm) {\n  const ymNext = ym => { let [y, mm] = ym.split('-').map(Number); mm++; if (mm > 12) { mm = 1; y++; } return y + '-' + String(mm).padStart(2, '0'); };\n  const sum = arr => arr.reduce((s, z) => s + (Number(z.minuten) || 0), 0);\n  const soll = Math.round((Number(m.vertrag_std) || 0) * 60);\n  const ab = /^\\d{4}-\\d{2}-\\d{2}$/.test(String(m.abrechnung_ab || '')) ? m.abrechnung_ab : '2026-10-05';\n  const meine = (Z || []).filter(z => z.mitglied_id === m.mitglied_id && /^\\d{4}-\\d{2}-\\d{2}$/.test(String(z.datum || '')));\n  const vorher = sum(meine.filter(z => z.datum < ab));\n  const start = (Number(m.startguthaben_min) || 0) + vorher;\n  let konto = start;\n  const monate = [];\n  for (let ym = ab.slice(0, 7); ym <= bisYm; ym = ymNext(ym)) {\n    const E = meine.filter(z => z.datum >= ab && z.datum.slice(0, 7) === ym);\n    const W = sum(E);\n    const r = (R || []).find(x => x.mitglied_id === m.mitglied_id && x.monat === ym);\n    const vor = konto;\n    let aus, nach;\n    if (r) { aus = Number(r.ausgezahlt_min) || 0; nach = Number(r.konto_nachher_min) || 0; }\n    else { aus = soll ? Math.min(soll, W + vor) : W; nach = vor + W - aus; }\n    monate.push({ monat: ym, soll: r ? Number(r.soll_min) || soll : soll, gearbeitet: W, ausgezahlt: aus, konto_vorher: vor, konto_nachher: nach,\n      abgeschlossen: !!r, eintraege: E.length, offen: E.filter(z => z.status !== 'freigegeben').length });\n    konto = nach;\n  }\n  return { soll, ab, start, vorher, monate };\n}\n\nswitch (aktion) {\n  case 'aufgabe_speichern': {\n    const titel = txt(d.titel, 160);\n    if (titel.length < 3) return raus(400, 'Bitte gib der Aufgabe einen Titel.');\n    const alt = d.aufgabe_id ? aufgaben.find(a => a.aufgabe_id === d.aufgabe_id) : null;\n    if (d.aufgabe_id && !alt) return raus(404, 'Diese Aufgabe gibt es nicht mehr.');\n    if (veraltet(alt)) return konflikt('Diese Aufgabe', alt);\n    // Bearbeiter (Vorschlag Kurt, Entscheidung 21.11.2026): Liste gleichberechtigter Personen. „verantwortlich“ bleibt als\n    // Einzelfeld für alte Programme und Auswertungen und ist immer eine Person aus der Liste (Datenbank-Trigger hält beides synchron).\n    // Alte Programme schicken nur „verantwortlich“: Dann wird die bisherige Person in der Liste ersetzt, die übrigen bleiben.\n    const listeAlt = alt ? (Array.isArray(alt.bearbeiter) && alt.bearbeiter.length ? alt.bearbeiter : (alt.verantwortlich ? [alt.verantwortlich] : [])) : [];\n    let bearbeiter;\n    if (Array.isArray(d.bearbeiter)) bearbeiter = [...new Set(d.bearbeiter.map(String).filter(mitgliedDa))].slice(0, 12);\n    else if (mitgliedDa(d.verantwortlich) && (!alt || alt.verantwortlich !== d.verantwortlich)) bearbeiter = [d.verantwortlich, ...listeAlt.filter(x => x !== d.verantwortlich && (!alt || x !== alt.verantwortlich))];\n    else bearbeiter = listeAlt;\n    if (!bearbeiter.length) bearbeiter = listeAlt.length ? listeAlt : [ich.mitglied_id];\n    const verantwortlich = alt && bearbeiter.includes(alt.verantwortlich) ? alt.verantwortlich : bearbeiter[0];\n    let status = STATUS_A.includes(d.status) ? d.status : (alt ? alt.status : 'Offen');\n    if (istAgent && status === 'Erledigt') status = 'Wird getestet';\n    const deadline = /^\\d{4}-\\d{2}-\\d{2}$/.test(String(d.deadline || '')) ? d.deadline : (alt && d.deadline === undefined ? (alt.deadline || '') : '');\n    // Priorität 1–10, 1 = am wichtigsten (Entscheidung 21.11.2026). Das neue Portal und team.py schicken „skala: 10“.\n    // Ohne skala kommt die Angabe von einem alten Programm (Skala 1–3): 1 → 1, 2 → 5, 3 → 8. Steht an der Aufgabe schon ein Wert\n    // der neuen Skala (> 3), bleibt er, denn das alte Programm kann ihn nicht anzeigen und würde ihn sonst verstellen.\n    const PRIO_ALT = { 1: 1, 2: 5, 3: 8 };\n    const prioWunsch = Math.round(Number(d.prio));\n    let prio = alt ? (Number(alt.prio) || 5) : 5;\n    if (Number(d.skala) === 10) { if (prioWunsch >= 1 && prioWunsch <= 10) prio = prioWunsch; }\n    else if (PRIO_ALT[prioWunsch] && !(alt && Number(alt.prio) > 3)) prio = PRIO_ALT[prioWunsch];\n    const row = {\n      aufgabe_id: alt ? alt.aufgabe_id : neueId('a'), titel, beschreibung: d.beschreibung === undefined && alt ? (alt.beschreibung || '') : txt(d.beschreibung, 20000), status, prio,\n      label: LABELS.includes(d.label) ? d.label : (alt && d.label === undefined ? (alt.label || '') : ''),\n      projekt: PROJEKTE.includes(d.projekt) ? d.projekt : (alt ? (alt.projekt || 'Sonstiges') : 'Sonstiges'),\n      verantwortlich, bearbeiter, deadline, geaendert: jetzt\n    };\n    if (typeof d.agent_geeignet === 'boolean') row.agent_geeignet = d.agent_geeignet;\n    if (!alt) { row.erstellt = jetzt; row.erstellt_von = ich.mitglied_id; }\n    if (status === 'Erledigt' && (!alt || alt.status !== 'Erledigt')) row.erledigt_am = jetzt;\n    // WhatsApp über den bestehenden Knoten (eine Nachricht): an die erste neu hinzugekommene Person mit Einwilligung.\n    // Alle neu Hinzugekommenen landen zusätzlich über den Datenbank-Trigger in der Warteschlange und sehen die Aufgabe im Portal.\n    const neuDabei = bearbeiter.filter(x => !listeAlt.includes(x) && x !== ich.mitglied_id);\n    const empf = neuDabei.map(id => alle.find(m => m.mitglied_id === id) || {})\n      .find(m => m.typ !== 'agent' && m.whatsapp_ok === true && /^\\+\\d{8,15}$/.test(m.telefon || '')) || {};\n    const benachrichtigen = !!empf.mitglied_id;\n    const dl = deadline ? deadline.split('-').reverse().join('.') : 'keine';\n    const name = id => (alle.find(m => m.mitglied_id === id) || {}).name || id;\n    const ops = [alt ? dataBase.aendern('team_aufgaben', 'aufgabe_id', alt.aufgabe_id, row) : dataBase.neu('team_aufgaben', row)];\n    const andere = bearbeiter.filter(x => x !== ich.mitglied_id);\n    if (!alt) ops.push(verlauf(row.aufgabe_id, 'status', 'Angelegt' + (andere.length ? ', Bearbeiter: ' + bearbeiter.map(name).join(', ') : '')));\n    else {\n      if (alt.status !== status) ops.push(verlauf(row.aufgabe_id, 'status', 'Status: ' + (alt.status || '–') + ' → ' + status));\n      const dazu = bearbeiter.filter(x => !listeAlt.includes(x)), weg = listeAlt.filter(x => !bearbeiter.includes(x));\n      if (dazu.length || weg.length) ops.push(verlauf(row.aufgabe_id, 'status', 'Bearbeiter: ' + dazu.map(x => '+ ' + name(x)).concat(weg.map(x => '− ' + name(x))).join(', ')));\n    }\n    const notiz = txt(d.kommentar, 8000);\n    if (notiz) ops.push(verlauf(row.aufgabe_id, istAgent ? 'bericht' : 'kommentar', notiz));\n    return schreiben(ops, { id: row.aufgabe_id, benachrichtigen,\n      nachricht: { an: String(empf.telefon || '').replace('+', ''), name: empf.name || '', titel, prio: String(prio), deadline: dl, von: ich.name } });\n  }\n  case 'aufgabe_loeschen': {\n    const alt = aufgaben.find(a => a.aufgabe_id === d.aufgabe_id);\n    if (!alt) return raus(404, 'Diese Aufgabe gibt es nicht mehr.');\n    if (!istAdmin && alt.erstellt_von !== ich.mitglied_id) return raus(403, 'Löschen kann nur, wer die Aufgabe angelegt hat, oder Timo. Setz sie sonst auf „Erledigt“.');\n    return schreiben([inPapierkorb('aufgabe', alt.aufgabe_id)], { id: alt.aufgabe_id });\n  }\n  case 'kommentar': {\n    const alt = aufgaben.find(a => a.aufgabe_id === d.aufgabe_id);\n    if (!alt) return raus(404, 'Diese Aufgabe gibt es nicht mehr.');\n    const text = txt(d.text, 8000);\n    if (text.length < 2) return raus(400, 'Bitte schreib einen Kommentar.');\n    const art = istAgent ? 'bericht' : 'kommentar';\n    return schreiben([verlauf(alt.aufgabe_id, art, text), dataBase.aendern('team_aufgaben', 'aufgabe_id', alt.aufgabe_id, { geaendert: jetzt })], { id: alt.aufgabe_id });\n  }\n  case 'community_antwort': {\n    if (!istDozent) return raus(403, 'Community-Fragen beantworten Timo, Kurt und Murat.');\n    const f = (D.community || []).find(c => c.eintrag_id === d.eintrag_id && (c.art === 'frage' || c.art === 'nachricht'));\n    if (!f) return raus(404, 'Diesen Beitrag gibt es nicht mehr.');\n    const text = txt(d.text, 4000);\n    if (text.length < 2) return raus(400, 'Bitte schreib eine Antwort.');\n    const row = { eintrag_id: 'c_' + Date.now().toString(36) + rnd(6), art: 'antwort', frage_id: f.eintrag_id, modul: f.modul, autor_typ: 'dozent', autor_id: ich.mitglied_id,\n      name: ich.name + ' (Dozent)', text, status: f.art === 'nachricht' ? 'privat' : 'sichtbar' };\n    return schreiben([dataBase.neu('kurs_community', row), dataBase.aendern('kurs_community', 'eintrag_id', f.eintrag_id, { erledigt: true })], { id: row.eintrag_id });\n  }\n  case 'community_status': {\n    if (!istDozent) return raus(403, 'Die Community verwalten Timo, Kurt und Murat.');\n    const c = (D.community || []).find(x => x.eintrag_id === d.eintrag_id);\n    if (!c) return raus(404, 'Diesen Beitrag gibt es nicht mehr.');\n    const row = {};\n    if (typeof d.erledigt === 'boolean') row.erledigt = d.erledigt;\n    if (['sichtbar', 'versteckt'].includes(d.status) && c.status !== 'privat') row.status = d.status;\n    if (!Object.keys(row).length) return raus(400, 'Nichts zu ändern.');\n    return schreiben([dataBase.aendern('kurs_community', 'eintrag_id', c.eintrag_id, row)], { id: c.eintrag_id });\n  }\n  case 'social_speichern': {\n    const thema = txt(d.thema, 160);\n    if (thema.length < 3) return raus(400, 'Bitte gib dem Beitrag ein Thema.');\n    const KAN = ['LinkedIn', 'Instagram', 'Facebook', 'YouTube', 'TikTok', 'Newsletter', 'Webseite / Blog', 'Sonstiges'];\n    const ST = ['Idee', 'In Arbeit', 'Zur Freigabe', 'Geplant', 'Veröffentlicht'];\n    const altP = /^p_[\\w]+$/.test(d.post_id || '') ? d.post_id : '';\n    const row = { post_id: altP || neueId('p'), thema, text: txt(d.text, 4000),\n      datum: /^\\d{4}-\\d{2}-\\d{2}$/.test(String(d.datum || '')) ? d.datum : '', kanal: KAN.includes(d.kanal) ? d.kanal : 'Sonstiges',\n      status: ST.includes(d.status) ? d.status : 'Idee', verantwortlich: mitgliedDa(d.verantwortlich) ? d.verantwortlich : ich.mitglied_id,\n      link: /^https?:\\/\\//.test(String(d.link || '')) ? txt(d.link, 400) : '', geaendert: jetzt };\n    if (istAgent && ['Geplant', 'Veröffentlicht'].includes(row.status)) row.status = 'Zur Freigabe';\n    return schreiben([altP ? dataBase.aendern('team_social', 'post_id', altP, row) : dataBase.neu('team_social', row)], { id: row.post_id });\n  }\n  case 'social_loeschen':\n    if (!/^p_[\\w]+$/.test(d.post_id || '')) return raus(400, 'Unbekannter Beitrag.');\n    return schreiben([inPapierkorb('social', d.post_id)], { id: d.post_id });\n  case 'system_speichern': {\n    if (!istDozent) return raus(403, 'Systeme pflegen Timo, Kurt und Murat.');\n    const name = txt(d.name, 120);\n    if (name.length < 3) return raus(400, 'Bitte gib dem System einen Namen.');\n    const altS = /^s_[\\w]+$/.test(d.system_id || '') ? d.system_id : '';\n    const row = { system_id: altS || neueId('s'), name, beschreibung: txt(d.beschreibung, 1500),\n      bereich: txt(d.bereich, 40) || 'Intern', status: ['läuft', 'im Bau', 'geplant', 'pausiert'].includes(d.status) ? d.status : 'geplant',\n      werkzeug: txt(d.werkzeug, 120), link: /^https?:\\/\\//.test(String(d.link || '')) ? txt(d.link, 400) : '',\n      verantwortlich: mitgliedDa(d.verantwortlich) ? d.verantwortlich : ich.mitglied_id, geaendert: jetzt };\n    return schreiben([altS ? dataBase.aendern('team_systeme', 'system_id', altS, row) : dataBase.neu('team_systeme', row)], { id: row.system_id });\n  }\n  case 'system_loeschen':\n    if (!istDozent) return raus(403, 'Systeme pflegen Timo, Kurt und Murat.');\n    if (!/^s_[\\w]+$/.test(d.system_id || '')) return raus(400, 'Unbekanntes System.');\n    return schreiben([inPapierkorb('system', d.system_id)], { id: d.system_id });\n  case 'zeit_speichern': {\n    const datum = String(d.datum || '');\n    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(datum)) return raus(400, 'Bitte wähle ein Datum.');\n    const zuMin = t => /^\\d{2}:\\d{2}$/.test(String(t || '')) ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) : null;\n    const v = zuMin(d.von), bi = zuMin(d.bis);\n    if (v === null || bi === null) return raus(400, 'Bitte gib Beginn und Ende als Uhrzeit ein.');\n    const pause = Math.max(0, Math.min(480, Math.round(Number(d.pause_min) || 0)));\n    const minuten = bi - v - pause;\n    if (minuten <= 0) return raus(400, 'Das Ende muss nach dem Beginn liegen (abzüglich Pause).');\n    if (minuten > 720) return raus(400, 'Mehr als 12 Stunden an einem Tag? Bitte prüf die Uhrzeiten.');\n    const alt = d.zeit_id ? zeiten.find(z => z.zeit_id === d.zeit_id) : null;\n    if (d.zeit_id && !alt) return raus(404, 'Diesen Eintrag gibt es nicht mehr.');\n    if (alt && alt.mitglied_id !== ich.mitglied_id && !istAdmin) return raus(403, 'Das ist nicht dein Eintrag.');\n    if (alt && alt.status === 'freigegeben' && !istAdmin) return raus(403, 'Dieser Eintrag ist schon freigegeben und kann nicht mehr geändert werden.');\n    const tagX = new Date(datum + 'T12:00:00Z');\n    if (tagX - Date.now() > 2 * 864e5) return raus(400, 'Zeiten für die Zukunft kannst du noch nicht eintragen.');\n    const taetigkeit = txt(d.taetigkeit, 500);\n    if (taetigkeit.length < 3) return raus(400, 'Schreib kurz dazu, was du gemacht hast.');\n    // Mehrere Aufgaben je Eintrag (Vorschlag Lillien, Entscheidung 21.11.2026): Liste aufgaben_ids, die Zeit zählt einmal.\n    // aufgabe_id bleibt die erste Aufgabe. Alte Programme schicken nur aufgabe_id; dann hält der Datenbank-Trigger die Liste passend.\n    const neueListe = Array.isArray(d.aufgaben_ids);\n    const wunschIds = neueListe ? d.aufgaben_ids.map(String) : [String(d.aufgabe_id || '')];\n    const aufgListe = [...new Set(wunschIds)].map(id => aufgaben.find(a => a.aufgabe_id === id)).filter(Boolean).slice(0, 10);\n    const aufgabe = aufgListe[0];\n    const row = { zeit_id: alt ? alt.zeit_id : neueId('z'), mitglied_id: alt ? alt.mitglied_id : ich.mitglied_id, datum, von: d.von, bis: d.bis,\n      pause_min: pause, minuten, taetigkeit, aufgabe_id: aufgabe ? aufgabe.aufgabe_id : '', projekt: PROJEKTE.includes(d.projekt) ? d.projekt : (aufgabe ? aufgabe.projekt : 'Sonstiges'),\n      kw: isoWoche(datum), status: alt && alt.status === 'eingereicht' ? 'eingereicht' : 'offen', geaendert: jetzt };\n    if (neueListe) row.aufgaben_ids = aufgListe.map(a => a.aufgabe_id);\n    return schreiben([alt ? dataBase.aendern('team_zeiten', 'zeit_id', alt.zeit_id, row) : dataBase.neu('team_zeiten', row)], { id: row.zeit_id });\n  }\n  case 'zeit_loeschen': {\n    const alt = zeiten.find(z => z.zeit_id === d.zeit_id);\n    if (!alt) return raus(404, 'Diesen Eintrag gibt es nicht mehr.');\n    if (alt.mitglied_id !== ich.mitglied_id && !istAdmin) return raus(403, 'Das ist nicht dein Eintrag.');\n    if (alt.status === 'freigegeben' && !istAdmin) return raus(403, 'Freigegebene Einträge können nicht gelöscht werden.');\n    return schreiben([inPapierkorb('zeit', alt.zeit_id)], { id: alt.zeit_id });\n  }\n  case 'woche_einreichen': {\n    const kw = String(d.kw || '');\n    const ids = zeiten.filter(z => z.mitglied_id === ich.mitglied_id && z.kw === kw && (z.status === 'offen' || z.status === 'abgelehnt')).map(z => z.zeit_id);\n    if (!ids.length) return raus(400, 'In dieser Woche gibt es nichts mehr einzureichen.');\n    return schreiben([dataBase.aendernViele('team_zeiten', 'zeit_id', ids, { status: 'eingereicht', eingereicht_am: jetzt, geaendert: jetzt })], { id: kw });\n  }\n  case 'zeiten_pruefen': {\n    if (!istAdmin) return raus(403, 'Arbeitszeiten gibt Timo frei.');\n    const ent = d.entscheidung === 'freigegeben' ? 'freigegeben' : d.entscheidung === 'abgelehnt' ? 'abgelehnt' : '';\n    if (!ent) return raus(400, 'Bitte wähle Freigeben oder Zurückgeben.');\n    const ids = zeiten.filter(z => z.mitglied_id === d.mitglied_id && z.kw === d.kw && z.status !== 'freigegeben').map(z => z.zeit_id);\n    if (!ids.length) return raus(400, 'Für diese Woche ist nichts offen.');\n    return schreiben([dataBase.aendernViele('team_zeiten', 'zeit_id', ids, { status: ent, freigegeben_von: ich.mitglied_id, freigegeben_am: jetzt, kommentar: txt(d.kommentar, 500), geaendert: jetzt })], { id: d.kw });\n  }\n  case 'projekt_speichern': {\n    const name = txt(d.name, 60);\n    if (name.length < 2) return raus(400, 'Bitte gib dem Projekt einen Namen.');\n    const alt = d.projekt_id ? projekte.find(p => p.projekt_id === d.projekt_id) : null;\n    if (d.projekt_id && !alt) return raus(404, 'Dieses Projekt gibt es nicht mehr.');\n    if (alt && !istDozent && alt.verantwortlich !== ich.mitglied_id) return raus(403, 'Bearbeiten können die zuständige Person, Timo, Kurt und Murat.');\n    const doppelt = projekte.find(p => p.name.toLowerCase() === name.toLowerCase() && (!alt || p.projekt_id !== alt.projekt_id));\n    if (doppelt) return raus(400, 'Ein Projekt mit diesem Namen gibt es schon.');\n    if (alt && alt.name !== name) {\n      const benutzt = aufgaben.some(a => a.projekt === alt.name) || zeiten.some(z => z.projekt === alt.name) || notizen.some(n => n.projekt === alt.name);\n      if (benutzt) return raus(400, 'Der Name wird schon in Aufgaben, Zeiten oder Notizen verwendet und kann deshalb nicht mehr geändert werden. Beschreibung, Status und Farbe kannst du ändern.');\n    }\n    // Links: nur http(s), keine Zugangsdaten in der Adresse\n    let links = null;\n    if (Array.isArray(d.links)) {\n      links = d.links.slice(0, 40).map(l => ({ titel: txt(l && l.titel, 80), url: txt(l && l.url, 500) })).filter(l => l.url);\n      const schlecht = links.find(l => !/^https?:\\/\\/\\S+$/i.test(l.url));\n      if (schlecht) return raus(400, 'Dieser Link ist keine gültige Adresse (muss mit https:// beginnen): ' + schlecht.url.slice(0, 60));\n      if (links.some(l => /[?&#](token|key|apikey|api_key|access_token|password|passwort|pass|pwd|secret|sig|signature|auth)=/i.test(l.url) || /\\/\\/[^\\/@\\s]+:[^\\/@\\s]*@/.test(l.url)))\n        return raus(400, 'Ein Link enthält Zugangsdaten (Passwort, Token oder Schlüssel). Bitte nur die reine Adresse eintragen, Zugangsdaten gehören in den Passwort-Manager.');\n      links = links.map(l => ({ titel: l.titel || l.url.replace(/^https?:\\/\\//i, '').split('/')[0], url: l.url }));\n    }\n    const row = { projekt_id: alt ? alt.projekt_id : neueId('j'), name, beschreibung: txt(d.beschreibung, 2000),\n      status: ['aktiv', 'geplant', 'pausiert', 'abgeschlossen'].includes(d.status) ? d.status : 'aktiv',\n      farbe: /^#[0-9a-fA-F]{6}$/.test(String(d.farbe || '')) ? d.farbe : '#7B3FE4',\n      verantwortlich: mitgliedDa(d.verantwortlich) ? d.verantwortlich : ich.mitglied_id,\n      reihenfolge: alt ? (Number(alt.reihenfolge) || 50) : 50, geaendert: jetzt };\n    if (links) row.links = links;\n    return schreiben([alt ? dataBase.aendern('team_projekte', 'projekt_id', alt.projekt_id, row) : dataBase.neu('team_projekte', row)], { id: row.projekt_id });\n  }\n  case 'projekt_loeschen': {\n    if (!istAdmin) return raus(403, 'Projekte löscht Timo. Setz es sonst auf „abgeschlossen“.');\n    const alt = projekte.find(p => p.projekt_id === d.projekt_id);\n    if (!alt) return raus(404, 'Dieses Projekt gibt es nicht mehr.');\n    const benutzt = aufgaben.some(a => a.projekt === alt.name) || zeiten.some(z => z.projekt === alt.name) || notizen.some(n => n.projekt === alt.name);\n    if (benutzt) return raus(400, 'Das Projekt wird noch in Aufgaben, Zeiten oder Notizen verwendet. Setz es auf „abgeschlossen“.');\n    return schreiben([dataBase.loeschen('team_projekte', 'projekt_id', alt.projekt_id)], { id: alt.projekt_id });\n  }\n  case 'notiz_speichern': {\n    const titel = txt(d.titel, 160);\n    if (titel.length < 2) return raus(400, 'Bitte gib der Notiz einen Titel.');\n    const alt = d.notiz_id ? notizen.find(n => n.notiz_id === d.notiz_id) : null;\n    if (d.notiz_id && !alt) return raus(404, 'Diese Notiz gibt es nicht mehr.');\n    if (veraltet(alt)) return konflikt('Diese Notiz', alt);\n    const doppelt = notizen.find(n => n.titel.toLowerCase() === titel.toLowerCase() && (!alt || n.notiz_id !== alt.notiz_id));\n    if (doppelt) return raus(400, 'Eine Notiz mit diesem Titel gibt es schon. Titel müssen eindeutig sein, damit Links [[Titel]] funktionieren.');\n    const row = { notiz_id: alt ? alt.notiz_id : neueId('n'), titel, inhalt: txt(d.inhalt, 50000),\n      projekt: PROJEKTE.includes(d.projekt) ? d.projekt : '', geaendert_von: ich.mitglied_id, geaendert: jetzt };\n    if (!alt) { row.autor = ich.mitglied_id; row.erstellt = jetzt; }\n    return schreiben([alt ? dataBase.aendern('team_notizen', 'notiz_id', alt.notiz_id, row) : dataBase.neu('team_notizen', row)], { id: row.notiz_id });\n  }\n  case 'notiz_loeschen': {\n    const alt = notizen.find(n => n.notiz_id === d.notiz_id);\n    if (!alt) return raus(404, 'Diese Notiz gibt es nicht mehr.');\n    if (!istAdmin && alt.autor !== ich.mitglied_id) return raus(403, 'Löschen kann nur, wer die Notiz angelegt hat, oder Timo.');\n    return schreiben([inPapierkorb('notiz', alt.notiz_id)], { id: alt.notiz_id });\n  }\n  case 'vertrag_speichern': {\n    const mid = d.mitglied_id || ich.mitglied_id;\n    const p = alle.find(m => m.mitglied_id === mid);\n    if (!p || p.typ === 'agent') return raus(404, 'Diese Person gibt es nicht.');\n    if (mid !== ich.mitglied_id && !istAdmin) return raus(403, 'Den Vertrag kann nur die Person selbst oder Timo ändern.');\n    const std = Number(d.vertrag_std);\n    if (!(std >= 0 && std <= 250)) return raus(400, 'Bitte gib die Stunden pro Monat als Zahl zwischen 0 und 250 ein.');\n    const sg = Number(d.startguthaben_std) || 0;\n    if (sg < 0 || sg > 2000) return raus(400, 'Das Guthaben muss zwischen 0 und 2000 Stunden liegen.');\n    const ab = /^\\d{4}-\\d{2}-\\d{2}$/.test(String(d.abrechnung_ab || '')) ? d.abrechnung_ab : '2026-10-05';\n    return schreiben([dataBase.aendern('team_mitglieder', 'mitglied_id', mid, { vertrag_std: Math.round(std * 100) / 100, startguthaben_min: Math.round(sg * 60), abrechnung_ab: ab })], { id: mid });\n  }\n  case 'monat_abschliessen': {\n    if (!istAdmin) return raus(403, 'Monate schließt Timo ab.');\n    const p = alle.find(m => m.mitglied_id === d.mitglied_id);\n    if (!p || !(Number(p.vertrag_std) > 0)) return raus(400, 'Für diese Person ist noch kein Vertrag eingetragen.');\n    const monat = String(d.monat || '');\n    const dieser = new Date().toISOString().slice(0, 7);\n    if (!/^\\d{4}-\\d{2}$/.test(monat) || monat >= dieser) return raus(400, 'Abschließen geht erst, wenn der Monat vorbei ist.');\n    const R = (D.abrechnung || []);\n    if (R.some(r => r.mitglied_id === p.mitglied_id && r.monat === monat)) return raus(400, 'Dieser Monat ist schon abgeschlossen.');\n    const offen = zeiten.filter(z => z.mitglied_id === p.mitglied_id && String(z.datum).slice(0, 7) === monat && z.status !== 'freigegeben');\n    if (offen.length) return raus(400, 'Es sind noch ' + offen.length + ' Einträge in diesem Monat nicht freigegeben.');\n    const rr = zeitkontoRechnen(p, zeiten, R, monat);\n    const mo = rr.monate.find(x => x.monat === monat);\n    if (!mo) return raus(400, 'Dieser Monat liegt vor dem Abrechnungsbeginn.');\n    const row = { abrechnung_id: p.mitglied_id + '_' + monat, mitglied_id: p.mitglied_id, monat, soll_min: mo.soll, gearbeitet_min: mo.gearbeitet, ausgezahlt_min: mo.ausgezahlt,\n      konto_vorher_min: mo.konto_vorher, konto_nachher_min: mo.konto_nachher, eintraege: mo.eintraege, erstellt: jetzt, erstellt_von: ich.mitglied_id };\n    return schreiben([dataBase.neu('team_abrechnung', row)], { id: row.abrechnung_id });\n  }\n  case 'monat_aufheben': {\n    if (!istAdmin) return raus(403, 'Monatsabschlüsse verwaltet Timo.');\n    const id = String(d.mitglied_id || '') + '_' + String(d.monat || '');\n    if (!(D.abrechnung || []).some(r => r.abrechnung_id === id)) return raus(404, 'Diesen Abschluss gibt es nicht.');\n    return schreiben([dataBase.loeschen('team_abrechnung', 'abrechnung_id', id)], { id });\n  }\n  case 'vorschlag_speichern': {\n    const titel = txt(d.titel, 160);\n    if (titel.length < 3) return raus(400, 'Bitte gib dem Vorschlag einen kurzen Titel.');\n    const alt = d.vorschlag_id ? vorschlaege.find(v => v.vorschlag_id === d.vorschlag_id) : null;\n    if (d.vorschlag_id && !alt) return raus(404, 'Diesen Vorschlag gibt es nicht mehr.');\n    if (alt && !istAdmin && !(alt.autor === ich.mitglied_id && alt.status === 'neu')) return raus(403, 'Ändern kann nur, wer den Vorschlag geschrieben hat (solange er neu ist), oder Timo.');\n    const row = { titel, text: txt(d.text, 8000), bereich: VBEREICHE.includes(d.bereich) ? d.bereich : 'Sonstiges', geaendert: jetzt };\n    if (istAdmin) {\n      if (VSTATUS.includes(d.status)) row.status = d.status;\n      if (d.antwort !== undefined) row.antwort = txt(d.antwort, 4000);\n      if (alt && ((row.antwort !== undefined && row.antwort !== (alt.antwort || '')) || (row.status && row.status !== alt.status))) row.antwort_von = ich.mitglied_id;\n      if (d.aufgabe_id !== undefined) row.aufgabe_id = txt(d.aufgabe_id, 80);\n    }\n    if (!alt) { row.vorschlag_id = neueId('v'); row.autor = ich.mitglied_id; row.erstellt = jetzt; row.stimmen = [ich.mitglied_id]; if (!row.status) row.status = 'neu'; }\n    return schreiben([alt ? dataBase.aendern('team_vorschlaege', 'vorschlag_id', alt.vorschlag_id, row) : dataBase.neu('team_vorschlaege', row)], { id: alt ? alt.vorschlag_id : row.vorschlag_id });\n  }\n  case 'vorschlag_stimme': {\n    const alt = vorschlaege.find(v => v.vorschlag_id === d.vorschlag_id);\n    if (!alt) return raus(404, 'Diesen Vorschlag gibt es nicht mehr.');\n    const st = Array.isArray(alt.stimmen) ? alt.stimmen.filter(x => typeof x === 'string') : [];\n    const i = st.indexOf(ich.mitglied_id);\n    if (i >= 0) st.splice(i, 1); else st.push(ich.mitglied_id);\n    return schreiben([dataBase.aendern('team_vorschlaege', 'vorschlag_id', alt.vorschlag_id, { stimmen: st })], { id: alt.vorschlag_id });\n  }\n  case 'vorschlag_loeschen': {\n    const alt = vorschlaege.find(v => v.vorschlag_id === d.vorschlag_id);\n    if (!alt) return raus(404, 'Diesen Vorschlag gibt es nicht mehr.');\n    if (!istAdmin && !(alt.autor === ich.mitglied_id && alt.status === 'neu')) return raus(403, 'Löschen kann nur, wer den Vorschlag geschrieben hat (solange er neu ist), oder Timo.');\n    return schreiben([inPapierkorb('vorschlag', alt.vorschlag_id)], { id: alt.vorschlag_id });\n  }\n  case 'papierkorb': {\n    // Timo sieht alles, alle anderen nur, was sie selbst gelöscht haben\n    const ART = { aufgabe: 'Aufgabe', notiz: 'Notiz', vorschlag: 'Vorschlag', social: 'Social-Beitrag', system: 'System', zeit: 'Zeiteintrag', teilnehmer: 'Teilnehmer' };\n    const sicht = papierkorb.filter(e => istAdmin || e.geloescht_von === ich.mitglied_id);\n    return lesen({ tage: PK_TAGE, eintraege: sicht.map(e => {\n      const z = e.daten || {};\n      const text = String(z.inhalt || z.beschreibung || z.text || z.notiz || '');\n      const bis = e.geloescht_am ? new Date(new Date(e.geloescht_am).getTime() + PK_TAGE * 864e5).toISOString() : '';\n      return { eintrag_id: e.eintrag_id, art: e.art, art_name: ART[e.art] || e.art, objekt_id: e.objekt_id, titel: e.titel || '', projekt: z.projekt || '',\n        vorschau: text.slice(0, 400), zeichen: text.length, kommentare: Array.isArray(z._verlauf) ? z._verlauf.length : 0,\n        geloescht_von: e.geloescht_von, geloescht_von_name: nameVon(e.geloescht_von), geloescht_am: e.geloescht_am, endgueltig_ab: bis };\n    }) });\n  }\n  case 'papierkorb_wiederherstellen': {\n    const e = papierkorb.find(x => x.eintrag_id === d.eintrag_id);\n    if (!e) return raus(404, 'Dieser Eintrag ist nicht mehr im Papierkorb.');\n    if (!istAdmin && e.geloescht_von !== ich.mitglied_id) return raus(403, 'Wiederherstellen kann, wer gelöscht hat, oder Timo.');\n    return schreiben([dataBase.funktion('team_wiederherstellen', { p_eintrag: e.eintrag_id })], { id: e.objekt_id });\n  }\n  case 'notiz_versionen': {\n    const n = notizen.find(x => x.notiz_id === d.notiz_id);\n    if (!n) return raus(404, 'Diese Notiz gibt es nicht mehr.');\n    const V = (D.notiz_versionen || []).filter(v => v && v.notiz_id === n.notiz_id).sort((a, b) => String(b.gesichert_am).localeCompare(String(a.gesichert_am)));\n    return lesen({ notiz_id: n.notiz_id, versionen: V.map(v => ({ version_id: v.version_id, titel: v.titel || '', inhalt: v.inhalt || '', projekt: v.projekt || '',\n      geaendert_von: v.geaendert_von || '', geaendert_von_name: nameVon(v.geaendert_von), fassung_vom: v.fassung_vom || '', gesichert_am: v.gesichert_am || '' })) });\n  }\n  // ---------- Teilnehmer-Register (Timo und Dozenten) ----------\n  case 'teilnehmer': {\n    if (!istDozent) return raus(403, 'Das Teilnehmer-Register sehen Timo und die Dozenten.');\n    return lesen({ spalten: tnSpalten.map(s => ({ spalte_id: s.spalte_id, titel: s.titel, reihenfolge: Number(s.reihenfolge) || 50, aktiv: s.aktiv !== false })),\n      teilnehmer: tnListe.map(t => ({ tn_id: t.tn_id, name: t.name || '', email: t.email || '', telefon: t.telefon || '', massnahme: t.massnahme || '', start: t.start || '', ende: t.ende || '',\n        status: t.status || 'aktiv', notiz: t.notiz || '', haken: t.haken && typeof t.haken === 'object' ? t.haken : {}, geaendert: t.geaendert || '', geaendert_von_name: nameVon(t.geaendert_von) })) });\n  }\n  case 'tn_speichern': {\n    if (!istDozent) return raus(403, 'Das Teilnehmer-Register pflegen Timo und die Dozenten.');\n    const name = txt(d.name, 120);\n    if (name.length < 2) return raus(400, 'Bitte gib einen Namen ein.');\n    const alt = d.tn_id ? tnListe.find(t => t.tn_id === d.tn_id) : null;\n    if (d.tn_id && !alt) return raus(404, 'Diesen Teilnehmer gibt es nicht mehr.');\n    if (veraltet(alt)) return konflikt('Dieser Eintrag', alt);\n    const email = txt(d.email, 160).toLowerCase();\n    if (email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(email)) return raus(400, 'Die E-Mail-Adresse sieht nicht richtig aus.');\n    const row = { tn_id: alt ? alt.tn_id : neueId('tn'), name, email, telefon: txt(d.telefon, 40), massnahme: txt(d.massnahme, 80), start: tnDatum(d.start), ende: tnDatum(d.ende),\n      status: TN_STATUS.includes(d.status) ? d.status : (alt ? alt.status || 'aktiv' : 'aktiv'), notiz: txt(d.notiz, 4000), geaendert: jetzt, geaendert_von: ich.mitglied_id };\n    if (!alt) { row.erstellt = jetzt; row.erstellt_von = ich.mitglied_id; row.haken = {}; }\n    const ops = [alt ? dataBase.aendern('team_teilnehmer', 'tn_id', alt.tn_id, row) : dataBase.neu('team_teilnehmer', row)];\n    for (const h of (Array.isArray(d.haken_aenderungen) ? d.haken_aenderungen : []).slice(0, 50)) {\n      if (h && tnSpalten.some(s => s.spalte_id === h.spalte_id) && ['ja', 'entfaellt', ''].includes(h.wert)) ops.push(tnHaken(row.tn_id, h.spalte_id, h.wert, h.datum));\n    }\n    return schreiben(ops, { id: row.tn_id });\n  }\n  case 'tn_haken': {\n    if (!istDozent) return raus(403, 'Das Teilnehmer-Register pflegen Timo und die Dozenten.');\n    const t = tnListe.find(x => x.tn_id === d.tn_id);\n    if (!t) return raus(404, 'Diesen Teilnehmer gibt es nicht mehr.');\n    if (!tnSpalten.some(s => s.spalte_id === d.spalte_id)) return raus(400, 'Diese Spalte gibt es nicht.');\n    if (!['ja', 'entfaellt', ''].includes(d.wert)) return raus(400, 'Unbekannter Wert.');\n    return schreiben([tnHaken(t.tn_id, d.spalte_id, d.wert, d.datum)], { id: t.tn_id });\n  }\n  case 'tn_loeschen': {\n    if (!istAdmin) return raus(403, 'Teilnehmer löscht Timo.');\n    const t = tnListe.find(x => x.tn_id === d.tn_id);\n    if (!t) return raus(404, 'Diesen Teilnehmer gibt es nicht mehr.');\n    return schreiben([inPapierkorb('teilnehmer', t.tn_id)], { id: t.tn_id });\n  }\n  case 'tn_spalte_speichern': {\n    if (!istAdmin) return raus(403, 'Spalten des Registers verwaltet Timo.');\n    const titel = txt(d.titel, 60);\n    if (titel.length < 2) return raus(400, 'Bitte gib der Spalte einen Namen.');\n    const alt = d.spalte_id ? tnSpalten.find(s => s.spalte_id === d.spalte_id) : null;\n    if (d.spalte_id && !alt) return raus(404, 'Diese Spalte gibt es nicht mehr.');\n    if (tnSpalten.some(s => s.titel.toLowerCase() === titel.toLowerCase() && (!alt || s.spalte_id !== alt.spalte_id))) return raus(400, 'Eine Spalte mit diesem Namen gibt es schon.');\n    const row = { spalte_id: alt ? alt.spalte_id : neueId('sp'), titel, reihenfolge: Math.max(0, Math.min(999, Math.round(Number(d.reihenfolge)))) || (alt ? Number(alt.reihenfolge) || 50 : (Math.max(0, ...tnSpalten.map(s => Number(s.reihenfolge) || 0)) + 10)),\n      aktiv: typeof d.aktiv === 'boolean' ? d.aktiv : (alt ? alt.aktiv !== false : true) };\n    return schreiben([alt ? dataBase.aendern('team_tn_spalten', 'spalte_id', alt.spalte_id, row) : dataBase.neu('team_tn_spalten', row)], { id: row.spalte_id });\n  }\n  case 'mitglied_speichern': {\n    if (!istAdmin) return raus(403, 'Teammitglieder verwaltet Timo.');\n    const name = txt(d.name, 60);\n    if (name.length < 2) return raus(400, 'Bitte gib einen Namen ein.');\n    const alt = alle.find(m => m.mitglied_id === d.mitglied_id);\n    if (alt && alt.mitglied_id === ich.mitglied_id && d.rolle !== 'admin') return raus(400, 'Du kannst dir selbst die Admin-Rolle nicht nehmen.');\n    // Neuer KI-Agent (nur Timo): ID „agent-<name>“, Rolle „agent“ (darf nur, was AGENT_DARF erlaubt), sofort aktiv, Agenten-Code statt Link\n    const agentNeu = !alt && d.typ === 'agent';\n    const agentId = () => {\n      const s = name.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24) || 'agent';\n      const id = 'agent-' + s;\n      return alle.some(m => m.mitglied_id === id) ? id + '-' + rnd(4) : id;\n    };\n    const row = { mitglied_id: alt ? alt.mitglied_id : (agentNeu ? agentId() : neueId('m')), name, funktion: txt(d.funktion, 60),\n      rolle: (alt && alt.rolle === 'agent') || agentNeu ? 'agent' : (['admin', 'dozent', 'vertrieb', 'team'].includes(d.rolle) ? d.rolle : 'team') };\n    if (!alt) { row.status = agentNeu ? 'aktiv' : 'eingeladen'; row.token = rnd(32); row.email = ''; row.telefon = ''; row.whatsapp_ok = false; row.typ = agentNeu ? 'agent' : 'mensch'; }\n    else if (['aktiv', 'gesperrt', 'eingeladen'].includes(d.status) && alt.mitglied_id !== ich.mitglied_id) row.status = d.status;\n    if (alt && d.neuer_link === true) { row.token = rnd(32); if (alt.status === 'eingeladen') row.status = 'eingeladen'; }\n    if (alt && alt.typ === 'agent' && row.status === 'eingeladen') row.status = 'aktiv';\n    return schreiben([alt ? dataBase.aendern('team_mitglieder', 'mitglied_id', alt.mitglied_id, row) : dataBase.neu('team_mitglieder', row)], { id: row.mitglied_id });\n  }\n}\nreturn raus(400, 'Unbekannte Aktion.');\n"
+			},
+			"id": "dea13861-8a6c-4b56-9981-aa14ba77a989",
+			"name": "Anfrage prüfen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				9920,
+				4032
+			]
+		},
+		{
+			"parameters": {
+				"mode": "expression",
+				"numberOutputs": 3,
+				"output": "={{ $json.weiter }}"
+			},
+			"id": "752a387d-b3c7-472d-aadc-c38fe8310aca",
+			"name": "Was ist zu tun?",
+			"type": "n8n-nodes-base.switch",
+			"typeVersion": 3.2,
+			"position": [
+				10144,
+				4016
+			]
+		},
+		{
+			"parameters": {
+				"respondWith": "json",
+				"responseBody": "={{ JSON.stringify($json.antwort) }}",
+				"options": {
+					"responseCode": "={{ $json.code }}"
+				}
+			},
+			"id": "1638ac03-81c4-4da7-adf9-e349af895c9e",
+			"name": "Fehler melden",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				10304,
+				3840
+			]
+		},
+		{
+			"parameters": {
+				"operation": "get",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "MeOCvarlfcZRze07",
+					"cachedResultName": "Kurs_Lernstand"
+				},
+				"returnAll": true
+			},
+			"id": "8739d8ba-861c-4223-8b3f-330be0768f11",
+			"name": "Lernstand lesen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				10304,
+				4032
+			],
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"parameters": {
+				"operation": "get",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "qjLbab6hzlKE3Dh7",
+					"cachedResultName": "Kurs_Chatfragen"
+				},
+				"returnAll": true
+			},
+			"id": "18c79089-8230-4f41-8521-bdce833148be",
+			"name": "Chatfragen lesen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				10528,
+				4032
+			],
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"parameters": {
+				"operation": "get",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "KSj3gpnV3CIDUslg",
+					"cachedResultName": "Kurs_Anfragen"
+				},
+				"returnAll": true
+			},
+			"id": "27595778-d321-4a20-bb84-12a205efeca1",
+			"name": "Anfragen lesen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"position": [
+				10704,
+				4032
+			],
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"parameters": {
+				"jsCode": "// Baut die Antwort für das Portal. Was jemand sieht, hängt von der Rolle ab.\nconst p = $('Anfrage prüfen').first().json;\nconst ich = p.ich;\nconst istAdmin = ich.rolle === 'admin';\nconst istDozent = istAdmin || ich.rolle === 'dozent';\n// Wer die Stunden-Übersicht des ganzen Teams sehen darf (nur lesen, keine Freigaben): Admin und diese Personen\nconst STUNDEN_SICHT = ['m_murat'];\nconst stundenSicht = istAdmin || STUNDEN_SICHT.includes(ich.mitglied_id);\nconst D = $('Team-Daten laden').first().json || {};\nconst rows = n => { try { return $(n).all().map(i => i.json).filter(r => r && Object.keys(r).length > 3); } catch (e) { return []; } };\nconst ohne = r => { const o = {}; for (const [k, v] of Object.entries(r)) o[k] = v == null ? '' : v; return o; };\nconst alle = D.mitglieder || [];\nconst voll = alle.find(m => m.mitglied_id === ich.mitglied_id) || {};\nconst meins = { mitglied_id: voll.mitglied_id, name: voll.name, rolle: voll.rolle, typ: voll.typ || 'mensch', funktion: voll.funktion, status: voll.status, email: voll.email || '', telefon: voll.telefon || '', whatsapp_ok: voll.whatsapp_ok === true, stunden_sicht: stundenSicht };\nif (voll.status !== 'aktiv') return [{ json: { antwort: { ok: true, setup: true, ich: meins } } }];\nconst istAgent = ich.rolle === 'agent';\nconst verlauf = (D.verlauf || []).map(v => ({ aufgabe_id: v.aufgabe_id, autor: v.autor, art: v.art, text: v.text, erstellt: v.erstellt }));\nif (istAgent) {\n  // Agenten bekommen nur, was sie für die Arbeit brauchen: keine Kontaktdaten, keine Zeiten, keine Kursdaten\n  const aufg = (D.aufgaben || []).map(ohne);\n  return [{ json: { antwort: { ok: true, ich: meins,\n    mitglieder: alle.map(m => ({ mitglied_id: m.mitglied_id, name: m.name, rolle: m.rolle, typ: m.typ, funktion: m.funktion || '' })),\n    projekte: (D.projekte || []).map(ohne), aufgaben: aufg, verlauf,\n    // Mehrere Bearbeiter (21.11.2026): „meine“ = ich stehe in der Bearbeiter-Liste (ältere Einträge ohne Liste: Feld verantwortlich)\n    meine_aufgaben: aufg.filter(a => (Array.isArray(a.bearbeiter) && a.bearbeiter.length ? a.bearbeiter : [a.verantwortlich]).includes(ich.mitglied_id) && a.status !== 'Erledigt').map(a => a.aufgabe_id),\n    agent_geeignet: aufg.filter(a => a.agent_geeignet === true && a.status !== 'Erledigt').map(a => a.aufgabe_id),\n    notizen: (D.notizen || []).map(ohne), systeme: (D.systeme || []).map(ohne), social: (D.social || []).map(ohne),\n    regeln: 'Status „Erledigt“ setzt nur ein Mensch; du setzt „Wird getestet“ und schreibst einen Bericht (Feld kommentar). Nichts löschen. Keine Zugangsdaten in Texte schreiben.',\n    stand: new Date().toISOString() } } }];\n}\n\nconst mitglieder = alle.map(m => ({ mitglied_id: m.mitglied_id, name: m.name, rolle: m.rolle, typ: m.typ || 'mensch', funktion: m.funktion || '', status: m.status,\n  email: m.email || '', telefon: m.telefon || '', whatsapp_ok: m.whatsapp_ok === true, zuletzt_aktiv: m.zuletzt_aktiv || '',\n  ...(istAdmin || m.mitglied_id === ich.mitglied_id ? { vertrag_std: m.vertrag_std == null ? '' : m.vertrag_std, startguthaben_min: Number(m.startguthaben_min) || 0, abrechnung_ab: m.abrechnung_ab || '2026-10-05' } : {}),\n  ...(istAdmin ? { token: m.token } : {}) }));\n\nconst tage = d => d ? (Date.now() - new Date(d).getTime()) / 864e5 : 9999;\nconst lern = rows('Lernstand lesen').filter(r => r.teilnehmer_id);\nconst chat = rows('Chatfragen lesen');\nconst anfr = rows('Anfragen lesen');\nconst zaehl = (arr, f) => { const m = {}; for (const x of arr) { const k = f(x); if (k) m[k] = (m[k] || 0) + 1; } return Object.entries(m).sort((a, b) => b[1] - a[1]); };\nconst personen = new Set(lern.map(r => r.teilnehmer_id));\nconst kursName = k => ({ 'm11': 'Teil 1', 'm12': 'Teil 2', 'modul-1-1': 'Teil 1', 'modul-1-2': 'Teil 2' }[k] || k || '–');\nconst fehlerListe = [];\nfor (const r of lern) for (const f of String(r.check_fehler || '').split('|').map(s => s.trim()).filter(Boolean)) fehlerListe.push(f);\nconst kurs = {\n  teilnehmende: personen.size,\n  aktiv_7_tage: new Set(lern.filter(r => tage(r.zuletzt_aktiv) <= 7).map(r => r.teilnehmer_id)).size,\n  check_bestanden: lern.filter(r => r.check_bestanden === true).length,\n  fortschritt_schnitt: lern.length ? Math.round(lern.reduce((s, r) => s + (Number(r.fortschritt_prozent) || 0), 0) / lern.length) : 0,\n  je_teil: zaehl(lern, r => kursName(r.kurs)),\n  schritte: zaehl(lern, r => r.aktueller_schritt).slice(0, 12),\n  check_fehler: zaehl(fehlerListe.map(f => ({ f })), x => x.f).slice(0, 8),\n  fragen_gesamt: chat.length,\n  fragen_7_tage: chat.filter(c => tage(c.zeitpunkt) <= 7).length,\n  fragen_je_schritt: zaehl(chat, c => c.schritt).slice(0, 10),\n  namen_sichtbar: istDozent,\n  liste: istDozent ? lern.map(r => ({ name: r.name, email: r.email, kurs: kursName(r.kurs), code_falsch: !!r.kurscode && !['MOMENTUM26', 'OFFEN'].includes(r.kurscode), kurscode: r.kurscode || '', fortschritt: r.fortschritt_prozent || 0, schritt: r.aktueller_schritt || '',\n    check: r.check_bestanden === true ? 'bestanden' : (r.check_versuche ? 'nicht bestanden' : 'offen'), zuletzt: r.zuletzt_aktiv || '' }))\n    .sort((a, b) => String(b.zuletzt).localeCompare(String(a.zuletzt))) : [],\n  fragen: istDozent ? chat.sort((a, b) => String(b.zeitpunkt).localeCompare(String(a.zeitpunkt))).slice(0, 25)\n    .map(c => ({ zeit: c.zeitpunkt, name: c.name, kurs: c.kurs || '', schritt: c.schritt, frage: String(c.frage || '').slice(0, 400) })) : []\n};\n// Je Modul getrennt (z. B. Modul 1.1, Modul 1.2, Unternehmer Modul 1)\nkurs.module = [...new Set(lern.map(r => r.kurs).concat(chat.map(c => c.kurs)).filter(Boolean))].sort().map(name => {\n  const L = lern.filter(r => r.kurs === name), C = chat.filter(c => c.kurs === name);\n  const fe = []; for (const r of L) for (const f of String(r.check_fehler || '').split('|').map(s => s.trim()).filter(Boolean)) fe.push(f);\n  return { name, teilnehmende: new Set(L.map(r => r.teilnehmer_id)).size,\n    aktiv_7_tage: new Set(L.filter(r => tage(r.zuletzt_aktiv) <= 7).map(r => r.teilnehmer_id)).size,\n    fortschritt_schnitt: L.length ? Math.round(L.reduce((s, r) => s + (Number(r.fortschritt_prozent) || 0), 0) / L.length) : 0,\n    abgeschlossen: L.filter(r => Number(r.fortschritt_prozent) >= 100).length,\n    check_bestanden: L.filter(r => r.check_bestanden === true).length,\n    schritte: zaehl(L, r => r.aktueller_schritt).slice(0, 12),\n    check_fehler: zaehl(fe.map(f => ({ f })), x => x.f).slice(0, 8),\n    fragen_gesamt: C.length, fragen_7_tage: C.filter(c => tage(c.zeitpunkt) <= 7).length,\n    fragen_je_schritt: zaehl(C, c => c.schritt).slice(0, 10) };\n});\nconst anfragen = anfr.filter(a => istDozent || a.typ !== 'zugang').sort((a, b) => String(b.eingegangen).localeCompare(String(a.eingegangen)))\n  .map(a => ({ typ: a.typ, name: a.name, firma: a.firma, email: a.email, telefon: a.telefon, mitarbeitende: a.mitarbeitende, server: a.server,\n    zeitrahmen: a.zeitrahmen, nachricht: String(a.nachricht || '').slice(0, 1500), status: a.status, eingegangen: a.eingegangen, kurs: a.kurs }));\nreturn [{ json: { antwort: { ok: true, ich: meins, mitglieder,\n  aufgaben: (D.aufgaben || []).map(ohne), verlauf, social: (D.social || []).map(ohne), systeme: (D.systeme || []).map(ohne),\n  zeiten: (D.zeiten || []).filter(z => istAdmin || z.mitglied_id === ich.mitglied_id).map(ohne),\n  abrechnung: (D.abrechnung || []).filter(r => istAdmin || r.mitglied_id === ich.mitglied_id).map(ohne),\n  projekte: (D.projekte || []).map(ohne).sort((x, y) => (Number(x.reihenfolge) || 50) - (Number(y.reihenfolge) || 50) || String(x.name).localeCompare(String(y.name))),\n  notizen: (D.notizen || []).map(ohne),\n  vorschlaege: (D.vorschlaege || []).map(v => ({ ...ohne(v), stimmen: Array.isArray(v.stimmen) ? v.stimmen : [] })),\n  community: istDozent ? (D.community || []).map(c => ({ eintrag_id: c.eintrag_id, art: c.art, frage_id: c.frage_id || '', modul: c.modul || '', name: c.name || '', autor_typ: c.autor_typ,\n    text: c.text, status: c.status, erledigt: c.erledigt === true, erstellt: c.erstellt })) : [],\n  // Team-Stunden nur als Summen-Rohdaten (Datum, Minuten, Status) – keine Tätigkeiten, keine Kommentare\n  ...(stundenSicht && !istAdmin ? { team_stunden: {\n    mitglieder: alle.filter(m => m.typ !== 'agent').map(m => ({ mitglied_id: m.mitglied_id, name: m.name, status: m.status, vertrag_std: m.vertrag_std == null ? '' : m.vertrag_std, startguthaben_min: Number(m.startguthaben_min) || 0, abrechnung_ab: m.abrechnung_ab || '2026-10-05' })),\n    zeiten: (D.zeiten || []).map(z => ({ mitglied_id: z.mitglied_id, datum: z.datum, minuten: Number(z.minuten) || 0, status: z.status })),\n    abrechnung: (D.abrechnung || []).map(r => ({ mitglied_id: r.mitglied_id, monat: r.monat, soll_min: r.soll_min, gearbeitet_min: r.gearbeitet_min, ausgezahlt_min: r.ausgezahlt_min, konto_vorher_min: r.konto_vorher_min, konto_nachher_min: r.konto_nachher_min }))\n  } } : {}),\n  kurs, anfragen, stand: new Date().toISOString() } } }];\n"
+			},
+			"id": "cff9037d-8663-44d8-a828-cf686072061a",
+			"name": "Antwort bauen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				10848,
+				4032
+			]
+		},
+		{
+			"parameters": {
+				"respondWith": "json",
+				"responseBody": "={{ JSON.stringify($json.antwort) }}",
+				"options": {}
+			},
+			"id": "8dc961e1-e8b5-4e0b-bb3b-e50275ae686a",
+			"name": "Daten senden",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				11008,
+				4032
+			]
+		},
+		{
+			"parameters": {
+				"jsCode": "// GENERIERT von team/n8n/bauen.mjs (Variante „postgre“) – nicht von Hand ändern\n// Beschreibungen aus „Anfrage prüfen“ (ggf. von „Social-Felder ergänzen“ ergänzt) → { sql, params } für den Postgres-Knoten\n\n// ===== C_DataBase.js =====\n\n// Schnittstelle zwischen der Geschäftslogik (Portal-API, Social, Chat, …) und der Datenbank.\n// Die Logik beschreibt nur, WAS gelesen oder geschrieben werden soll; die abgeleitete Klasse (C_DataBase_Supabase, C_DataBase_Postgre)\n// macht daraus Aufträge in der Form, die die Ausführungsknoten ihres Workflows verstehen, und liest deren Antwort wieder\n// in eine gemeinsame Form zurück (ergebnis). Ob Supabase oder PostgreSQL dahintersteht, sieht die Logik nicht.\n// Im Betrieb gibt es genau ein Objekt „dataBase“; die Generatoren (team/n8n/bauen*.mjs) setzen die passende Klasse in die Code-Knoten ein.\n// Die Ausführungsknoten selbst baut C_DataBaseKnoten (team/n8n/C_DataBaseKnoten.mjs) je Variante.\n//\n// Ablauf im Workflow:  Code-Knoten  auftrag = dataBase.lesen(…)   →   Ausführungsknoten   →   Code-Knoten  dataBase.ergebnis(items)\nclass C_DataBase {\n\tconstructor(kennung) {\n\t\tif (new.target === C_DataBase) throw new Error('C_DataBase ist nur die Schnittstelle. Bitte C_DataBase_Supabase oder C_DataBase_Postgre verwenden.');\n\t\tthis.kennung = kennung;\n\t}\n\n\t// Neue Zeile in Tabelle „tab“ anlegen. row: ein Objekt oder eine Liste von Objekten (mehrere Zeilen auf einmal).\n\t// optionen.zurueck: true → das Ergebnis enthält die angelegten Zeilen (mit Defaults, z. B. erzeugten IDs)\n\tneu(tab, row, optionen) { this.fehlt('neu'); }\n\n\t// Eine Zeile ändern, gefunden über Primärschlüssel „pk“ = id\n\taendern(tab, pk, id, row) { this.fehlt('aendern'); }\n\n\t// Mehrere Zeilen gleich ändern, gefunden über „pk“ in ids\n\taendernViele(tab, pk, ids, row) { this.fehlt('aendernViele'); }\n\n\t// Alle Zeilen ändern, für die alle Bedingungen „wo“ gelten (Schreibweise wie bei lesen(), z. B. [['diktat_id', '=', id], ['geloescht_am', 'leer']]).\n\t// Ohne Bedingung geht es nicht (Schutz vor „alles ändern“). optionen.zurueck: true → das Ergebnis enthält die geänderten Zeilen\n\t// (keine Zeile geändert: zeilen = [])\n\taendernWo(tab, wo, row, optionen) { this.fehlt('aendernWo'); }\n\n\t// Eine Zeile löschen, gefunden über „pk“ = id\n\tloeschen(tab, pk, id) { this.fehlt('loeschen'); }\n\n\t// Zeilen anlegen oder, wenn es sie schon gibt (gleicher Wert in den Spalten „konflikt“), ändern („Upsert“).\n\t// row: Objekt oder Liste; konflikt: Spaltenname oder Liste von Spaltennamen (eindeutiger Schlüssel)\n\tersetzen(tab, row, konflikt) { this.fehlt('ersetzen'); }\n\n\t// SQL-Funktion in der Datenbank aufrufen, params = { p_name: wert, … }.\n\t// Werte: Text, Zahl, true/false, null, Objekt (→ json/jsonb). Für Parameter vom Typ text[], int[] … die Liste mit\n\t// C_DataBase.liste([…]) einpacken; eine einfache Liste geht als JSON (für jsonb-Parameter).\n\t// optionen.zeilen: true, wenn die Funktion Zeilen liefert (RETURNS SETOF / TABLE) → ergebnis().zeilen, sonst ergebnis().wert\n\tfunktion(name, params, optionen) { this.fehlt('funktion'); }\n\n\t// Zeilen aus Tabelle „tab“ lesen. Alle Angaben in „abfrage“ sind freiwillig:\n\t//   spalten:    ['a', 'b']                      (fehlt: alle Spalten)\n\t//   wo:         [['status', '<>', 'geloescht'], ['id', 'in', ['a', 'b']], ['permalink', 'nicht leer']]\n\t//               (alle Bedingungen müssen gelten). Vergleiche: = <> < <= > >= in, ohne Wert: leer, nicht leer (IS NULL / IS NOT NULL)\n\t//   sortierung: ['erstellt desc', 'name']       (asc, wenn nichts angegeben)\n\t//   limit:      50\n\t// Ergebnis ist ein Leseauftrag; ausgeführt liefert ergebnis().zeilen die Zeilen.\n\tlesen(tab, abfrage) { this.fehlt('lesen'); }\n\n\t// Antwort des Ausführungsknotens (alle Items als json, also $('Knoten').all().map(i => i.json)) in die gemeinsame Form:\n\t//   { ok: true,  zeilen: [ … ], wert }      zeilen: gelesene bzw. zurückgegebene Zeilen; wert: Rückgabe einer Funktion (sonst null)\n\t//   { ok: false, zeilen: [], wert: null, fehler: 'Text', status, code }   bei einem Fehler der Datenbank (code: Fehlercode der Datenbank, z. B.\n\t//                                                                         P0001 = raise exception, 42883 = Funktion fehlt; null, wenn unbekannt)\n\tergebnis(items, auftrag) { this.fehlt('ergebnis'); }\n\n\t// Liste für einen Array-Parameter einer SQL-Funktion (text[], int[] …), siehe funktion()\n\tstatic liste(werte) {\n\t\tif (!Array.isArray(werte)) throw new Error('C_DataBase.liste: Liste erwartet');\n\t\treturn { __liste: werte.map(w => w === null || w === undefined ? null : String(w)) };\n\t}\n\tstatic istListe(v) {\n\t\treturn !!(v && typeof v === 'object' && Array.isArray(v.__liste));\n\t}\n\n\t// Prüft eine Abfrage für lesen() und bringt sie in eine feste Form. Wirft bei allem, was nicht passt.\n\t// Namen von Tabellen und Spalten kommen aus dem Code, nie aus dem Browser; geprüft wird trotzdem.\n\tstatic abfrage(tab, abfrage) {\n\t\tconst a = abfrage || {};\n\t\tconst name = n => {\n\t\t\tif (!/^[a-z_][a-z0-9_]*$/.test(String(n))) throw new Error('C_DataBase.lesen: ungültiger Name „' + n + '“');\n\t\t\treturn String(n);\n\t\t};\n\t\tconst wo = (a.wo || []).map(([spalte, vergleich, wert]) => {\n\t\t\tif (!C_DataBase.VERGLEICHE.includes(vergleich)) throw new Error('C_DataBase.lesen: unbekannter Vergleich „' + vergleich + '“');\n\t\t\tif (C_DataBase.OHNE_WERT.includes(vergleich)) {\n\t\t\t\tif (wert !== undefined) throw new Error('C_DataBase.lesen: „' + vergleich + '“ hat keinen Wert (' + spalte + ')');\n\t\t\t\treturn [name(spalte), vergleich];\n\t\t\t}\n\t\t\tif (vergleich === 'in' ? !Array.isArray(wert) : (wert === null || wert === undefined || typeof wert === 'object')) {\n\t\t\t\tthrow new Error('C_DataBase.lesen: ungültiger Wert für ' + spalte + ' ' + vergleich);\n\t\t\t}\n\t\t\treturn [name(spalte), vergleich, vergleich === 'in' ? wert.map(String) : String(wert)];\n\t\t});\n\t\tconst sortierung = (a.sortierung || []).map(s => {\n\t\t\tconst [spalte, richtung = 'asc', rest] = String(s).trim().split(/\\s+/);\n\t\t\tif (rest !== undefined || !['asc', 'desc'].includes(richtung)) throw new Error('C_DataBase.lesen: ungültige Sortierung „' + s + '“');\n\t\t\treturn [name(spalte), richtung];\n\t\t});\n\t\tif (a.limit !== undefined && a.limit !== null && !(Number.isInteger(a.limit) && a.limit > 0)) throw new Error('C_DataBase.lesen: ungültiges Limit „' + a.limit + '“');\n\t\treturn { tab: name(tab), spalten: (a.spalten || []).map(name), wo, sortierung, limit: a.limit || null };\n\t}\n\n\tstatic VERGLEICHE = ['=', '<>', '<', '<=', '>', '>=', 'in', 'leer', 'nicht leer'];\n\tstatic OHNE_WERT = ['leer', 'nicht leer'];\n\n\t// Name einer Tabelle, Spalte oder Funktion: nur einfache Bezeichner (Kleinbuchstaben, Ziffern, _)\n\tstatic name(n) {\n\t\tif (!/^[a-z_][a-z0-9_]*$/.test(String(n))) throw new Error('C_DataBase: ungültiger Name „' + n + '“');\n\t\treturn String(n);\n\t}\n\n\t// Zeilen für neu/ersetzen: ein Objekt oder eine nicht leere Liste von Objekten → Liste\n\tstatic zeilen(tab, row) {\n\t\tconst L = Array.isArray(row) ? row : [row];\n\t\tif (!L.length || L.some(z => !z || typeof z !== 'object' || Array.isArray(z) || !Object.keys(z).length)) {\n\t\t\tthrow new Error('C_DataBase: Zeilen für ' + tab + ' fehlen oder sind leer');\n\t\t}\n\t\treturn L;\n\t}\n\n\t// Konflikt-Spalten für ersetzen(): Name oder Liste → Liste\n\tstatic konflikt(konflikt) {\n\t\tconst L = (Array.isArray(konflikt) ? konflikt : [konflikt]).map(C_DataBase.name);\n\t\tif (!L.length) throw new Error('C_DataBase.ersetzen: Konflikt-Spalte fehlt');\n\t\treturn L;\n\t}\n\n\t// Antwort an das Portal, wenn die Datenbank selbst nicht antwortet (Fehlerausgang des Lese-Knotens, siehe team/n8n/bauen.mjs).\n\t// Ohne sie meldet n8n dem Browser nur „Error in workflow“ (HTTP 500), und das Portal zeigt „Keine Verbindung“.\n\t// fehler: was n8n am Fehlerausgang liefert (Form je nach Knoten verschieden, darum wird nur nach Merkmalen gesucht).\n\t// anbieter: Name für die Meldung, z. B. 'Supabase' oder 'PostgreSQL'.\n\t// Ergebnis: { code: 503, antwort: { ok: false, grund, fehler } } mit grund\n\t//   datenbank_gesperrt          Anbieter hat den Zugang gesperrt (Supabase: HTTP 402, z. B. Kontingent überschritten, 01.12.2026)\n\t//   datenbank_nicht_erreichbar  keine Verbindung, Zeitüberschreitung, Server-Fehler des Anbieters\n\t//   datenbank_fehler            alles andere\n\tstatic fehlerAntwort(fehler, anbieter) {\n\t\tlet t = '';\n\t\ttry { t = typeof fehler === 'string' ? fehler : JSON.stringify(fehler); } catch (e) { t = String(fehler); }\n\t\tt = String(t || '');\n\t\tconst wer = anbieter || 'Datenbank';\n\t\tconst antwort = (grund, text) => ({ code: 503, antwort: { ok: false, grund, fehler: 'Datenbank: ' + text } });\n\t\tif (/exceed_\\w*quota|restricted due to|payment required|(status code|httpCode\\W{0,4})\\s*402\\b|\"402\\b|\"statusCode\"\\s*:\\s*402\\b/i.test(t)) {\n\t\t\tconst quota = /exceed_\\w*quota/i.exec(t);\n\t\t\treturn antwort('datenbank_gesperrt', 'Der Anbieter (' + wer + ') hat den Zugang zur Datenbank gesperrt' + (quota ? ' (' + quota[0] + ')' : '') +\n\t\t\t\t'. Das Portal kann gerade nichts laden oder speichern. Bitte Timo Bescheid geben.');\n\t\t}\n\t\tif (/ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|socket hang up|timeout|timed out|connection terminated|(status code|httpCode\\W{0,4})\\s*5\\d\\d\\b|\"5\\d\\d\"|\"statusCode\"\\s*:\\s*5\\d\\d\\b/i.test(t)) {\n\t\t\treturn antwort('datenbank_nicht_erreichbar', 'Die Datenbank (' + wer + ') ist gerade nicht erreichbar. Bitte versuch es in ein paar Minuten noch einmal.');\n\t\t}\n\t\t// Text des Fehlers: aus dataBase.ergebnis (fehler) oder aus der Antwort der Datenbank (message)\n\t\tconst m = /\"(?:fehler|message)\"\\s*:\\s*\"([^\"]{1,200})/.exec(t);\n\t\treturn antwort('datenbank_fehler', 'Die Datenbank (' + wer + ') hat mit einem Fehler geantwortet' + (m ? ': ' + m[1] : '.'));\n\t}\n\n\t// Aus einem fehlgeschlagenen ergebnis() die Antwort an das Portal machen (wie fehlerAntwort, mit dem Namen der Variante)\n\tfehlerAntwortVon(e) {\n\t\treturn C_DataBase.fehlerAntwort(e, this.constructor.ANBIETER || this.kennung);\n\t}\n\n\tfehlt(methode) {\n\t\tthrow new Error(this.constructor.name + ' implementiert ' + methode + '() nicht.');\n\t}\n\n\t// Sperre für Funktionen einer Variante, die noch nicht gegen die echte Datenbank getestet sind (Liste UNGETESTET der Variante).\n\t// Absichtlich ein Fehler statt eines stillen Versuchs: So fällt sofort auf, was noch nachzutesten ist.\n\tvorlaeufig(methode) {\n\t\tconst liste = this.constructor.UNGETESTET || {};\n\t\tif (!Object.prototype.hasOwnProperty.call(liste, methode)) return;\n\t\tthrow new Error('VORLÄUFIG gesperrt: ' + this.constructor.name + '.' + methode + ' ist noch nicht gegen ' + (this.constructor.ANBIETER || this.kennung) +\n\t\t\t' getestet (' + liste[methode] + '). Nach dem Test aus ' + this.constructor.name + '.UNGETESTET entfernen.');\n\t}\n}\n\n// ===== C_DataBase_Postgre.js =====\n\n// PostgreSQL-Variante von C_DataBase: Schreibaufträge für den Postgres-Knoten von n8n („Execute Query“).\n//\n// Jeder Auftrag enthält die Beschreibung  { art, tab, pk, id | ids, body, … }  und schon fertig  { sql, params }  für den\n// Ausführungsknoten (C_DataBaseKnoten, Variante postgre). Wer den body eines Auftrags nachträglich ändert (Portal-API:\n// „Social-Felder ergänzen“ zwischen „Anfrage prüfen“ und dem Schreiben), lässt sql/params mit C_DataBase_Postgre.sql(auftrag)\n// neu erzeugen (Code-Knoten „Schreibaufträge“).\n//\n// Typumwandlung wie bei PostgREST: Die Zeile geht als JSON-Text in json_populate_record(null::<tabelle>, $1::json),\n// so kommen Arrays, Datum und jsonb-Spalten genauso an wie bei Supabase. Nur die Spalten aus body werden geschrieben,\n// alle anderen behalten ihren Default bzw. bisherigen Wert. Werte gehen nie in den SQL-Text, nur als Parameter.\nclass C_DataBase_Postgre extends C_DataBase {\n\tconstructor() {\n\t\tsuper('postgre');\n\t}\n\n\tstatic ANBIETER = 'PostgreSQL';\n\tstatic UNGETESTET = {};\n\n\t// Beschreibung + fertiges { sql, params }\n\tstatic mitSql(op) {\n\t\treturn Object.assign(op, C_DataBase_Postgre.sql(op));\n\t}\n\n\tneu(tab, row, optionen) {\n\t\tC_DataBase.zeilen(tab, row);\n\t\treturn C_DataBase_Postgre.mitSql({ art: 'neu', tab, body: row, zurueck: !!(optionen && optionen.zurueck) });\n\t}\n\n\taendern(tab, pk, id, row) {\n\t\treturn C_DataBase_Postgre.mitSql({ art: 'aendern', tab, pk, id: String(id), body: row });\n\t}\n\n\taendernViele(tab, pk, ids, row) {\n\t\treturn C_DataBase_Postgre.mitSql({ art: 'aendernViele', tab, pk, ids: ids.map(String), body: row });\n\t}\n\n\taendernWo(tab, wo, row, optionen) {\n\t\tconst a = C_DataBase.abfrage(tab, { wo });\n\t\tif (!a.wo.length) throw new Error('C_DataBase.aendernWo: Bedingung fehlt');\n\t\treturn C_DataBase_Postgre.mitSql({ art: 'aendernWo', tab: a.tab, wo: a.wo, body: row, zurueck: !!(optionen && optionen.zurueck) });\n\t}\n\n\tloeschen(tab, pk, id) {\n\t\treturn C_DataBase_Postgre.mitSql({ art: 'loeschen', tab, pk, id: String(id), body: {} });\n\t}\n\n\tersetzen(tab, row, konflikt) {\n\t\tC_DataBase.zeilen(tab, row);\n\t\treturn C_DataBase_Postgre.mitSql({ art: 'ersetzen', tab, body: row, konflikt: C_DataBase.konflikt(konflikt) });\n\t}\n\n\tfunktion(name, params, optionen) {\n\t\treturn C_DataBase_Postgre.mitSql({ art: 'funktion', tab: name, body: params || {}, zeilen: !!(optionen && optionen.zeilen) });\n\t}\n\n\t// Leseauftrag: die geprüfte Abfrage + SQL\n\tlesen(tab, abfrage) {\n\t\treturn C_DataBase_Postgre.mitSql(Object.assign({ art: 'lesen' }, C_DataBase.abfrage(tab, abfrage)));\n\t}\n\n\t// items: Ausgabe des Postgres-Knotens (eine Zeile je Item; ohne Zeilen ein leeres Item; bei Fehler { error })\n\tergebnis(items, auftrag) {\n\t\tconst L = (items || []).filter(j => j && typeof j === 'object');\n\t\tconst fehlerFelder = ['error', 'message', 'description', 'stack', 'code', 'name', 'context', 'httpCode'];\n\t\tconst f = L.find(j => j.error !== undefined && Object.keys(j).every(k => fehlerFelder.includes(k)));\n\t\tif (f) {\n\t\t\t// Postgres-Knoten mit onError continueRegularOutput liefert { message, error: {…} }: Der Text der Datenbank (z. B. aus\n\t\t\t// raise exception) steht in message; error.description ist nur „Failed query: SELECT …“ (für Menschen unbrauchbar).\n\t\t\tconst e = f.error;\n\t\t\tconst text = (typeof f.message === 'string' && f.message) ||\n\t\t\t\t(e && typeof e === 'object' ? (e.message || e.description || JSON.stringify(e)) : String(e));\n\t\t\treturn { ok: false, zeilen: [], wert: null, fehler: String(text).slice(0, 500), status: 0, code: (e && typeof e === 'object' && e.code) || f.code ? String((e && typeof e === 'object' && e.code) || f.code) : null };\n\t\t}\n\t\tconst zeilen = L.filter(j => Object.keys(j).length);\n\t\tif (auftrag && auftrag.art === 'funktion' && !auftrag.zeilen) {\n\t\t\tconst w = zeilen.length ? zeilen[0].wert : null;\n\t\t\treturn { ok: true, zeilen: [], wert: w === undefined || w === '' ? null : w, status: 200 };\n\t\t}\n\t\treturn { ok: true, zeilen, wert: null, status: 200 };\n\t}\n\n\t// Wert für einen Parameter: Liste (C_DataBase.liste) → Array-Literal {…}, Objekt/Liste → JSON, true/false und Zahlen bleiben,\n\t// sonst Text. (Wahrheitswerte als Text 'true' nimmt nicht jeder Treiber für boolean-Parameter an, z. B. PGlite.)\n\tstatic wert(v) {\n\t\tif (v === null || v === undefined) return null;\n\t\tif (C_DataBase.istListe(v)) return '{' + v.__liste.map(x => x === null ? 'NULL' : '\"' + String(x).replace(/\\\\/g, '\\\\\\\\').replace(/\"/g, '\\\\\"') + '\"').join(',') + '}';\n\t\tif (typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v))) return v;\n\t\treturn typeof v === 'object' ? JSON.stringify(v) : String(v);\n\t}\n\n\t// Name von Tabelle, Spalte oder Funktion: nur einfache Bezeichner, in Anführungszeichen gesetzt\n\tstatic name(n) {\n\t\tif (!/^[a-z_][a-z0-9_]*$/.test(String(n))) throw new Error('C_DataBase_Postgre: ungültiger Name „' + n + '“');\n\t\treturn '\"' + n + '\"';\n\t}\n\n\t// Spalten aller Zeilen (bei einer Liste die Vereinigung, in der Reihenfolge des ersten Auftretens)\n\tstatic spaltenVon(body) {\n\t\tconst s = [];\n\t\tfor (const z of Array.isArray(body) ? body : [body || {}]) for (const k of Object.keys(z || {})) if (!s.includes(k)) s.push(k);\n\t\treturn s;\n\t}\n\n\t// Bedingungen (Form aus C_DataBase.abfrage) → SQL-Text mit AND; Werte hinten an params (Nummern $n laufen weiter).\n\t// Vergleiche ohne Typumwandlung: PostgreSQL leitet den Typ des Parameters aus der Spalte ab (wie PostgREST).\n\t// NULL erfüllt keinen Vergleich, auch nicht <> (wie PostgREST neq). praefix: z. B. 'z.' für die Tabelle in UPDATE … FROM.\n\tstatic bedingungen(wo, params, praefix) {\n\t\tconst N = s => (praefix || '') + C_DataBase_Postgre.name(s);\n\t\treturn wo.map(([spalte, vergleich, wert]) => {\n\t\t\tif (!C_DataBase.VERGLEICHE.includes(vergleich)) throw new Error('C_DataBase_Postgre: unbekannter Vergleich „' + vergleich + '“');\n\t\t\tif (vergleich === 'leer') return N(spalte) + ' IS NULL';\n\t\t\tif (vergleich === 'nicht leer') return N(spalte) + ' IS NOT NULL';\n\t\t\tparams.push(vergleich === 'in' ? JSON.stringify(wert) : wert);\n\t\t\treturn vergleich === 'in'\n\t\t\t\t? N(spalte) + '::text IN (SELECT json_array_elements_text($' + params.length + '::json))'\n\t\t\t\t: N(spalte) + ' ' + vergleich + ' $' + params.length;\n\t\t}).join(' AND ');\n\t}\n\n\t// Beschreibung → { sql, params } für den Postgres-Knoten\n\tstatic sql(op) {\n\t\tconst N = C_DataBase_Postgre.name;\n\t\tconst body = op.body || {};\n\t\tconst spalten = C_DataBase_Postgre.spaltenVon(body).map(N);\n\t\tconst zeile = 'json_populate_record(null::' + N(op.tab) + ', $1::json)';\n\t\t// neu/ersetzen nehmen auch eine Liste von Zeilen (json_populate_recordset)\n\t\tconst quelle = Array.isArray(body) ? 'json_populate_recordset(null::' + N(op.tab) + ', $1::json)' : zeile;\n\t\tswitch (op.art) {\n\t\t\tcase 'neu':\n\t\t\t\tif (!spalten.length) throw new Error('C_DataBase_Postgre: neue Zeile in ' + op.tab + ' ohne Spalten');\n\t\t\t\treturn { sql: 'INSERT INTO ' + N(op.tab) + ' (' + spalten.join(', ') + ') SELECT ' + spalten.join(', ') + ' FROM ' + quelle + (op.zurueck ? ' RETURNING *' : ''), params: [JSON.stringify(body)] };\n\t\t\tcase 'ersetzen': {\n\t\t\t\tif (!spalten.length) throw new Error('C_DataBase_Postgre: Zeile für ' + op.tab + ' ohne Spalten');\n\t\t\t\tconst k = (op.konflikt || []).map(N);\n\t\t\t\tif (!k.length) throw new Error('C_DataBase_Postgre: ersetzen ohne Konflikt-Spalte');\n\t\t\t\tconst rest = spalten.filter(x => !k.includes(x));\n\t\t\t\treturn {\n\t\t\t\t\tsql: 'INSERT INTO ' + N(op.tab) + ' (' + spalten.join(', ') + ') SELECT ' + spalten.join(', ') + ' FROM ' + quelle + ' ON CONFLICT (' + k.join(', ') + ') ' +\n\t\t\t\t\t\t(rest.length ? 'DO UPDATE SET ' + rest.map(x => x + ' = EXCLUDED.' + x).join(', ') : 'DO NOTHING'),\n\t\t\t\t\tparams: [JSON.stringify(body)]\n\t\t\t\t};\n\t\t\t}\n\t\t\tcase 'aendern':\n\t\t\tcase 'aendernViele': {\n\t\t\t\tif (!spalten.length) throw new Error('C_DataBase_Postgre: Änderung an ' + op.tab + ' ohne Spalten');\n\t\t\t\tconst wo = op.art === 'aendern'\n\t\t\t\t\t? 'z.' + N(op.pk) + '::text = $2'\n\t\t\t\t\t: 'z.' + N(op.pk) + '::text IN (SELECT json_array_elements_text($2::json))';\n\t\t\t\treturn {\n\t\t\t\t\tsql: 'UPDATE ' + N(op.tab) + ' AS z SET ' + spalten.map(s => s + ' = r.' + s).join(', ') + ' FROM ' + zeile + ' AS r WHERE ' + wo,\n\t\t\t\t\tparams: [JSON.stringify(body), op.art === 'aendern' ? op.id : JSON.stringify(op.ids)]\n\t\t\t\t};\n\t\t\t}\n\t\t\tcase 'aendernWo': {\n\t\t\t\tif (!spalten.length) throw new Error('C_DataBase_Postgre: Änderung an ' + op.tab + ' ohne Spalten');\n\t\t\t\tif (!(op.wo || []).length) throw new Error('C_DataBase_Postgre: aendernWo ohne Bedingung');\n\t\t\t\tconst params = [JSON.stringify(body)];\n\t\t\t\tconst wo = C_DataBase_Postgre.bedingungen(op.wo, params, 'z.');\n\t\t\t\treturn {\n\t\t\t\t\tsql: 'UPDATE ' + N(op.tab) + ' AS z SET ' + spalten.map(s => s + ' = r.' + s).join(', ') + ' FROM ' + zeile + ' AS r WHERE ' + wo + (op.zurueck ? ' RETURNING z.*' : ''),\n\t\t\t\t\tparams\n\t\t\t\t};\n\t\t\t}\n\t\t\tcase 'loeschen':\n\t\t\t\treturn { sql: 'DELETE FROM ' + N(op.tab) + ' WHERE ' + N(op.pk) + '::text = $1', params: [op.id] };\n\t\t\tcase 'funktion': {\n\t\t\t\t// Benannte Parameter wie bei PostgREST-rpc; Werte als Text, PostgreSQL wandelt sie in die Parametertypen der Funktion\n\t\t\t\t// Ergebnis: eine Zeile { wert } (einzelner Rückgabewert) bzw. die Zeilen der Funktion (optionen.zeilen)\n\t\t\t\tconst namen = Object.keys(body);\n\t\t\t\tconst aufruf = N(op.tab) + '(' + namen.map((p, i) => N(p) + ' := $' + (i + 1)).join(', ') + ')';\n\t\t\t\treturn {\n\t\t\t\t\tsql: op.zeilen ? 'SELECT * FROM ' + aufruf : 'SELECT ' + aufruf + ' AS wert',\n\t\t\t\t\tparams: namen.map(p => C_DataBase_Postgre.wert(body[p]))\n\t\t\t\t};\n\t\t\t}\n\t\t\tcase 'lesen': {\n\t\t\t\t// Bedingungen: siehe bedingungen(). op kommt aus lesen() (schon geprüft); Namen, Vergleich und Limit werden hier noch einmal geprüft.\n\t\t\t\tconst a = op;\n\t\t\t\tif (a.limit && !Number.isInteger(a.limit)) throw new Error('C_DataBase_Postgre: ungültiges Limit „' + a.limit + '“');\n\t\t\t\tconst params = [];\n\t\t\t\treturn {\n\t\t\t\t\tsql: 'SELECT ' + (a.spalten.length ? a.spalten.map(N).join(', ') : '*') + ' FROM ' + N(a.tab)\n\t\t\t\t\t\t+ (a.wo.length ? ' WHERE ' + C_DataBase_Postgre.bedingungen(a.wo, params, '') : '')\n\t\t\t\t\t\t+ (a.sortierung.length ? ' ORDER BY ' + a.sortierung.map(([spalte, richtung]) => N(spalte) + (richtung === 'desc' ? ' DESC' : ' ASC')).join(', ') : '')\n\t\t\t\t\t\t+ (a.limit ? ' LIMIT ' + a.limit : ''),\n\t\t\t\t\tparams\n\t\t\t\t};\n\t\t\t}\n\t\t\tdefault:\n\t\t\t\tthrow new Error('C_DataBase_Postgre: unbekannte Auftragsart „' + op.art + '“');\n\t\t}\n\t}\n}\n\nreturn ($input.first().json.ops || []).map(o => ({ json: C_DataBase_Postgre.sql(o) }));\n"
+			},
+			"id": "4c417928-2a26-4504-94be-d983568168e5",
+			"name": "Schreibaufträge",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				10304,
+				4320
+			]
+		},
+		{
+			"parameters": {
+				"operation": "executeQuery",
+				"query": "{{ $json.sql }}",
+				"options": {
+					"queryReplacement": "={{ $json.params }}"
+				}
+			},
+			"name": "In Datenbank schreiben",
+			"type": "n8n-nodes-base.postgres",
+			"typeVersion": 2.7,
+			"position": [
+				10528,
+				4320
+			],
+			"id": "f137e90c-f8e0-43f4-b565-e998c441d10c",
+			"credentials": {
+				"postgres": {
+					"id": "QCSqlmUINIjfOuvI",
+					"name": "Postgres account"
+				}
+			},
+			"onError": "continueRegularOutput",
+			"notes": "Datenbank: portal_dev (docs/team/konfig.js)"
+		},
+		{
+			"parameters": {
+				"jsCode": "// Prüft, ob alle Schreibaufträge geklappt haben (Postgres-Knoten mit „continueRegularOutput“:\n// Fehler kommen als { message, error }; message ist die Meldung von PostgreSQL, error.description oft nur die Zeile)\nconst res = $input.all().map(i => i.json);\nconst fehler = res.filter(r => r && r.error);\nconst p = $('Anfrage prüfen').first().json;\nif (fehler.length) {\n\tconst f = fehler[0], e = f.error;\n\treturn [{ json: { ok: false, fehler: 'Speichern hat nicht geklappt: ' + String(f.message || (e && (e.message || e.description)) || e).slice(0, 300) } }];\n}\nreturn [{ json: { ok: true, id: p.id || '' } }];\n"
+			},
+			"id": "191c82f6-d179-47aa-9ae6-42ef33c7ec5d",
+			"name": "Ergebnis prüfen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				10704,
+				4320
+			]
+		},
+		{
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "loose",
+						"version": 1
+					},
+					"conditions": [
+						{
+							"leftValue": "={{ $json.ok }}",
+							"operator": {
+								"type": "boolean",
+								"operation": "true",
+								"singleValue": true
+							}
+						}
+					],
+					"combinator": "and"
+				},
+				"options": {}
+			},
+			"id": "badde0f4-8cd5-4914-b1fa-147656c1e524",
+			"name": "Gespeichert?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				10848,
+				4320
+			]
+		},
+		{
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "loose",
+						"version": 1
+					},
+					"conditions": [
+						{
+							"leftValue": "={{ $('Anfrage prüfen').first().json.benachrichtigen === true }}",
+							"operator": {
+								"type": "boolean",
+								"operation": "true",
+								"singleValue": true
+							}
+						}
+					],
+					"combinator": "and"
+				},
+				"options": {}
+			},
+			"id": "3c8d7ffc-ebf2-4cc7-93e4-f30a2bd2df35",
+			"name": "WhatsApp schicken?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				11008,
+				4224
+			]
+		},
+		{
+			"parameters": {
+				"phoneNumberId": "HIER_PHONE_NUMBER_ID_EINTRAGEN",
+				"recipientPhoneNumber": "={{ $('Anfrage prüfen').first().json.nachricht.an }}",
+				"template": "neue_aufgabe|de",
+				"components": {
+					"component": [
+						{
+							"bodyParameters": {
+								"parameter": [
+									{
+										"text": "={{ $('Anfrage prüfen').first().json.nachricht.name }}"
+									},
+									{
+										"text": "={{ $('Anfrage prüfen').first().json.nachricht.titel }}"
+									},
+									{
+										"text": "={{ $('Anfrage prüfen').first().json.nachricht.prio }}"
+									},
+									{
+										"text": "={{ $('Anfrage prüfen').first().json.nachricht.deadline }}"
+									},
+									{
+										"text": "={{ $('Anfrage prüfen').first().json.nachricht.von }}"
+									}
+								]
+							}
+						}
+					]
+				}
+			},
+			"id": "4ea25640-2e2e-4f9e-8b4e-c9beb8006ea6",
+			"name": "WhatsApp an zuständige Person",
+			"type": "n8n-nodes-base.whatsApp",
+			"typeVersion": 1.1,
+			"position": [
+				11184,
+				4160
+			],
+			"webhookId": "5eea3051-523c-4ac7-ade0-d97575f0f520",
+			"disabled": true,
+			"onError": "continueRegularOutput"
+		},
+		{
+			"parameters": {
+				"respondWith": "json",
+				"responseBody": "={{ JSON.stringify({ ok: true, id: $('Ergebnis prüfen').first().json.id }) }}",
+				"options": {}
+			},
+			"id": "d24956a6-5e5c-40c4-a8c6-c64e3acd6015",
+			"name": "Gespeichert",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				11360,
+				4224
+			]
+		},
+		{
+			"parameters": {
+				"respondWith": "json",
+				"responseBody": "={{ JSON.stringify({ ok: false, fehler: $json.fehler }) }}",
+				"options": {
+					"responseCode": 500
+				}
+			},
+			"id": "18aa02cc-d6e8-42a4-80d7-a45fc8079073",
+			"name": "Speicherfehler melden",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"position": [
+				11008,
+				4416
+			]
+		},
+		{
+			"parameters": {
+				"options": {}
+			},
+			"id": "9c30d769-593b-415b-893f-8c7414ef609d",
+			"name": "Nacheinander schreiben",
+			"type": "n8n-nodes-base.splitInBatches",
+			"typeVersion": 3,
+			"position": [
+				10416,
+				4480
+			]
+		},
+		{
+			"parameters": {
+				"jsCode": "// Ergänzt „social_speichern“ um die Veröffentlichungs-Felder (Uhrzeit, Format, Medien, Hook, Hashtags, Quelle)\n// und setzt die Freigabe: nur ein Mensch, der „Geplant“ wählt, gibt frei. Alle anderen Aktionen laufen unverändert durch.\nconst ein = $input.all();\nlet b = $('Team-API').first().json.body || {};\nif (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { b = {}; } }\nconst j = (ein[0] || {}).json || {};\nif (String(b.aktion || '') !== 'social_speichern' || j.weiter !== 2 || !Array.isArray(j.ops) || !j.ops.length) return ein;\nconst D = $('Team-Daten laden').first().json || {};\nconst d = b.daten || {};\nconst op = j.ops[0];\nconst row = Object.assign({}, op.body || {});\nconst vorher = (D.social || []).find(x => x.post_id === row.post_id) || {};\nconst txt = (v, n) => String(v ?? '').replace(/[\\u0000-\\u0008\\u000B-\\u001F]/g, '').trim().slice(0, n);\nconst istAgent = (j.ich || {}).rolle === 'agent';\nconst jetzt = row.geaendert || new Date().toISOString();\nrow.uhrzeit = /^([01]\\d|2[0-3]):[0-5]\\d$/.test(String(d.uhrzeit || '')) ? d.uhrzeit : '';\nrow.format = ['Bild', 'Karussell', 'Reel', 'Text'].includes(d.format) ? d.format : '';\nrow.medien = String(d.medien || '').split(/[\\s,]+/).filter(u => /^https:\\/\\/\\S+$/.test(u)).slice(0, 10).join('\\n');\nrow.hook = txt(d.hook, 300);\nrow.hashtags = txt(d.hashtags, 500);\nrow.quelle = txt(d.quelle, 400);\nconst gleich = (vorher.text || '') === (row.text || '') && String(vorher.medien || '') === row.medien && (vorher.datum || '') === (row.datum || '')\n  && String(vorher.uhrzeit || '') === row.uhrzeit && String(vorher.hashtags || '') === row.hashtags && vorher.kanal === row.kanal;\nif (row.status === 'Geplant' && !istAgent) {\n  if (!(vorher.freigegeben_von && vorher.status === 'Geplant' && gleich)) { row.freigegeben_von = j.ich.mitglied_id; row.freigegeben_am = jetzt; }\n  row.versuche = 0; row.fehler = null; row.in_arbeit_seit = null;\n} else if (row.status !== 'Veröffentlicht') { row.freigegeben_von = null; row.freigegeben_am = null; }\nreturn [{ json: Object.assign({}, j, { ops: [Object.assign({}, op, { body: row })].concat(j.ops.slice(1)) }) }];\n"
+			},
+			"id": "59b03a3c-d9f9-4ed7-a6e7-c880fe4a7828",
+			"name": "Social-Felder ergänzen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				10032,
+				4240
+			]
+		},
+		{
+			"parameters": {
+				"jsCode": "// GENERIERT von team/n8n/bauen.mjs (Variante „postgre“) – nicht von Hand ändern, Quelle: team/n8n/C_DataBase.js (fehlerAntwort)\n\n// ===== C_DataBase.js =====\n\n// Schnittstelle zwischen der Geschäftslogik (Portal-API, Social, Chat, …) und der Datenbank.\n// Die Logik beschreibt nur, WAS gelesen oder geschrieben werden soll; die abgeleitete Klasse (C_DataBase_Supabase, C_DataBase_Postgre)\n// macht daraus Aufträge in der Form, die die Ausführungsknoten ihres Workflows verstehen, und liest deren Antwort wieder\n// in eine gemeinsame Form zurück (ergebnis). Ob Supabase oder PostgreSQL dahintersteht, sieht die Logik nicht.\n// Im Betrieb gibt es genau ein Objekt „dataBase“; die Generatoren (team/n8n/bauen*.mjs) setzen die passende Klasse in die Code-Knoten ein.\n// Die Ausführungsknoten selbst baut C_DataBaseKnoten (team/n8n/C_DataBaseKnoten.mjs) je Variante.\n//\n// Ablauf im Workflow:  Code-Knoten  auftrag = dataBase.lesen(…)   →   Ausführungsknoten   →   Code-Knoten  dataBase.ergebnis(items)\nclass C_DataBase {\n\tconstructor(kennung) {\n\t\tif (new.target === C_DataBase) throw new Error('C_DataBase ist nur die Schnittstelle. Bitte C_DataBase_Supabase oder C_DataBase_Postgre verwenden.');\n\t\tthis.kennung = kennung;\n\t}\n\n\t// Neue Zeile in Tabelle „tab“ anlegen. row: ein Objekt oder eine Liste von Objekten (mehrere Zeilen auf einmal).\n\t// optionen.zurueck: true → das Ergebnis enthält die angelegten Zeilen (mit Defaults, z. B. erzeugten IDs)\n\tneu(tab, row, optionen) { this.fehlt('neu'); }\n\n\t// Eine Zeile ändern, gefunden über Primärschlüssel „pk“ = id\n\taendern(tab, pk, id, row) { this.fehlt('aendern'); }\n\n\t// Mehrere Zeilen gleich ändern, gefunden über „pk“ in ids\n\taendernViele(tab, pk, ids, row) { this.fehlt('aendernViele'); }\n\n\t// Alle Zeilen ändern, für die alle Bedingungen „wo“ gelten (Schreibweise wie bei lesen(), z. B. [['diktat_id', '=', id], ['geloescht_am', 'leer']]).\n\t// Ohne Bedingung geht es nicht (Schutz vor „alles ändern“). optionen.zurueck: true → das Ergebnis enthält die geänderten Zeilen\n\t// (keine Zeile geändert: zeilen = [])\n\taendernWo(tab, wo, row, optionen) { this.fehlt('aendernWo'); }\n\n\t// Eine Zeile löschen, gefunden über „pk“ = id\n\tloeschen(tab, pk, id) { this.fehlt('loeschen'); }\n\n\t// Zeilen anlegen oder, wenn es sie schon gibt (gleicher Wert in den Spalten „konflikt“), ändern („Upsert“).\n\t// row: Objekt oder Liste; konflikt: Spaltenname oder Liste von Spaltennamen (eindeutiger Schlüssel)\n\tersetzen(tab, row, konflikt) { this.fehlt('ersetzen'); }\n\n\t// SQL-Funktion in der Datenbank aufrufen, params = { p_name: wert, … }.\n\t// Werte: Text, Zahl, true/false, null, Objekt (→ json/jsonb). Für Parameter vom Typ text[], int[] … die Liste mit\n\t// C_DataBase.liste([…]) einpacken; eine einfache Liste geht als JSON (für jsonb-Parameter).\n\t// optionen.zeilen: true, wenn die Funktion Zeilen liefert (RETURNS SETOF / TABLE) → ergebnis().zeilen, sonst ergebnis().wert\n\tfunktion(name, params, optionen) { this.fehlt('funktion'); }\n\n\t// Zeilen aus Tabelle „tab“ lesen. Alle Angaben in „abfrage“ sind freiwillig:\n\t//   spalten:    ['a', 'b']                      (fehlt: alle Spalten)\n\t//   wo:         [['status', '<>', 'geloescht'], ['id', 'in', ['a', 'b']], ['permalink', 'nicht leer']]\n\t//               (alle Bedingungen müssen gelten). Vergleiche: = <> < <= > >= in, ohne Wert: leer, nicht leer (IS NULL / IS NOT NULL)\n\t//   sortierung: ['erstellt desc', 'name']       (asc, wenn nichts angegeben)\n\t//   limit:      50\n\t// Ergebnis ist ein Leseauftrag; ausgeführt liefert ergebnis().zeilen die Zeilen.\n\tlesen(tab, abfrage) { this.fehlt('lesen'); }\n\n\t// Antwort des Ausführungsknotens (alle Items als json, also $('Knoten').all().map(i => i.json)) in die gemeinsame Form:\n\t//   { ok: true,  zeilen: [ … ], wert }      zeilen: gelesene bzw. zurückgegebene Zeilen; wert: Rückgabe einer Funktion (sonst null)\n\t//   { ok: false, zeilen: [], wert: null, fehler: 'Text', status, code }   bei einem Fehler der Datenbank (code: Fehlercode der Datenbank, z. B.\n\t//                                                                         P0001 = raise exception, 42883 = Funktion fehlt; null, wenn unbekannt)\n\tergebnis(items, auftrag) { this.fehlt('ergebnis'); }\n\n\t// Liste für einen Array-Parameter einer SQL-Funktion (text[], int[] …), siehe funktion()\n\tstatic liste(werte) {\n\t\tif (!Array.isArray(werte)) throw new Error('C_DataBase.liste: Liste erwartet');\n\t\treturn { __liste: werte.map(w => w === null || w === undefined ? null : String(w)) };\n\t}\n\tstatic istListe(v) {\n\t\treturn !!(v && typeof v === 'object' && Array.isArray(v.__liste));\n\t}\n\n\t// Prüft eine Abfrage für lesen() und bringt sie in eine feste Form. Wirft bei allem, was nicht passt.\n\t// Namen von Tabellen und Spalten kommen aus dem Code, nie aus dem Browser; geprüft wird trotzdem.\n\tstatic abfrage(tab, abfrage) {\n\t\tconst a = abfrage || {};\n\t\tconst name = n => {\n\t\t\tif (!/^[a-z_][a-z0-9_]*$/.test(String(n))) throw new Error('C_DataBase.lesen: ungültiger Name „' + n + '“');\n\t\t\treturn String(n);\n\t\t};\n\t\tconst wo = (a.wo || []).map(([spalte, vergleich, wert]) => {\n\t\t\tif (!C_DataBase.VERGLEICHE.includes(vergleich)) throw new Error('C_DataBase.lesen: unbekannter Vergleich „' + vergleich + '“');\n\t\t\tif (C_DataBase.OHNE_WERT.includes(vergleich)) {\n\t\t\t\tif (wert !== undefined) throw new Error('C_DataBase.lesen: „' + vergleich + '“ hat keinen Wert (' + spalte + ')');\n\t\t\t\treturn [name(spalte), vergleich];\n\t\t\t}\n\t\t\tif (vergleich === 'in' ? !Array.isArray(wert) : (wert === null || wert === undefined || typeof wert === 'object')) {\n\t\t\t\tthrow new Error('C_DataBase.lesen: ungültiger Wert für ' + spalte + ' ' + vergleich);\n\t\t\t}\n\t\t\treturn [name(spalte), vergleich, vergleich === 'in' ? wert.map(String) : String(wert)];\n\t\t});\n\t\tconst sortierung = (a.sortierung || []).map(s => {\n\t\t\tconst [spalte, richtung = 'asc', rest] = String(s).trim().split(/\\s+/);\n\t\t\tif (rest !== undefined || !['asc', 'desc'].includes(richtung)) throw new Error('C_DataBase.lesen: ungültige Sortierung „' + s + '“');\n\t\t\treturn [name(spalte), richtung];\n\t\t});\n\t\tif (a.limit !== undefined && a.limit !== null && !(Number.isInteger(a.limit) && a.limit > 0)) throw new Error('C_DataBase.lesen: ungültiges Limit „' + a.limit + '“');\n\t\treturn { tab: name(tab), spalten: (a.spalten || []).map(name), wo, sortierung, limit: a.limit || null };\n\t}\n\n\tstatic VERGLEICHE = ['=', '<>', '<', '<=', '>', '>=', 'in', 'leer', 'nicht leer'];\n\tstatic OHNE_WERT = ['leer', 'nicht leer'];\n\n\t// Name einer Tabelle, Spalte oder Funktion: nur einfache Bezeichner (Kleinbuchstaben, Ziffern, _)\n\tstatic name(n) {\n\t\tif (!/^[a-z_][a-z0-9_]*$/.test(String(n))) throw new Error('C_DataBase: ungültiger Name „' + n + '“');\n\t\treturn String(n);\n\t}\n\n\t// Zeilen für neu/ersetzen: ein Objekt oder eine nicht leere Liste von Objekten → Liste\n\tstatic zeilen(tab, row) {\n\t\tconst L = Array.isArray(row) ? row : [row];\n\t\tif (!L.length || L.some(z => !z || typeof z !== 'object' || Array.isArray(z) || !Object.keys(z).length)) {\n\t\t\tthrow new Error('C_DataBase: Zeilen für ' + tab + ' fehlen oder sind leer');\n\t\t}\n\t\treturn L;\n\t}\n\n\t// Konflikt-Spalten für ersetzen(): Name oder Liste → Liste\n\tstatic konflikt(konflikt) {\n\t\tconst L = (Array.isArray(konflikt) ? konflikt : [konflikt]).map(C_DataBase.name);\n\t\tif (!L.length) throw new Error('C_DataBase.ersetzen: Konflikt-Spalte fehlt');\n\t\treturn L;\n\t}\n\n\t// Antwort an das Portal, wenn die Datenbank selbst nicht antwortet (Fehlerausgang des Lese-Knotens, siehe team/n8n/bauen.mjs).\n\t// Ohne sie meldet n8n dem Browser nur „Error in workflow“ (HTTP 500), und das Portal zeigt „Keine Verbindung“.\n\t// fehler: was n8n am Fehlerausgang liefert (Form je nach Knoten verschieden, darum wird nur nach Merkmalen gesucht).\n\t// anbieter: Name für die Meldung, z. B. 'Supabase' oder 'PostgreSQL'.\n\t// Ergebnis: { code: 503, antwort: { ok: false, grund, fehler } } mit grund\n\t//   datenbank_gesperrt          Anbieter hat den Zugang gesperrt (Supabase: HTTP 402, z. B. Kontingent überschritten, 01.12.2026)\n\t//   datenbank_nicht_erreichbar  keine Verbindung, Zeitüberschreitung, Server-Fehler des Anbieters\n\t//   datenbank_fehler            alles andere\n\tstatic fehlerAntwort(fehler, anbieter) {\n\t\tlet t = '';\n\t\ttry { t = typeof fehler === 'string' ? fehler : JSON.stringify(fehler); } catch (e) { t = String(fehler); }\n\t\tt = String(t || '');\n\t\tconst wer = anbieter || 'Datenbank';\n\t\tconst antwort = (grund, text) => ({ code: 503, antwort: { ok: false, grund, fehler: 'Datenbank: ' + text } });\n\t\tif (/exceed_\\w*quota|restricted due to|payment required|(status code|httpCode\\W{0,4})\\s*402\\b|\"402\\b|\"statusCode\"\\s*:\\s*402\\b/i.test(t)) {\n\t\t\tconst quota = /exceed_\\w*quota/i.exec(t);\n\t\t\treturn antwort('datenbank_gesperrt', 'Der Anbieter (' + wer + ') hat den Zugang zur Datenbank gesperrt' + (quota ? ' (' + quota[0] + ')' : '') +\n\t\t\t\t'. Das Portal kann gerade nichts laden oder speichern. Bitte Timo Bescheid geben.');\n\t\t}\n\t\tif (/ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|socket hang up|timeout|timed out|connection terminated|(status code|httpCode\\W{0,4})\\s*5\\d\\d\\b|\"5\\d\\d\"|\"statusCode\"\\s*:\\s*5\\d\\d\\b/i.test(t)) {\n\t\t\treturn antwort('datenbank_nicht_erreichbar', 'Die Datenbank (' + wer + ') ist gerade nicht erreichbar. Bitte versuch es in ein paar Minuten noch einmal.');\n\t\t}\n\t\t// Text des Fehlers: aus dataBase.ergebnis (fehler) oder aus der Antwort der Datenbank (message)\n\t\tconst m = /\"(?:fehler|message)\"\\s*:\\s*\"([^\"]{1,200})/.exec(t);\n\t\treturn antwort('datenbank_fehler', 'Die Datenbank (' + wer + ') hat mit einem Fehler geantwortet' + (m ? ': ' + m[1] : '.'));\n\t}\n\n\t// Aus einem fehlgeschlagenen ergebnis() die Antwort an das Portal machen (wie fehlerAntwort, mit dem Namen der Variante)\n\tfehlerAntwortVon(e) {\n\t\treturn C_DataBase.fehlerAntwort(e, this.constructor.ANBIETER || this.kennung);\n\t}\n\n\tfehlt(methode) {\n\t\tthrow new Error(this.constructor.name + ' implementiert ' + methode + '() nicht.');\n\t}\n\n\t// Sperre für Funktionen einer Variante, die noch nicht gegen die echte Datenbank getestet sind (Liste UNGETESTET der Variante).\n\t// Absichtlich ein Fehler statt eines stillen Versuchs: So fällt sofort auf, was noch nachzutesten ist.\n\tvorlaeufig(methode) {\n\t\tconst liste = this.constructor.UNGETESTET || {};\n\t\tif (!Object.prototype.hasOwnProperty.call(liste, methode)) return;\n\t\tthrow new Error('VORLÄUFIG gesperrt: ' + this.constructor.name + '.' + methode + ' ist noch nicht gegen ' + (this.constructor.ANBIETER || this.kennung) +\n\t\t\t' getestet (' + liste[methode] + '). Nach dem Test aus ' + this.constructor.name + '.UNGETESTET entfernen.');\n\t}\n}\n\n// ===== C_DataBase_Postgre.js =====\n\n// PostgreSQL-Variante von C_DataBase: Schreibaufträge für den Postgres-Knoten von n8n („Execute Query“).\n//\n// Jeder Auftrag enthält die Beschreibung  { art, tab, pk, id | ids, body, … }  und schon fertig  { sql, params }  für den\n// Ausführungsknoten (C_DataBaseKnoten, Variante postgre). Wer den body eines Auftrags nachträglich ändert (Portal-API:\n// „Social-Felder ergänzen“ zwischen „Anfrage prüfen“ und dem Schreiben), lässt sql/params mit C_DataBase_Postgre.sql(auftrag)\n// neu erzeugen (Code-Knoten „Schreibaufträge“).\n//\n// Typumwandlung wie bei PostgREST: Die Zeile geht als JSON-Text in json_populate_record(null::<tabelle>, $1::json),\n// so kommen Arrays, Datum und jsonb-Spalten genauso an wie bei Supabase. Nur die Spalten aus body werden geschrieben,\n// alle anderen behalten ihren Default bzw. bisherigen Wert. Werte gehen nie in den SQL-Text, nur als Parameter.\nclass C_DataBase_Postgre extends C_DataBase {\n\tconstructor() {\n\t\tsuper('postgre');\n\t}\n\n\tstatic ANBIETER = 'PostgreSQL';\n\tstatic UNGETESTET = {};\n\n\t// Beschreibung + fertiges { sql, params }\n\tstatic mitSql(op) {\n\t\treturn Object.assign(op, C_DataBase_Postgre.sql(op));\n\t}\n\n\tneu(tab, row, optionen) {\n\t\tC_DataBase.zeilen(tab, row);\n\t\treturn C_DataBase_Postgre.mitSql({ art: 'neu', tab, body: row, zurueck: !!(optionen && optionen.zurueck) });\n\t}\n\n\taendern(tab, pk, id, row) {\n\t\treturn C_DataBase_Postgre.mitSql({ art: 'aendern', tab, pk, id: String(id), body: row });\n\t}\n\n\taendernViele(tab, pk, ids, row) {\n\t\treturn C_DataBase_Postgre.mitSql({ art: 'aendernViele', tab, pk, ids: ids.map(String), body: row });\n\t}\n\n\taendernWo(tab, wo, row, optionen) {\n\t\tconst a = C_DataBase.abfrage(tab, { wo });\n\t\tif (!a.wo.length) throw new Error('C_DataBase.aendernWo: Bedingung fehlt');\n\t\treturn C_DataBase_Postgre.mitSql({ art: 'aendernWo', tab: a.tab, wo: a.wo, body: row, zurueck: !!(optionen && optionen.zurueck) });\n\t}\n\n\tloeschen(tab, pk, id) {\n\t\treturn C_DataBase_Postgre.mitSql({ art: 'loeschen', tab, pk, id: String(id), body: {} });\n\t}\n\n\tersetzen(tab, row, konflikt) {\n\t\tC_DataBase.zeilen(tab, row);\n\t\treturn C_DataBase_Postgre.mitSql({ art: 'ersetzen', tab, body: row, konflikt: C_DataBase.konflikt(konflikt) });\n\t}\n\n\tfunktion(name, params, optionen) {\n\t\treturn C_DataBase_Postgre.mitSql({ art: 'funktion', tab: name, body: params || {}, zeilen: !!(optionen && optionen.zeilen) });\n\t}\n\n\t// Leseauftrag: die geprüfte Abfrage + SQL\n\tlesen(tab, abfrage) {\n\t\treturn C_DataBase_Postgre.mitSql(Object.assign({ art: 'lesen' }, C_DataBase.abfrage(tab, abfrage)));\n\t}\n\n\t// items: Ausgabe des Postgres-Knotens (eine Zeile je Item; ohne Zeilen ein leeres Item; bei Fehler { error })\n\tergebnis(items, auftrag) {\n\t\tconst L = (items || []).filter(j => j && typeof j === 'object');\n\t\tconst fehlerFelder = ['error', 'message', 'description', 'stack', 'code', 'name', 'context', 'httpCode'];\n\t\tconst f = L.find(j => j.error !== undefined && Object.keys(j).every(k => fehlerFelder.includes(k)));\n\t\tif (f) {\n\t\t\t// Postgres-Knoten mit onError continueRegularOutput liefert { message, error: {…} }: Der Text der Datenbank (z. B. aus\n\t\t\t// raise exception) steht in message; error.description ist nur „Failed query: SELECT …“ (für Menschen unbrauchbar).\n\t\t\tconst e = f.error;\n\t\t\tconst text = (typeof f.message === 'string' && f.message) ||\n\t\t\t\t(e && typeof e === 'object' ? (e.message || e.description || JSON.stringify(e)) : String(e));\n\t\t\treturn { ok: false, zeilen: [], wert: null, fehler: String(text).slice(0, 500), status: 0, code: (e && typeof e === 'object' && e.code) || f.code ? String((e && typeof e === 'object' && e.code) || f.code) : null };\n\t\t}\n\t\tconst zeilen = L.filter(j => Object.keys(j).length);\n\t\tif (auftrag && auftrag.art === 'funktion' && !auftrag.zeilen) {\n\t\t\tconst w = zeilen.length ? zeilen[0].wert : null;\n\t\t\treturn { ok: true, zeilen: [], wert: w === undefined || w === '' ? null : w, status: 200 };\n\t\t}\n\t\treturn { ok: true, zeilen, wert: null, status: 200 };\n\t}\n\n\t// Wert für einen Parameter: Liste (C_DataBase.liste) → Array-Literal {…}, Objekt/Liste → JSON, true/false und Zahlen bleiben,\n\t// sonst Text. (Wahrheitswerte als Text 'true' nimmt nicht jeder Treiber für boolean-Parameter an, z. B. PGlite.)\n\tstatic wert(v) {\n\t\tif (v === null || v === undefined) return null;\n\t\tif (C_DataBase.istListe(v)) return '{' + v.__liste.map(x => x === null ? 'NULL' : '\"' + String(x).replace(/\\\\/g, '\\\\\\\\').replace(/\"/g, '\\\\\"') + '\"').join(',') + '}';\n\t\tif (typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v))) return v;\n\t\treturn typeof v === 'object' ? JSON.stringify(v) : String(v);\n\t}\n\n\t// Name von Tabelle, Spalte oder Funktion: nur einfache Bezeichner, in Anführungszeichen gesetzt\n\tstatic name(n) {\n\t\tif (!/^[a-z_][a-z0-9_]*$/.test(String(n))) throw new Error('C_DataBase_Postgre: ungültiger Name „' + n + '“');\n\t\treturn '\"' + n + '\"';\n\t}\n\n\t// Spalten aller Zeilen (bei einer Liste die Vereinigung, in der Reihenfolge des ersten Auftretens)\n\tstatic spaltenVon(body) {\n\t\tconst s = [];\n\t\tfor (const z of Array.isArray(body) ? body : [body || {}]) for (const k of Object.keys(z || {})) if (!s.includes(k)) s.push(k);\n\t\treturn s;\n\t}\n\n\t// Bedingungen (Form aus C_DataBase.abfrage) → SQL-Text mit AND; Werte hinten an params (Nummern $n laufen weiter).\n\t// Vergleiche ohne Typumwandlung: PostgreSQL leitet den Typ des Parameters aus der Spalte ab (wie PostgREST).\n\t// NULL erfüllt keinen Vergleich, auch nicht <> (wie PostgREST neq). praefix: z. B. 'z.' für die Tabelle in UPDATE … FROM.\n\tstatic bedingungen(wo, params, praefix) {\n\t\tconst N = s => (praefix || '') + C_DataBase_Postgre.name(s);\n\t\treturn wo.map(([spalte, vergleich, wert]) => {\n\t\t\tif (!C_DataBase.VERGLEICHE.includes(vergleich)) throw new Error('C_DataBase_Postgre: unbekannter Vergleich „' + vergleich + '“');\n\t\t\tif (vergleich === 'leer') return N(spalte) + ' IS NULL';\n\t\t\tif (vergleich === 'nicht leer') return N(spalte) + ' IS NOT NULL';\n\t\t\tparams.push(vergleich === 'in' ? JSON.stringify(wert) : wert);\n\t\t\treturn vergleich === 'in'\n\t\t\t\t? N(spalte) + '::text IN (SELECT json_array_elements_text($' + params.length + '::json))'\n\t\t\t\t: N(spalte) + ' ' + vergleich + ' $' + params.length;\n\t\t}).join(' AND ');\n\t}\n\n\t// Beschreibung → { sql, params } für den Postgres-Knoten\n\tstatic sql(op) {\n\t\tconst N = C_DataBase_Postgre.name;\n\t\tconst body = op.body || {};\n\t\tconst spalten = C_DataBase_Postgre.spaltenVon(body).map(N);\n\t\tconst zeile = 'json_populate_record(null::' + N(op.tab) + ', $1::json)';\n\t\t// neu/ersetzen nehmen auch eine Liste von Zeilen (json_populate_recordset)\n\t\tconst quelle = Array.isArray(body) ? 'json_populate_recordset(null::' + N(op.tab) + ', $1::json)' : zeile;\n\t\tswitch (op.art) {\n\t\t\tcase 'neu':\n\t\t\t\tif (!spalten.length) throw new Error('C_DataBase_Postgre: neue Zeile in ' + op.tab + ' ohne Spalten');\n\t\t\t\treturn { sql: 'INSERT INTO ' + N(op.tab) + ' (' + spalten.join(', ') + ') SELECT ' + spalten.join(', ') + ' FROM ' + quelle + (op.zurueck ? ' RETURNING *' : ''), params: [JSON.stringify(body)] };\n\t\t\tcase 'ersetzen': {\n\t\t\t\tif (!spalten.length) throw new Error('C_DataBase_Postgre: Zeile für ' + op.tab + ' ohne Spalten');\n\t\t\t\tconst k = (op.konflikt || []).map(N);\n\t\t\t\tif (!k.length) throw new Error('C_DataBase_Postgre: ersetzen ohne Konflikt-Spalte');\n\t\t\t\tconst rest = spalten.filter(x => !k.includes(x));\n\t\t\t\treturn {\n\t\t\t\t\tsql: 'INSERT INTO ' + N(op.tab) + ' (' + spalten.join(', ') + ') SELECT ' + spalten.join(', ') + ' FROM ' + quelle + ' ON CONFLICT (' + k.join(', ') + ') ' +\n\t\t\t\t\t\t(rest.length ? 'DO UPDATE SET ' + rest.map(x => x + ' = EXCLUDED.' + x).join(', ') : 'DO NOTHING'),\n\t\t\t\t\tparams: [JSON.stringify(body)]\n\t\t\t\t};\n\t\t\t}\n\t\t\tcase 'aendern':\n\t\t\tcase 'aendernViele': {\n\t\t\t\tif (!spalten.length) throw new Error('C_DataBase_Postgre: Änderung an ' + op.tab + ' ohne Spalten');\n\t\t\t\tconst wo = op.art === 'aendern'\n\t\t\t\t\t? 'z.' + N(op.pk) + '::text = $2'\n\t\t\t\t\t: 'z.' + N(op.pk) + '::text IN (SELECT json_array_elements_text($2::json))';\n\t\t\t\treturn {\n\t\t\t\t\tsql: 'UPDATE ' + N(op.tab) + ' AS z SET ' + spalten.map(s => s + ' = r.' + s).join(', ') + ' FROM ' + zeile + ' AS r WHERE ' + wo,\n\t\t\t\t\tparams: [JSON.stringify(body), op.art === 'aendern' ? op.id : JSON.stringify(op.ids)]\n\t\t\t\t};\n\t\t\t}\n\t\t\tcase 'aendernWo': {\n\t\t\t\tif (!spalten.length) throw new Error('C_DataBase_Postgre: Änderung an ' + op.tab + ' ohne Spalten');\n\t\t\t\tif (!(op.wo || []).length) throw new Error('C_DataBase_Postgre: aendernWo ohne Bedingung');\n\t\t\t\tconst params = [JSON.stringify(body)];\n\t\t\t\tconst wo = C_DataBase_Postgre.bedingungen(op.wo, params, 'z.');\n\t\t\t\treturn {\n\t\t\t\t\tsql: 'UPDATE ' + N(op.tab) + ' AS z SET ' + spalten.map(s => s + ' = r.' + s).join(', ') + ' FROM ' + zeile + ' AS r WHERE ' + wo + (op.zurueck ? ' RETURNING z.*' : ''),\n\t\t\t\t\tparams\n\t\t\t\t};\n\t\t\t}\n\t\t\tcase 'loeschen':\n\t\t\t\treturn { sql: 'DELETE FROM ' + N(op.tab) + ' WHERE ' + N(op.pk) + '::text = $1', params: [op.id] };\n\t\t\tcase 'funktion': {\n\t\t\t\t// Benannte Parameter wie bei PostgREST-rpc; Werte als Text, PostgreSQL wandelt sie in die Parametertypen der Funktion\n\t\t\t\t// Ergebnis: eine Zeile { wert } (einzelner Rückgabewert) bzw. die Zeilen der Funktion (optionen.zeilen)\n\t\t\t\tconst namen = Object.keys(body);\n\t\t\t\tconst aufruf = N(op.tab) + '(' + namen.map((p, i) => N(p) + ' := $' + (i + 1)).join(', ') + ')';\n\t\t\t\treturn {\n\t\t\t\t\tsql: op.zeilen ? 'SELECT * FROM ' + aufruf : 'SELECT ' + aufruf + ' AS wert',\n\t\t\t\t\tparams: namen.map(p => C_DataBase_Postgre.wert(body[p]))\n\t\t\t\t};\n\t\t\t}\n\t\t\tcase 'lesen': {\n\t\t\t\t// Bedingungen: siehe bedingungen(). op kommt aus lesen() (schon geprüft); Namen, Vergleich und Limit werden hier noch einmal geprüft.\n\t\t\t\tconst a = op;\n\t\t\t\tif (a.limit && !Number.isInteger(a.limit)) throw new Error('C_DataBase_Postgre: ungültiges Limit „' + a.limit + '“');\n\t\t\t\tconst params = [];\n\t\t\t\treturn {\n\t\t\t\t\tsql: 'SELECT ' + (a.spalten.length ? a.spalten.map(N).join(', ') : '*') + ' FROM ' + N(a.tab)\n\t\t\t\t\t\t+ (a.wo.length ? ' WHERE ' + C_DataBase_Postgre.bedingungen(a.wo, params, '') : '')\n\t\t\t\t\t\t+ (a.sortierung.length ? ' ORDER BY ' + a.sortierung.map(([spalte, richtung]) => N(spalte) + (richtung === 'desc' ? ' DESC' : ' ASC')).join(', ') : '')\n\t\t\t\t\t\t+ (a.limit ? ' LIMIT ' + a.limit : ''),\n\t\t\t\t\tparams\n\t\t\t\t};\n\t\t\t}\n\t\t\tdefault:\n\t\t\t\tthrow new Error('C_DataBase_Postgre: unbekannte Auftragsart „' + op.art + '“');\n\t\t}\n\t}\n}\n\n// Fehlerausgang von „Team-Daten lesen (SQL)“: Was n8n dort liefert, geht ganz an fehlerAntwort (die sucht nur nach Merkmalen).\n\nconst f = $input.all().map(i => i.json);\n\nreturn [{ json: C_DataBase.fehlerAntwort(f, \"PostgreSQL\") }];\n"
+			},
+			"name": "Datenbankfehler melden",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				9808,
+				4096
+			],
+			"id": "2255e082-0f30-4a45-ba0f-ad48dde996d6"
+		},
+		{
+			"parameters": {
+				"operation": "get",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "PGjb65LEpOSRWxqS",
+					"cachedResultName": "Portal_Einstellungen"
+				},
+				"matchType": "allConditions",
+				"filters": {
+					"conditions": [
+						{
+							"keyName": "schluessel",
+							"keyValue": "DATENBANK"
+						}
+					]
+				}
+			},
+			"name": "Datenbank-Wahl lesen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"executeOnce": true,
+			"alwaysOutputData": true,
+			"id": "49e9ca36-827d-4e43-99ba-d02120d1368d",
+			"position": [
+				9152,
+				4032
+			]
+		},
+		{
+			"parameters": {
+				"jsCode": "// ===== C_DatenbankWahl.js =====\n// Datenbank-Wahl (Weiche) für n8n-Workflows, die es in zwei Varianten gibt (Supabase / PostgreSQL), Beschluss 09.12.2026:\n// Es läuft immer nur die Variante, die docs/team/konfig.js (DATENBANK) wählt; die andere bricht als Erstes ab – auch beim Handstart.\n//\n// n8n kann die lokale konfig.js nicht lesen. Darum steht die Wahl in der n8n-Datentabelle Portal_Einstellungen (Spalten\n// schluessel, wert, gesetzt_am; Zeile schluessel = 'DATENBANK'). Gesetzt wird sie mit\n//\tnpm run team:datenbank-wahl            (liest DATENBANK aus der lokalen konfig.js und schickt sie an n8n)\n// über den Workflow „PORTAL: Datenbank-Wahl setzen“ (team/n8n/bauen-datenbank-wahl.mjs), im Notfall auch von Hand in der Tabelle.\n//\n// In den Workflows: C_DataBaseKnoten.weiche(…) setzt direkt hinter den Auslöser die Knoten „Datenbank-Wahl lesen“ (Datentabelle)\n// und „Gewählte Variante?“ (Code mit dieser Klasse). Läuft in Node (Tests) und eingebettet in n8n-Code-Knoten: kein require, kein URL.\n\nclass C_DatenbankWahl {\n\t// n8n-Datentabelle Portal_Einstellungen (angelegt 09.12.2026; Spalten schluessel, wert, gesetzt_am, alle Text)\n\tstatic TABELLE = 'PGjb65LEpOSRWxqS';\n\tstatic TABELLEN_NAME = 'Portal_Einstellungen';\n\tstatic SCHLUESSEL = 'DATENBANK';\n\tstatic WERTE = ['supabase', 'postgre'];\n\n\t/** Gewählte Datenbank aus den Zeilen der Datentabelle: 'supabase' | 'postgre' | null (fehlt oder ungültig). */\n\tstatic gewaehlt(zeilen) {\n\t\tconst z = (zeilen || []).find(x => x && x.schluessel === C_DatenbankWahl.SCHLUESSEL);\n\t\tconst w = z ? String(z.wert == null ? '' : z.wert).trim() : '';\n\t\treturn C_DatenbankWahl.WERTE.includes(w) ? w : null;\n\t}\n\n\t/**\n\t * Darf die Variante laufen?\n\t *   zeilen:   Zeilen der Datentabelle (Knoten „Datenbank-Wahl lesen“)\n\t *   variante: 'supabase' | 'postgre' (die Variante des Workflows)\n\t * Ergebnis: { weiter, gewaehlt, fehler }. fehler (Text) heißt: Wahl fehlt oder ist ungültig → Abbruch MIT Fehlermeldung\n\t * (beide Varianten stehen dann still, das soll auffallen); weiter false ohne fehler → still abbrechen (andere Variante gewählt).\n\t */\n\tstatic pruefen(zeilen, variante) {\n\t\tif (!C_DatenbankWahl.WERTE.includes(variante)) throw new Error('C_DatenbankWahl: unbekannte Variante „' + variante + '“');\n\t\tconst gewaehlt = C_DatenbankWahl.gewaehlt(zeilen);\n\t\tif (!gewaehlt) return { weiter: false, gewaehlt: null, fehler: 'Datenbank-Wahl fehlt oder ist ungültig (n8n-Datentabelle ' + C_DatenbankWahl.TABELLEN_NAME + ', Zeile ' + C_DatenbankWahl.SCHLUESSEL + ': ' + C_DatenbankWahl.WERTE.join(' oder ') + '). Setzen mit: npm run team:datenbank-wahl' };\n\t\treturn { weiter: gewaehlt === variante, gewaehlt, fehler: '' };\n\t}\n\n\t/**\n\t * Anfrage an den Workflow „PORTAL: Datenbank-Wahl setzen“ prüfen.\n\t *   eintrag: json des Webhooks ({ headers, body })\n\t *   geheim:  erwartetes Geheimwort (Kopfzeile x-wahl-geheim)\n\t *   zeilen:  bisherige Zeilen der Datentabelle\n\t *   jetzt:   Zeitpunkt (ms)\n\t * Ergebnis: { speichern, code, antwort, zeile? }. Ohne body.wert wird nur gelesen.\n\t */\n\tstatic anfrage(eintrag, geheim, zeilen, jetzt) {\n\t\tconst e = eintrag || {};\n\t\tconst kopf = e.headers || {};\n\t\tconst body = e.body && typeof e.body === 'object' ? e.body : {};\n\t\tconst bisher = C_DatenbankWahl.gewaehlt(zeilen);\n\t\tif (!geheim || String(kopf['x-wahl-geheim'] || '') !== geheim) return { speichern: false, code: 401, antwort: { ok: false, fehler: 'Geheimwort fehlt oder falsch' } };\n\t\tif (body.wert === undefined) return { speichern: false, code: 200, antwort: { ok: true, bisher, jetzt: bisher } };\n\t\tconst wert = String(body.wert).trim();\n\t\tif (!C_DatenbankWahl.WERTE.includes(wert)) return { speichern: false, code: 400, antwort: { ok: false, fehler: 'Ungültiger Wert „' + wert + '“ (erlaubt: ' + C_DatenbankWahl.WERTE.join(', ') + ')', bisher } };\n\t\treturn { speichern: true, code: 200, antwort: { ok: true, bisher, jetzt: wert }, zeile: { schluessel: C_DatenbankWahl.SCHLUESSEL, wert, gesetzt_am: new Date(jetzt).toISOString() } };\n\t}\n}\n\n// ===== Weiche (team/n8n/C_DataBaseKnoten.mjs, weiche) =====\n// Nur die in docs/team/konfig.js gewählte Variante läuft (npm run team:datenbank-wahl überträgt die Wahl nach n8n).\nconst w = C_DatenbankWahl.pruefen($(\"Datenbank-Wahl lesen\").all().map(i => i.json), \"postgre\");\n// Wahl fehlt oder ist ungültig: HTTP 503 an den Aufrufer, danach Abbruch mit Fehler (Fehler-Workflow)\nif (w.fehler) return [{ json: { weiche: 503, code: 503, intern: w.fehler, antwort: { ok: false, fehler: 'Die Datenbank-Wahl fehlt oder ist ungültig. Bitte den Betreuer des Portals informieren.' } } }];\n// andere Variante gewählt: HTTP 409 (Portal oder App rufen die falsche Adresse auf, z. B. veraltete konfig.js)\nif (!w.weiter) {\n\tconst NAME = {\"supabase\":\"Supabase\",\"postgre\":\"PostgreSQL\"};\n\treturn [{ json: { weiche: 409, code: 409, antwort: { ok: false, fehler: 'Falsche Datenbank-Variante: gewählt ist ' + NAME[w.gewaehlt] + ', diese Adresse gehört zu ' + NAME[\"postgre\"] + '. Bitte die Seite neu laden.', datenbank: { gewaehlt: w.gewaehlt, variante: \"postgre\" } } } }];\n}\nconst start = [\"Team-API\"].find(n => $(n).isExecuted);\nreturn $(start).all();"
+			},
+			"name": "Gewählte Variante?",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"id": "49e10a39-e7ce-4daf-b840-9ae47d644828",
+			"position": [
+				9328,
+				4032
+			]
+		},
+		{
+			"parameters": {
+				"mode": "expression",
+				"numberOutputs": 3,
+				"output": "={{ $json.weiche === 409 ? 0 : $json.weiche === 503 ? 1 : 2 }}"
+			},
+			"name": "Richtige Variante?",
+			"type": "n8n-nodes-base.switch",
+			"typeVersion": 3.2,
+			"id": "03137d22-3a07-4229-9013-07d4b4221b57",
+			"position": [
+				9472,
+				4032
+			]
+		},
+		{
+			"parameters": {
+				"respondWith": "json",
+				"responseBody": "={{ JSON.stringify($json.antwort) }}",
+				"options": {
+					"responseCode": 409
+				}
+			},
+			"name": "Falsche Variante melden",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"id": "9c4e2e4e-62b7-4c66-a173-fdc67d9854d9",
+			"position": [
+				9696,
+				3744
+			]
+		},
+		{
+			"parameters": {
+				"respondWith": "json",
+				"responseBody": "={{ JSON.stringify($json.antwort) }}",
+				"options": {
+					"responseCode": 503
+				}
+			},
+			"name": "Wahl fehlt melden",
+			"type": "n8n-nodes-base.respondToWebhook",
+			"typeVersion": 1.5,
+			"id": "50ec983f-31d9-4787-921c-f2e08007a4df",
+			"position": [
+				9696,
+				3888
+			]
+		},
+		{
+			"parameters": {
+				"errorMessage": "={{ $json.intern }}"
+			},
+			"name": "Wahl fehlt: Fehler auslösen",
+			"type": "n8n-nodes-base.stopAndError",
+			"typeVersion": 1,
+			"id": "9c00ca72-ee99-4be2-bb2b-f5a4e455cc91",
+			"position": [
+				9856,
+				3888
+			]
+		}
+	],
+	"connections": {
+		"Team-API": {
+			"main": [
+				[
+					{
+						"node": "Datenbank-Wahl lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Team-Daten laden": {
+			"main": [
+				[
+					{
+						"node": "Anfrage prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Was ist zu tun?": {
+			"main": [
+				[
+					{
+						"node": "Fehler melden",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Lernstand lesen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Schreibaufträge",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Lernstand lesen": {
+			"main": [
+				[
+					{
+						"node": "Chatfragen lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Chatfragen lesen": {
+			"main": [
+				[
+					{
+						"node": "Anfragen lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Anfragen lesen": {
+			"main": [
+				[
+					{
+						"node": "Antwort bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Antwort bauen": {
+			"main": [
+				[
+					{
+						"node": "Daten senden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Ergebnis prüfen": {
+			"main": [
+				[
+					{
+						"node": "Gespeichert?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Gespeichert?": {
+			"main": [
+				[
+					{
+						"node": "WhatsApp schicken?",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Speicherfehler melden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"WhatsApp schicken?": {
+			"main": [
+				[
+					{
+						"node": "WhatsApp an zuständige Person",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Gespeichert",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"WhatsApp an zuständige Person": {
+			"main": [
+				[
+					{
+						"node": "Gespeichert",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Schreibaufträge": {
+			"main": [
+				[
+					{
+						"node": "Nacheinander schreiben",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Nacheinander schreiben": {
+			"main": [
+				[
+					{
+						"node": "Ergebnis prüfen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "In Datenbank schreiben",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Anfrage prüfen": {
+			"main": [
+				[
+					{
+						"node": "Social-Felder ergänzen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Social-Felder ergänzen": {
+			"main": [
+				[
+					{
+						"node": "Was ist zu tun?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Team-Daten lesen (SQL)": {
+			"main": [
+				[
+					{
+						"node": "Team-Daten laden",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Datenbankfehler melden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"In Datenbank schreiben": {
+			"main": [
+				[
+					{
+						"node": "Nacheinander schreiben",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Datenbankfehler melden": {
+			"main": [
+				[
+					{
+						"node": "Fehler melden",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Datenbank-Wahl lesen": {
+			"main": [
+				[
+					{
+						"node": "Gewählte Variante?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Gewählte Variante?": {
+			"main": [
+				[
+					{
+						"node": "Richtige Variante?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Richtige Variante?": {
+			"main": [
+				[
+					{
+						"node": "Falsche Variante melden",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Wahl fehlt melden",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Team-Daten lesen (SQL)",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Wahl fehlt melden": {
+			"main": [
+				[
+					{
+						"node": "Wahl fehlt: Fehler auslösen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

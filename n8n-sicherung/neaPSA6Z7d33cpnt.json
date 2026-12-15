@@ -1,0 +1,243 @@
+{
+	"id": "neaPSA6Z7d33cpnt",
+	"name": "ChatGPT Ads – Gebote & Anzeigen anpassen",
+	"active": false,
+	"isArchived": false,
+	"versionId": "bca042ed-ed08-47b4-b7fd-823c2195cc5e",
+	"updatedAt": "2026-11-23T11:28:46.845Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "b0ff8f5d-9213-4036-af60-64273c8d8704",
+			"name": "Start",
+			"type": "n8n-nodes-base.manualTrigger",
+			"typeVersion": 1,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {}
+		},
+		{
+			"id": "36e284a8-915a-450e-a5ae-f80be14b0a95",
+			"name": "Anzeigengruppen abrufen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				224,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "https://api.ads.openai.com/v1/ad_groups?campaign_id=cmpn_6af5dc71540481a1b6f487223db30735&limit=100",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpHeaderAuth",
+				"options": {}
+			},
+			"credentials": {
+				"httpHeaderAuth": {
+					"id": "lxmx79htHy5ecxNC",
+					"name": "Openai Ads"
+				}
+			}
+		},
+		{
+			"id": "33059bf6-d860-4e89-9398-53e2af763efd",
+			"name": "Gruppen aufteilen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				448,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// 23.11.: Abbruch des zweiten Tests, Kampagne pausieren (Entscheidung Timo)\nreturn [{\"json\": {\"name\": \"Kampagne pausieren\", \"url\": \"https://api.ads.openai.com/v1/campaigns/cmpn_6af5dc71540481a1b6f487223db30735/pause\", \"body\": {}}}];"
+			}
+		},
+		{
+			"id": "7e88f0cb-1da6-42bc-8c77-c14081dc3c2c",
+			"name": "Aktualisieren",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				672,
+				0
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "={{ $json.url }}",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpHeaderAuth",
+				"options": {
+					"batching": {
+						"batch": {
+							"batchSize": 1,
+							"batchInterval": 800
+						}
+					},
+					"response": {
+						"response": {
+							"fullResponse": true,
+							"neverError": true
+						}
+					}
+				},
+				"contentType": "json",
+				"jsonBody": "={{ JSON.stringify($json.body) }}",
+				"sendBody": true,
+				"specifyBody": "json"
+			},
+			"credentials": {
+				"httpHeaderAuth": {
+					"id": "lxmx79htHy5ecxNC",
+					"name": "Openai Ads"
+				}
+			}
+		},
+		{
+			"id": "8474c6f9-d2cf-4ee7-aefd-45aee8a2b726",
+			"name": "Ergebnis",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				896,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "const req = $('Gruppen aufteilen').all().map(i => i.json);\nreturn [{ json: { ergebnis: $input.all().map((i, n) => ({ name: req[n] && req[n].name, status: i.json.statusCode, zustand: i.json.body && i.json.body.status, review: i.json.body && i.json.body.review_status, fehler: i.json.statusCode >= 300 ? JSON.stringify(i.json.body).slice(0, 300) : undefined })) } }];"
+			},
+			"alwaysOutputData": false
+		},
+		{
+			"id": "10b20f92-1982-4c1c-ad0b-9f75e3fda165",
+			"name": "Anzeige aktualisieren",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1120,
+				0
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "=https://api.ads.openai.com/v1/ads/{{ $json.id }}",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpHeaderAuth",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify($json.body) }}",
+				"options": {
+					"batching": {
+						"batch": {
+							"batchSize": 1,
+							"batchInterval": 1200
+						}
+					}
+				}
+			},
+			"credentials": {
+				"httpHeaderAuth": {
+					"id": "lxmx79htHy5ecxNC",
+					"name": "Openai Ads"
+				}
+			},
+			"onError": "continueRegularOutput",
+			"retryOnFail": true,
+			"maxTries": 3,
+			"waitBetweenTries": 2000,
+			"disabled": true
+		},
+		{
+			"id": "50d88158-1318-4ea7-8ef1-b549e3d8aafe",
+			"name": "Zusammenfassung",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1344,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "const a = $input.all().map(i => i.json);\nconst ok = a.filter(x => x.creative);\nreturn [{ json: { versucht: a.length, aktualisiert: ok.length, fehler: a.filter(x => !x.creative).map(x => JSON.stringify(x).slice(0,200)), beispiel: ok[0] ? ok[0].creative.target_url : null, status: [...new Set(ok.map(x => x.review_status))] } }];"
+			},
+			"disabled": true
+		}
+	],
+	"connections": {
+		"Start": {
+			"main": [
+				[
+					{
+						"node": "Anzeigengruppen abrufen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Anzeigengruppen abrufen": {
+			"main": [
+				[
+					{
+						"node": "Gruppen aufteilen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Gruppen aufteilen": {
+			"main": [
+				[
+					{
+						"node": "Aktualisieren",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Anzeige aktualisieren": {
+			"main": [
+				[
+					{
+						"node": "Zusammenfassung",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Aktualisieren": {
+			"main": [
+				[
+					{
+						"node": "Ergebnis",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Ergebnis": {
+			"main": [
+				[
+					{
+						"node": "Anzeige aktualisieren",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

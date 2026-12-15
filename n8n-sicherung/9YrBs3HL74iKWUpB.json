@@ -1,0 +1,953 @@
+{
+	"id": "9YrBs3HL74iKWUpB",
+	"name": "Klassenbuch – Wochenlauf (Produktiv)",
+	"active": true,
+	"isArchived": false,
+	"versionId": "7b86eee5-97e2-443a-a508-6c5a51686e12",
+	"updatedAt": "2026-12-15T13:32:30.192Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"binaryMode": "separate",
+		"availableInMCP": true,
+		"timezone": "Europe/Berlin",
+		"errorWorkflow": "pka7MaqDJwuhjHpY"
+	},
+	"nodes": [
+		{
+			"parameters": {},
+			"id": "39531eb8-6e23-4e5b-bd1d-76082a8d5311",
+			"name": "Manuell testen",
+			"type": "n8n-nodes-base.manualTrigger",
+			"typeVersion": 1,
+			"position": [
+				-1920,
+				-144
+			]
+		},
+		{
+			"parameters": {
+				"assignments": {
+					"assignments": [
+						{
+							"id": "acc",
+							"name": "zoomAccountId",
+							"type": "string",
+							"value": "KpxaGALIThmuZwACgPEmgA"
+						},
+						{
+							"id": "usr",
+							"name": "zoomUserId",
+							"type": "string",
+							"value": "«E-MAIL»"
+						},
+						{
+							"id": "mtg",
+							"name": "courseMeetingId",
+							"type": "string",
+							"value": "85742650241"
+						},
+						{
+							"id": "von",
+							"name": "von",
+							"type": "string",
+							"value": "={{ $now.minus({ days: 7 }).toFormat(\"yyyy-MM-dd\") }}"
+						},
+						{
+							"id": "bis",
+							"name": "bis",
+							"type": "string",
+							"value": "={{ $now.toFormat(\"yyyy-MM-dd\") }}"
+						}
+					]
+				},
+				"options": {}
+			},
+			"id": "000286ed-641f-4f56-a83a-b813f8ea187b",
+			"name": "Konfiguration",
+			"type": "n8n-nodes-base.set",
+			"typeVersion": 3.4,
+			"position": [
+				-1264,
+				-32
+			]
+		},
+		{
+			"parameters": {
+				"rule": {
+					"interval": [
+						{
+							"field": "weeks",
+							"triggerAtDay": [
+								5
+							],
+							"triggerAtHour": 16,
+							"triggerAtMinute": 30
+						}
+					]
+				}
+			},
+			"id": "e29eb1c2-9de0-44df-8f77-767b829d54ff",
+			"name": "Freitag 16:30",
+			"type": "n8n-nodes-base.scheduleTrigger",
+			"typeVersion": 1.3,
+			"position": [
+				-1920,
+				96
+			]
+		},
+		{
+			"parameters": {
+				"method": "POST",
+				"url": "https://zoom.us/oauth/token",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpBasicAuth",
+				"sendQuery": true,
+				"queryParameters": {
+					"parameters": [
+						{
+							"name": "grant_type",
+							"value": "account_credentials"
+						},
+						{
+							"name": "account_id",
+							"value": "={{ $json.zoomAccountId }}"
+						}
+					]
+				},
+				"options": {}
+			},
+			"id": "9123edc6-c41a-43b4-84e4-bbdfadd5b63e",
+			"name": "Zoom Token holen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.4,
+			"position": [
+				-1056,
+				-32
+			],
+			"credentials": {
+				"httpBasicAuth": {
+					"id": "jaCrIlEuaOe6km5p",
+					"name": "Unnamed credential"
+				}
+			}
+		},
+		{
+			"parameters": {
+				"url": "=https://api.zoom.us/v2/report/users/{{ $(\"Konfiguration\").item.json.zoomUserId }}/meetings",
+				"sendQuery": true,
+				"queryParameters": {
+					"parameters": [
+						{
+							"name": "from",
+							"value": "={{ $(\"Konfiguration\").item.json.von }}"
+						},
+						{
+							"name": "to",
+							"value": "={{ $(\"Konfiguration\").item.json.bis }}"
+						},
+						{
+							"name": "type",
+							"value": "past"
+						},
+						{
+							"name": "page_size",
+							"value": "300"
+						}
+					]
+				},
+				"sendHeaders": true,
+				"headerParameters": {
+					"parameters": [
+						{
+							"name": "Authorization",
+							"value": "=Bearer {{ $json.access_token }}"
+						}
+					]
+				},
+				"options": {}
+			},
+			"id": "b8766a42-5e35-4b2a-8afe-e341fded1be9",
+			"name": "Meetings der Woche holen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.4,
+			"position": [
+				-864,
+				-32
+			]
+		},
+		{
+			"parameters": {
+				"fieldToSplitOut": "meetings",
+				"options": {}
+			},
+			"id": "83a0cadb-719f-4d1e-92ca-dac080f379a6",
+			"name": "Meetings einzeln",
+			"type": "n8n-nodes-base.splitOut",
+			"typeVersion": 1,
+			"position": [
+				-704,
+				-32
+			]
+		},
+		{
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "loose",
+						"version": 1
+					},
+					"conditions": [
+						{
+							"leftValue": "={{ $json.id }}",
+							"operator": {
+								"type": "string",
+								"operation": "equals"
+							},
+							"rightValue": "={{ $(\"Konfiguration\").item.json.courseMeetingId }}"
+						}
+					],
+					"combinator": "and"
+				},
+				"looseTypeValidation": true,
+				"options": {}
+			},
+			"id": "afaaeed2-6cc0-4851-8e47-2481604c1236",
+			"name": "Nur Kurs-Meeting",
+			"type": "n8n-nodes-base.filter",
+			"typeVersion": 2.2,
+			"position": [
+				-544,
+				-32
+			]
+		},
+		{
+			"parameters": {
+				"url": "=https://api.zoom.us/v2/report/meetings/{{ encodeURIComponent(encodeURIComponent($json.uuid)) }}/participants",
+				"sendQuery": true,
+				"queryParameters": {
+					"parameters": [
+						{
+							"name": "page_size",
+							"value": "300"
+						}
+					]
+				},
+				"sendHeaders": true,
+				"headerParameters": {
+					"parameters": [
+						{
+							"name": "Authorization",
+							"value": "=Bearer {{ $(\"Zoom Token holen\").item.json.access_token }}"
+						}
+					]
+				},
+				"options": {
+					"batching": {
+						"batch": {
+							"batchSize": 1,
+							"batchInterval": 1100
+						}
+					}
+				}
+			},
+			"id": "70a6e6b0-4211-463e-94e2-96ce4371a573",
+			"name": "Teilnehmer je Meeting",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.4,
+			"position": [
+				-352,
+				-32
+			]
+		},
+		{
+			"parameters": {
+				"jsCode": "// Claude Code 27.11.2026: Unterrichtsfenster je Kursvariante (480/780: 9-13, 1300: 9-15) und Namensabgleich auch ohne Leer-/Sonderzeichen.\nconst NL=String.fromCharCode(10);\nfunction unwrap(v){ if(typeof v==='object'&&v!==null){ if(v.start)return v.start; if(v.name)return v.name; if(Array.isArray(v))return v.map(x=>(x&&(x.plain_text||x.name))||'').join(', '); return ''; } return v; }\nfunction flatKey(k){ return 'property_'+k.toString().toLowerCase().replace(/[^a-z0-9äöüß]+/g,'_'); }\nfunction getVal(o,k){ if(o[k]!==undefined&&o[k]!==null) return unwrap(o[k]); const fk=flatKey(k); if(o[fk]!==undefined&&o[fk]!==null) return unwrap(o[fk]); const props=o.properties||{}; const p=props[k]; if(!p)return undefined; if(p.type==='title')return (p.title||[]).map(t=>t.plain_text).join(''); if(p.type==='rich_text')return (p.rich_text||[]).map(t=>t.plain_text).join(''); if(p.type==='select')return p.select?p.select.name:''; if(p.type==='status')return p.status?p.status.name:''; if(p.type==='checkbox')return p.checkbox; if(p.type==='date')return p.date?p.date.start:''; if(p.type==='email')return p.email; return undefined; }\nconst norm=(s)=>(s||'').toString().trim().toLowerCase().replace(/\\s+/g,' ');\nconst roster=[]; const ignoreNames=[];\nfor(const it of $('Teilnehmer-Liste lesen').all()){ const o=it.json; const name=(getVal(o,'Name')||'').toString().trim(); if(!name)continue; const rolle=(getVal(o,'Rolle')||'').toString(); const aktiv=getVal(o,'Aktiv'); const sollRaw=(getVal(o,'Soll-Zeit')||'').toString(); const kv=(getVal(o,'Kursvariante')||'').toString(); const soll=kv.indexOf('1300')>=0?'9-15':((kv.indexOf('480')>=0||kv.indexOf('780')>=0)?'9-13':(sollRaw.indexOf('15')>=0?'9-15':(sollRaw.indexOf('13')>=0?'9-13':'9-12'))); const aliasRaw=(getVal(o,'Zoom-Anzeigename')||'').toString(); const aliases=[name].concat(aliasRaw.split(',')).map(s=>s.trim()).filter(Boolean); const abRaw=getVal(o,'Dabei ab'); const ab=abRaw?abRaw.toString().slice(0,10):''; const isAktiv=(aktiv===true||aktiv==='true'||aktiv==='__YES__'); if(rolle==='Teilnehmer'&&isAktiv){ roster.push({name,soll,aliases,ab}); } else { for(const a of aliases) ignoreNames.push(a); } }\nif(roster.length===0){ throw new Error('Doppel-Schutz: Die Teilnehmerliste aus Notion konnte nicht gelesen werden (Roster leer). Es wurde NICHTS ins Klassenbuch geschrieben. Bitte die Notion-Verbindung und die Feldnamen der Teilnehmer-Datenbank pruefen.'); }\nconst extraIgnore=['«E-MAIL»','iphone von timo','timo merz','meral celik','karsten s.'];\nconst squash=(s)=>norm(s).replace(/[^a-z0-9äöüß]/g,'');\nconst aliasMap={}; const aliasMap2={}; for(const p of roster) for(const a of p.aliases){ aliasMap[norm(a)]=p; aliasMap2[squash(a)]=p; }\nconst ignoreSet=new Set(ignoreNames.concat(extraIgnore).map(norm));\nconst sollWindow={'9-12':[9,12],'9-15':[9,15],'9-13':[9,13]};\nconst pageByDate={}; for(const it of $('Klassenbuch lesen').all()){ const o=it.json; let dv=getVal(o,'Datum'); if(dv){ dv=dv.toString().slice(0,10); let pid=o.id||''; if(!pid&&o.url){ const parts=o.url.split('-'); pid=parts[parts.length-1]; } if(pid) pageByDate[dv]=pid; } }\nconst rows=[]; for(const item of $('Teilnehmer je Meeting').all()){ const parts=(item.json&&item.json.participants)||[]; for(const p of parts){ if(!p.join_time)continue; rows.push({name:p.name||'',join:new Date(p.join_time),leave:p.leave_time?new Date(p.leave_time):new Date(p.join_time)}); } }\nconst berlinDate=(d)=>DateTime.fromJSDate(d).setZone('Europe/Berlin').toFormat('yyyy-MM-dd');\nconst fmtBerlin=(ms)=>DateTime.fromMillis(ms).setZone('Europe/Berlin').toFormat('HH:mm');\nconst wochentage=['So','Mo','Di','Mi','Do','Fr','Sa'];\nfunction isoWeek(dstr){ const d=new Date(dstr+'T00:00:00Z'); const day=(d.getUTCDay()+6)%7; d.setUTCDate(d.getUTCDate()-day+3); const ft=new Date(Date.UTC(d.getUTCFullYear(),0,4)); const fd=(ft.getUTCDay()+6)%7; ft.setUTCDate(ft.getUTCDate()-fd+3); return 1+Math.round((d.getTime()-ft.getTime())/(7*86400000)); }\nconst meetingEnd={}; for(const r of rows){ const dt=berlinDate(r.join); const lv=r.leave.getTime(); if(!(dt in meetingEnd)||lv>meetingEnd[dt]) meetingEnd[dt]=lv; }\nconst byDate={}; for(const r of rows){ const nn=norm(r.name); if(ignoreSet.has(nn))continue; const date=berlinDate(r.join); byDate[date]=byDate[date]||{persons:{},unknown:{}}; const person=aliasMap[nn]||aliasMap2[squash(r.name)]; if(person){ byDate[date].persons[person.name]=byDate[date].persons[person.name]||{person,sessions:[]}; byDate[date].persons[person.name].sessions.push([r.join,r.leave]); } else { byDate[date].unknown[r.name]=(byDate[date].unknown[r.name]||0)+1; } }\nfunction minutesIn(sessions,ws,we){ let ivs=sessions.map(([s,e])=>[Math.max(s.getTime(),ws),Math.min(e.getTime(),we)]).filter(([s,e])=>e>s); ivs.sort((a,b)=>a[0]-b[0]); let total=0,cs=null,ce=null; for(const [s,e] of ivs){ if(cs===null){cs=s;ce=e;} else if(s<=ce){ce=Math.max(ce,e);} else {total+=ce-cs;cs=s;ce=e;} } if(cs!==null)total+=ce-cs; return Math.round(total/60000); }\nfunction rawSpan(sessions){ let mn=null,mx=null; for(const [s,e] of sessions){ const st=s.getTime(),et=e.getTime(); if(mn===null||st<mn)mn=st; if(mx===null||et>mx)mx=et; } return [mn,mx]; }\nconst out=[];\nfor(const date of Object.keys(byDate).sort()){ const bucket=byDate[date]; const dayStartDT=DateTime.fromISO(date,{zone:'Europe/Berlin'}).startOf('day'); const mEnd=meetingEnd[date]; const anwesende=[]; const present=new Set();\n for(const key in bucket.persons){ const {person,sessions}=bucket.persons[key]; present.add(key); const [wsH,weH]=sollWindow[person.soll]; const ws=dayStartDT.plus({hours:wsH}).toMillis(); const we=dayStartDT.plus({hours:weH}).toMillis(); const effEnd=Math.min(we,mEnd); const erreichbar=Math.max(0,Math.round((effEnd-ws)/60000)); const min=minutesIn(sessions,ws,effEnd); const cov=erreichbar>0?min/erreichbar:0; const sp=rawSpan(sessions); const status=min<=0?'⚠️ Rücksprache':(cov>=0.6?'✅ erfüllt':'⚠️ Rücksprache'); anwesende.push({name:person.name,soll:person.soll+' Uhr',von:fmtBerlin(sp[0]),bis:fmtBerlin(sp[1]),minuten:min,abdeckung:Math.round(cov*100)+'%',status}); }\n anwesende.sort((a,b)=>a.name.localeCompare(b.name));\n const aktivAmTag=roster.filter(p=>!p.ab||date>=p.ab);\n const abwesende=aktivAmTag.filter(p=>!present.has(p.name)).map(p=>p.name);\n const rueck=anwesende.filter(a=>a.status.indexOf('Rücksprache')>=0).map(a=>a.name);\n const unbekannt=Object.keys(bucket.unknown);\n const d=new Date(date+'T12:00:00Z'); const wt=wochentage[d.getUTCDay()];\n const pp=date.split('-'); const dmy=pp[2]+'.'+pp[1]+'.'+pp[0];\n const lines=anwesende.map(a=>a.name+' ('+a.soll+'): '+a.von+'–'+a.bis+' · '+a.minuten+' Min · '+a.abdeckung+' · '+a.status);\n let extra=''; if(unbekannt.length) extra=NL+'⚠️ Unbekannt: '+unbekannt.join(', ');\n const anwesenheit_text='Meeting-Ende: '+fmtBerlin(mEnd)+NL+lines.join(NL)+extra;\n const pid=pageByDate[date]||'';\n out.push({json:{datum:date,wochentag:wt,kurstag:wt+', '+dmy,kw:isoWeek(date),meeting_ende:fmtBerlin(mEnd),anwesend_anzahl:anwesende.length,teilnehmer_gesamt:aktivAmTag.length,abwesend_text:abwesende.length?abwesende.join(', '):'—',ruecksprache_text:rueck.length?rueck.join(', '):'—',anwesenheit_text,unbekannt,existing_page_id:pid,vorhanden:pid?'ja':'nein'}}); }\nreturn out;"
+			},
+			"id": "6b0fa705-4fe0-4992-adca-c5f2cd1f9b86",
+			"name": "Auswertung",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				-144,
+				-32
+			]
+		},
+		{
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "strict",
+						"version": 1
+					},
+					"conditions": [
+						{
+							"leftValue": "={{ $json.vorhanden }}",
+							"operator": {
+								"type": "string",
+								"operation": "equals"
+							},
+							"rightValue": "ja"
+						}
+					],
+					"combinator": "and"
+				},
+				"options": {}
+			},
+			"id": "b8256b00-5d12-48bb-9059-3890f42fbfdd",
+			"name": "Zeile schon da?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				160,
+				-32
+			]
+		},
+		{
+			"parameters": {
+				"resource": "databasePage",
+				"operation": "update",
+				"pageId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "={{ $json.existing_page_id }}"
+				},
+				"propertiesUi": {
+					"propertyValues": [
+						{
+							"key": "Anwesend|number",
+							"numberValue": "={{ $json.anwesend_anzahl }}"
+						},
+						{
+							"key": "TN gesamt|number",
+							"numberValue": "={{ $json.teilnehmer_gesamt }}"
+						},
+						{
+							"key": "Abwesend|rich_text",
+							"textContent": "={{ $json.abwesend_text }}"
+						},
+						{
+							"key": "Rücksprache|rich_text",
+							"textContent": "={{ $json.ruecksprache_text }}"
+						},
+						{
+							"key": "Anwesenheit (Auto)|rich_text",
+							"textContent": "={{ $json.anwesenheit_text }}"
+						}
+					]
+				},
+				"options": {}
+			},
+			"id": "06699e72-c873-4d78-beea-7691637e060a",
+			"name": "Klassenbuch aktualisieren",
+			"type": "n8n-nodes-base.notion",
+			"typeVersion": 3,
+			"position": [
+				384,
+				-240
+			],
+			"credentials": {
+				"notionApi": {
+					"id": "DfG1Stn3CzVxMVrg",
+					"name": "Notion account"
+				}
+			}
+		},
+		{
+			"parameters": {
+				"resource": "databasePage",
+				"dataSourceId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "9615841b-ea00-4f88-a18e-fa965650bfe6"
+				},
+				"title": "={{ $json.kurstag }}",
+				"propertiesUi": {
+					"propertyValues": [
+						{
+							"key": "Datum|date",
+							"includeTime": false,
+							"date": "={{ $json.datum }}"
+						},
+						{
+							"key": "Wochentag|select",
+							"selectValue": "={{ $json.wochentag }}"
+						},
+						{
+							"key": "KW|number",
+							"numberValue": "={{ $json.kw }}"
+						},
+						{
+							"key": "Anwesend|number",
+							"numberValue": "={{ $json.anwesend_anzahl }}"
+						},
+						{
+							"key": "TN gesamt|number",
+							"numberValue": "={{ $json.teilnehmer_gesamt }}"
+						},
+						{
+							"key": "Abwesend|rich_text",
+							"textContent": "={{ $json.abwesend_text }}"
+						},
+						{
+							"key": "Rücksprache|rich_text",
+							"textContent": "={{ $json.ruecksprache_text }}"
+						},
+						{
+							"key": "Anwesenheit (Auto)|rich_text",
+							"textContent": "={{ $json.anwesenheit_text }}"
+						},
+						{
+							"key": "Status|select",
+							"selectValue": "🟡 prüfen"
+						},
+						{
+							"key": "480 UE (Teilnehmer)|rich_text",
+							"textContent": "={{ $json.ue480 }}"
+						},
+						{
+							"key": "780 UE (Teilnehmer)|rich_text",
+							"textContent": "={{ $json.ue780 }}"
+						},
+						{
+							"key": "1300 UE (Teilnehmer)|rich_text",
+							"textContent": "={{ $json.ue1300 }}"
+						},
+						{
+							"key": "Dozent|rich_text",
+							"textContent": "={{ $json.dozent }}"
+						}
+					]
+				},
+				"options": {}
+			},
+			"id": "84b22f50-b417-4cf5-8369-e681a33ea163",
+			"name": "Klassenbuch anlegen",
+			"type": "n8n-nodes-base.notion",
+			"typeVersion": 3,
+			"position": [
+				384,
+				160
+			],
+			"credentials": {
+				"notionApi": {
+					"id": "DfG1Stn3CzVxMVrg",
+					"name": "Notion account"
+				}
+			}
+		},
+		{
+			"parameters": {
+				"resource": "databasePage",
+				"operation": "getAll",
+				"dataSourceId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "50f98396-4a28-43cf-b84d-a1579637102d"
+				},
+				"returnAll": true,
+				"options": {}
+			},
+			"id": "fd6f5fc0-6372-47d3-94f6-720951a1a58e",
+			"name": "Teilnehmer-Liste lesen",
+			"type": "n8n-nodes-base.notion",
+			"typeVersion": 3,
+			"position": [
+				-1056,
+				192
+			],
+			"credentials": {
+				"notionApi": {
+					"id": "DfG1Stn3CzVxMVrg",
+					"name": "Notion account"
+				}
+			}
+		},
+		{
+			"parameters": {
+				"resource": "databasePage",
+				"operation": "getAll",
+				"dataSourceId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "9615841b-ea00-4f88-a18e-fa965650bfe6"
+				},
+				"returnAll": true,
+				"options": {}
+			},
+			"id": "ac01b7e0-defa-40b7-b56a-3b80425f6e1a",
+			"name": "Klassenbuch lesen",
+			"type": "n8n-nodes-base.notion",
+			"typeVersion": 3,
+			"position": [
+				-1056,
+				352
+			],
+			"credentials": {
+				"notionApi": {
+					"id": "DfG1Stn3CzVxMVrg",
+					"name": "Notion account"
+				}
+			}
+		},
+		{
+			"parameters": {
+				"content": "## Klassenbuch – Wochenlauf (Produktiv)\nLäuft Freitag 16:30 (oder manuell). Liest Teilnehmer live aus Notion, holt Zoom-Anwesenheit des Kurs-Meetings 85742650241, rechnet je Kurstag aus und UPSERTET die Klassenbuch-Zeile (aktualisieren falls vorhanden, sonst anlegen).\n\n**Regeln:**\n- Update lässt Status/Thema/Zusammenfassung unangetastet — deine Einträge überleben jeden Lauf.\n- Zeiten über echte Europe/Berlin-Zeitzone (überlebt die Umstellung am 25.10.).\n- Soll-Zeit, Aliasse, \"Dabei ab\" und **Kursvariante** kommen live aus der Notion-Teilnehmer-DB, nicht aus dem Code. Änderungen dort, nicht hier.\n- **Seit 27.11.2026:** Spalten 480/780/1300 UE und Dozent werden bei neuen Zeilen gesetzt und bei vorhandenen nur ergänzt, wenn leer. Dozent = Team-Portal-Zeiteintrag mit \"Dozent/in\" (Rolle dozent), sonst Timo. Team-Portal nicht lesbar → Dozent bleibt leer.\n- Doppel-Schutz: Wenn die Teilnehmerliste leer ankommt, bricht der Lauf mit Fehler ab und schreibt NICHTS.\n\n**Achtung:** Nachgewiesen wird Zoom-Anwesenheit, nicht Teilnahme. Jede Zeile landet auf 🟡 prüfen und braucht Timos Freigabe.",
+				"height": 312,
+				"width": 1704,
+				"color": 6
+			},
+			"id": "8a9b081b-9c76-48a9-abd7-0c4beab22130",
+			"name": "Sticky Note 52d110fc",
+			"type": "n8n-nodes-base.stickyNote",
+			"typeVersion": 1,
+			"position": [
+				-1696,
+				-480
+			]
+		},
+		{
+			"parameters": {
+				"numberInputs": 5
+			},
+			"id": "1932e60b-2b87-474e-ba9d-3dc067a3f8e1",
+			"name": "Zusammenführen",
+			"type": "n8n-nodes-base.merge",
+			"typeVersion": 3.2,
+			"position": [
+				-256,
+				96
+			]
+		},
+		{
+			"parameters": {
+				"url": "=https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_zeiten?select=mitglied_id,datum,taetigkeit&datum=gte.{{ $json.von }}&datum=lte.{{ $json.bis }}",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {}
+			},
+			"id": "03497056-c98e-4724-9179-2db6ff370d0c",
+			"name": "Team-Zeiten lesen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				-1056,
+				512
+			],
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"onError": "continueRegularOutput"
+		},
+		{
+			"parameters": {
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_mitglieder?select=mitglied_id,name,rolle",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"options": {}
+			},
+			"id": "8de9775f-f5fd-42f5-a8ab-8fb0906bac09",
+			"name": "Team-Mitglieder lesen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.2,
+			"position": [
+				-1056,
+				672
+			],
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"onError": "continueRegularOutput"
+		},
+		{
+			"parameters": {
+				"jsCode": "// Claude Code 27.11.2026: Kursgruppen (480/780/1300 UE) und Dozent je Kurstag.\n// Quelle Kursgruppen: Notion-Teilnehmer-DB, Spalte \"Kursvariante\" (nur am Tag aktive Teilnehmer).\n// Quelle Dozent: Team-Portal (Supabase) - Person mit Rolle dozent und Zeiteintrag mit dem Wort \"Dozent\"/\"Dozentin\" am Tag, sonst Timo.\n// Vorhandene Zeilen: nur leere Spalten werden ergaenzt, Gefuelltes bleibt unveraendert.\nconst nk=s=>String(s||'').toLowerCase().replace(/^property_/,'').replace(/[^a-z0-9äöüß]+/g,'_').replace(/^_+|_+$/g,'');\nfunction unwrap(v){ if(v&&typeof v==='object'){ if(Array.isArray(v))return v.map(x=>(x&&(x.plain_text||x.name))||'').join(', '); if(v.start)return v.start; if(v.name)return v.name; return ''; } return v; }\nfunction getProp(o,name){ if(o[name]!==undefined&&o[name]!==null) return unwrap(o[name]); const want=nk(name); for(const k of Object.keys(o)){ if(k.indexOf('property_')===0 && nk(k)===want) return unwrap(o[k]); } const p=(o.properties||{})[name]; if(!p)return undefined; if(p.type==='rich_text')return (p.rich_text||[]).map(t=>t.plain_text).join(''); if(p.type==='title')return (p.title||[]).map(t=>t.plain_text).join(''); if(p.type==='select')return p.select?p.select.name:''; if(p.type==='date')return p.date?p.date.start:''; if(p.type==='checkbox')return p.checkbox; return undefined; }\nconst txt=v=>(v===undefined||v===null)?'':String(v).trim();\n// Teilnehmer mit Kursvariante\nconst tn=[];\nfor(const it of $('Teilnehmer-Liste lesen').all()){ const o=it.json; const name=txt(getProp(o,'Name')); if(!name)continue; const rolle=txt(getProp(o,'Rolle')); const a=getProp(o,'Aktiv'); const aktiv=(a===true||a==='true'||a==='__YES__'); if(rolle!=='Teilnehmer'||!aktiv)continue; const ab=txt(getProp(o,'Dabei ab')).slice(0,10); tn.push({name,ab,variante:txt(getProp(o,'Kursvariante'))}); }\nconst VAR=['480 UE','780 UE','1300 UE'];\nfunction gruppen(datum){ const aktiv=tn.filter(p=>!p.ab||datum>=p.ab); const ohne=aktiv.filter(p=>VAR.indexOf(p.variante)<0).map(p=>p.name); if(ohne.length) return {ok:false, ohne, g:{'480 UE':'','780 UE':'','1300 UE':''}}; const g={}; for(const v of VAR) g[v]=aktiv.filter(p=>p.variante===v).map(p=>p.name).sort((x,y)=>x.localeCompare(y,'de')).join(', '); return {ok:true, ohne:[], g}; }\n// Dozent aus dem Team-Portal\nlet teamOk=false; const dozByDate={};\nconst zN=$('Team-Zeiten lesen'), mN=$('Team-Mitglieder lesen');\nif(zN.isExecuted && mN.isExecuted){ const ms=mN.all().map(x=>x.json); const zs=zN.all().map(x=>x.json); const fehler=ms.some(x=>x&&x.error)||zs.some(x=>x&&x.error); const mitglieder=ms.filter(x=>x&&x.mitglied_id); if(!fehler && mitglieder.length>0){ teamOk=true; const byId={}; for(const m of mitglieder) byId[m.mitglied_id]=m; for(const z of zs){ if(!z||!z.datum)continue; const m=byId[z.mitglied_id]; if(!m||String(m.rolle)!=='dozent')continue; if(!/(^|[^a-zäöü])dozent(in)?([^a-zäöü]|$)/i.test(String(z.taetigkeit||'')))continue; const d=String(z.datum).slice(0,10); (dozByDate[d]=dozByDate[d]||new Set()).add(m.name); } } }\nfunction dozent(datum){ if(!teamOk) return ''; const s=dozByDate[datum]; return s&&s.size? Array.from(s).sort().join(', ') : 'Timo'; }\n// Vorhandene Werte im Klassenbuch\nconst kb={};\nfor(const it of $('Klassenbuch lesen').all()){ const o=it.json; const d=txt(getProp(o,'Datum')).slice(0,10); if(!d)continue; kb[d]={v480:txt(getProp(o,'480 UE (Teilnehmer)')), v780:txt(getProp(o,'780 UE (Teilnehmer)')), v1300:txt(getProp(o,'1300 UE (Teilnehmer)')), doz:txt(getProp(o,'Dozent'))}; }\nconst out=[];\nfor(const it of $input.all()){ const j=it.json; const gr=gruppen(j.datum); const dz=dozent(j.datum); const neu={ue480:gr.g['480 UE'], ue780:gr.g['780 UE'], ue1300:gr.g['1300 UE'], dozent:dz};\n const alt=kb[j.datum]||{v480:'',v780:'',v1300:'',doz:''};\n const k={k480:alt.v480||neu.ue480, k780:alt.v780||neu.ue780, k1300:alt.v1300||neu.ue1300, kdoz:alt.doz||neu.dozent};\n const ergaenzen=(j.vorhanden==='ja') && (k.k480!==alt.v480 || k.k780!==alt.v780 || k.k1300!==alt.v1300 || k.kdoz!==alt.doz);\n out.push({json:Object.assign({}, j, neu, k, {ergaenzen, kursgruppen_ok:gr.ok, ohne_kursvariante:gr.ohne, team_ok:teamOk}), pairedItem: it.pairedItem}); }\nreturn out;"
+			},
+			"id": "5bfa46a6-fb94-42ab-97aa-f584752812f6",
+			"name": "Kursgruppen & Dozent",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				-48,
+				-32
+			]
+		},
+		{
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "strict",
+						"version": 2
+					},
+					"conditions": [
+						{
+							"id": "erg",
+							"leftValue": "={{ $json.ergaenzen }}",
+							"rightValue": "",
+							"operator": {
+								"type": "boolean",
+								"operation": "true",
+								"singleValue": true
+							}
+						}
+					],
+					"combinator": "and"
+				},
+				"options": {}
+			},
+			"id": "4d6f025d-4e4f-408e-9f6b-e0c5359470ac",
+			"name": "Kursgruppen fehlen?",
+			"type": "n8n-nodes-base.filter",
+			"typeVersion": 2.2,
+			"position": [
+				384,
+				-32
+			]
+		},
+		{
+			"parameters": {
+				"resource": "databasePage",
+				"operation": "update",
+				"pageId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "={{ $json.existing_page_id }}"
+				},
+				"propertiesUi": {
+					"propertyValues": [
+						{
+							"key": "480 UE (Teilnehmer)|rich_text",
+							"textContent": "={{ $json.k480 }}"
+						},
+						{
+							"key": "780 UE (Teilnehmer)|rich_text",
+							"textContent": "={{ $json.k780 }}"
+						},
+						{
+							"key": "1300 UE (Teilnehmer)|rich_text",
+							"textContent": "={{ $json.k1300 }}"
+						},
+						{
+							"key": "Dozent|rich_text",
+							"textContent": "={{ $json.kdoz }}"
+						}
+					]
+				},
+				"options": {}
+			},
+			"id": "203f8399-4598-41f8-859b-fb7f2b40cbb4",
+			"name": "Kursgruppen ergänzen",
+			"type": "n8n-nodes-base.notion",
+			"typeVersion": 3,
+			"position": [
+				608,
+				-32
+			],
+			"credentials": {
+				"notionApi": {
+					"id": "DfG1Stn3CzVxMVrg",
+					"name": "Notion account"
+				}
+			}
+		},
+		{
+			"parameters": {
+				"operation": "get",
+				"dataTableId": {
+					"__rl": true,
+					"mode": "list",
+					"value": "PGjb65LEpOSRWxqS",
+					"cachedResultName": "Portal_Einstellungen",
+					"cachedResultUrl": "/projects/uWHCDM2TtULIfCc1/datatables/PGjb65LEpOSRWxqS"
+				},
+				"matchType": "allConditions",
+				"filters": {
+					"conditions": [
+						{
+							"keyName": "schluessel",
+							"keyValue": "DATENBANK"
+						}
+					]
+				}
+			},
+			"name": "Datenbank-Wahl lesen",
+			"type": "n8n-nodes-base.dataTable",
+			"typeVersion": 1.1,
+			"executeOnce": true,
+			"alwaysOutputData": true,
+			"id": "ddbb3ceb-7bc4-4999-9905-c03f7074afa6",
+			"position": [
+				-1696,
+				-16
+			]
+		},
+		{
+			"parameters": {
+				"jsCode": "// ===== C_DatenbankWahl.js =====\n// Datenbank-Wahl (Weiche) für n8n-Workflows, die es in zwei Varianten gibt (Supabase / PostgreSQL), Beschluss 09.12.2026:\n// Es läuft immer nur die Variante, die docs/team/konfig.js (DATENBANK) wählt; die andere bricht als Erstes ab – auch beim Handstart.\n//\n// n8n kann die lokale konfig.js nicht lesen. Darum steht die Wahl in der n8n-Datentabelle Portal_Einstellungen (Spalten\n// schluessel, wert, gesetzt_am; Zeile schluessel = 'DATENBANK'). Gesetzt wird sie mit\n//\tnpm run team:datenbank-wahl            (liest DATENBANK aus der lokalen konfig.js und schickt sie an n8n)\n// über den Workflow „PORTAL: Datenbank-Wahl setzen“ (team/n8n/bauen-datenbank-wahl.mjs), im Notfall auch von Hand in der Tabelle.\n//\n// In den Workflows: C_DataBaseKnoten.weiche(…) setzt direkt hinter den Auslöser die Knoten „Datenbank-Wahl lesen“ (Datentabelle)\n// und „Gewählte Variante?“ (Code mit dieser Klasse). Läuft in Node (Tests) und eingebettet in n8n-Code-Knoten: kein require, kein URL.\n\nclass C_DatenbankWahl {\n\t// n8n-Datentabelle Portal_Einstellungen (angelegt 09.12.2026; Spalten schluessel, wert, gesetzt_am, alle Text)\n\tstatic TABELLE = 'PGjb65LEpOSRWxqS';\n\tstatic TABELLEN_NAME = 'Portal_Einstellungen';\n\tstatic SCHLUESSEL = 'DATENBANK';\n\tstatic WERTE = ['supabase', 'postgre'];\n\n\t/** Gewählte Datenbank aus den Zeilen der Datentabelle: 'supabase' | 'postgre' | null (fehlt oder ungültig). */\n\tstatic gewaehlt(zeilen) {\n\t\tconst z = (zeilen || []).find(x => x && x.schluessel === C_DatenbankWahl.SCHLUESSEL);\n\t\tconst w = z ? String(z.wert == null ? '' : z.wert).trim() : '';\n\t\treturn C_DatenbankWahl.WERTE.includes(w) ? w : null;\n\t}\n\n\t/**\n\t * Darf die Variante laufen?\n\t *   zeilen:   Zeilen der Datentabelle (Knoten „Datenbank-Wahl lesen“)\n\t *   variante: 'supabase' | 'postgre' (die Variante des Workflows)\n\t * Ergebnis: { weiter, gewaehlt, fehler }. fehler (Text) heißt: Wahl fehlt oder ist ungültig → Abbruch MIT Fehlermeldung\n\t * (beide Varianten stehen dann still, das soll auffallen); weiter false ohne fehler → still abbrechen (andere Variante gewählt).\n\t */\n\tstatic pruefen(zeilen, variante) {\n\t\tif (!C_DatenbankWahl.WERTE.includes(variante)) throw new Error('C_DatenbankWahl: unbekannte Variante „' + variante + '“');\n\t\tconst gewaehlt = C_DatenbankWahl.gewaehlt(zeilen);\n\t\tif (!gewaehlt) return { weiter: false, gewaehlt: null, fehler: 'Datenbank-Wahl fehlt oder ist ungültig (n8n-Datentabelle ' + C_DatenbankWahl.TABELLEN_NAME + ', Zeile ' + C_DatenbankWahl.SCHLUESSEL + ': ' + C_DatenbankWahl.WERTE.join(' oder ') + '). Setzen mit: npm run team:datenbank-wahl' };\n\t\treturn { weiter: gewaehlt === variante, gewaehlt, fehler: '' };\n\t}\n\n\t/**\n\t * Anfrage an den Workflow „PORTAL: Datenbank-Wahl setzen“ prüfen.\n\t *   eintrag: json des Webhooks ({ headers, body })\n\t *   geheim:  erwartetes Geheimwort (Kopfzeile x-wahl-geheim)\n\t *   zeilen:  bisherige Zeilen der Datentabelle\n\t *   jetzt:   Zeitpunkt (ms)\n\t * Ergebnis: { speichern, code, antwort, zeile? }. Ohne body.wert wird nur gelesen.\n\t */\n\tstatic anfrage(eintrag, geheim, zeilen, jetzt) {\n\t\tconst e = eintrag || {};\n\t\tconst kopf = e.headers || {};\n\t\tconst body = e.body && typeof e.body === 'object' ? e.body : {};\n\t\tconst bisher = C_DatenbankWahl.gewaehlt(zeilen);\n\t\tif (!geheim || String(kopf['x-wahl-geheim'] || '') !== geheim) return { speichern: false, code: 401, antwort: { ok: false, fehler: 'Geheimwort fehlt oder falsch' } };\n\t\tif (body.wert === undefined) return { speichern: false, code: 200, antwort: { ok: true, bisher, jetzt: bisher } };\n\t\tconst wert = String(body.wert).trim();\n\t\tif (!C_DatenbankWahl.WERTE.includes(wert)) return { speichern: false, code: 400, antwort: { ok: false, fehler: 'Ungültiger Wert „' + wert + '“ (erlaubt: ' + C_DatenbankWahl.WERTE.join(', ') + ')', bisher } };\n\t\treturn { speichern: true, code: 200, antwort: { ok: true, bisher, jetzt: wert }, zeile: { schluessel: C_DatenbankWahl.SCHLUESSEL, wert, gesetzt_am: new Date(jetzt).toISOString() } };\n\t}\n}\n\n// ===== Weiche (team/n8n/C_DataBaseKnoten.mjs, weiche) =====\n// Nur die in docs/team/konfig.js gewählte Variante läuft (npm run team:datenbank-wahl überträgt die Wahl nach n8n).\nconst w = C_DatenbankWahl.pruefen($(\"Datenbank-Wahl lesen\").all().map(i => i.json), \"supabase\");\nif (w.fehler) throw new Error(w.fehler);\nif (!w.weiter) return [];\t// andere Variante gewählt: still beenden\nconst start = [\"Manuell testen\",\"Freitag 16:30\"].find(n => $(n).isExecuted);\nreturn $(start).all();"
+			},
+			"name": "Gewählte Variante?",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"id": "a3bbf955-b6a9-4da8-91ff-c5f456ebcab7",
+			"position": [
+				-1472,
+				-16
+			]
+		}
+	],
+	"connections": {
+		"Manuell testen": {
+			"main": [
+				[
+					{
+						"node": "Datenbank-Wahl lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Konfiguration": {
+			"main": [
+				[
+					{
+						"node": "Zoom Token holen",
+						"type": "main",
+						"index": 0
+					},
+					{
+						"node": "Teilnehmer-Liste lesen",
+						"type": "main",
+						"index": 0
+					},
+					{
+						"node": "Klassenbuch lesen",
+						"type": "main",
+						"index": 0
+					},
+					{
+						"node": "Team-Zeiten lesen",
+						"type": "main",
+						"index": 0
+					},
+					{
+						"node": "Team-Mitglieder lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Freitag 16:30": {
+			"main": [
+				[
+					{
+						"node": "Datenbank-Wahl lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Zoom Token holen": {
+			"main": [
+				[
+					{
+						"node": "Meetings der Woche holen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Meetings der Woche holen": {
+			"main": [
+				[
+					{
+						"node": "Meetings einzeln",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Meetings einzeln": {
+			"main": [
+				[
+					{
+						"node": "Nur Kurs-Meeting",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Nur Kurs-Meeting": {
+			"main": [
+				[
+					{
+						"node": "Teilnehmer je Meeting",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Zeile schon da?": {
+			"main": [
+				[
+					{
+						"node": "Klassenbuch aktualisieren",
+						"type": "main",
+						"index": 0
+					},
+					{
+						"node": "Kursgruppen fehlen?",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Klassenbuch anlegen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Teilnehmer je Meeting": {
+			"main": [
+				[
+					{
+						"node": "Zusammenführen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Teilnehmer-Liste lesen": {
+			"main": [
+				[
+					{
+						"node": "Zusammenführen",
+						"type": "main",
+						"index": 1
+					}
+				]
+			]
+		},
+		"Klassenbuch lesen": {
+			"main": [
+				[
+					{
+						"node": "Zusammenführen",
+						"type": "main",
+						"index": 2
+					}
+				]
+			]
+		},
+		"Zusammenführen": {
+			"main": [
+				[
+					{
+						"node": "Auswertung",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Team-Zeiten lesen": {
+			"main": [
+				[
+					{
+						"node": "Zusammenführen",
+						"type": "main",
+						"index": 3
+					}
+				]
+			]
+		},
+		"Team-Mitglieder lesen": {
+			"main": [
+				[
+					{
+						"node": "Zusammenführen",
+						"type": "main",
+						"index": 4
+					}
+				]
+			]
+		},
+		"Auswertung": {
+			"main": [
+				[
+					{
+						"node": "Kursgruppen & Dozent",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Kursgruppen & Dozent": {
+			"main": [
+				[
+					{
+						"node": "Zeile schon da?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Kursgruppen fehlen?": {
+			"main": [
+				[
+					{
+						"node": "Kursgruppen ergänzen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Gewählte Variante?": {
+			"main": [
+				[
+					{
+						"node": "Konfiguration",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Datenbank-Wahl lesen": {
+			"main": [
+				[
+					{
+						"node": "Gewählte Variante?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

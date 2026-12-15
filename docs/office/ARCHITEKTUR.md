@@ -177,13 +177,13 @@ Quelle: `office/n8n/ausfuehrer-verwaltung-status.workflow.js` (SDK-Code, per MCP
 Ablauf eines Runs (24 Knoten, ein Durchlauf etwa 4 Sekunden):
 
 1. **Auftrag vom Office**: Die Office-API ruft den Webhook mit `{ art, run_id, agent_id, rueckmelde_schluessel }` auf; der Webhook antwortet sofort (HTTP 200), die Office-API wartet nicht.
-2. **Einstellungen** (Set-Knoten): Mitglied `agent-claude`, Adressen, `glaettung = false`, `modell = gpt-5-mini`. Hier wird die Glättung ein- oder ausgeschaltet.
+2. **Einstellungen** (Set-Knoten): Mitglied `agent-claude`, Adressen, `glaettung = false`, `modell = gpt-6.1-terra`. Hier wird die Glättung ein- oder ausgeschaltet.
 3. **Start?**: nur `art = start`, `run_id` und Schlüssel mit erlaubten Zeichen. `abbruch` wird nur zur Kenntnis genommen (der Run ist serverseitig schon abgebrochen).
 4. **Zugang laden / Schlüssel prüfen / Zugang prüfen**: Der Token des Mitglieds `agent-claude` wird zur Laufzeit aus `team_mitglieder` gelesen (Supabase-Credential in n8n; der Token steht nirgends im Workflow). Der mitgeschickte Rückmelde-Schlüssel muss zu `office_run_schluessel` passen, sonst wird der Aufruf verworfen. Das ersetzt eine Signatur des Startaufrufs: Nur wer den Schlüssel des Runs kennt (die Office-API), kann den Ausführer arbeiten lassen.
 5. **Lebenszeichen** → Warteschlange → in Arbeit. **Daten laden** (`laden` mit Agenten-Token, also nur die Projekte des Agenten).
 6. **Wochenstand bauen** (Code, deterministisch, kein Modell): offene Aufgaben je Projekt (Tabelle), überfällig, fällig in 7 Tagen, Blockaden (Status „Wartet“ oder Label „blockiert/wartet auf“), Liste je Projekt. Zeilen mit Passwort-/Token-Wörtern werden herausgefiltert. Kurzfassung bis 900 Zeichen für Office und Artefakt.
 7. **Ereignis: Aufgaben gelesen** (`art = tool`, `tool = aufgaben_lesen`, `quelle_ref = …/webhook/office-api#laden`, Kennzahlen und n8n-Execution-ID in den Details).
-8. **Glättung an?** → optional `gpt-5-mini` über HTTP mit dem OpenAI-Credential; die Antwort wird nur übernommen, wenn alle Zahlen im Text unverändert sind, sonst bleibt der deterministische Text. Standard AUS (kostet sonst Geld).
+8. **Glättung an?** → optional `gpt-6.1-terra` über HTTP mit dem OpenAI-Credential; die Antwort wird nur übernommen, wenn alle Zahlen im Text unverändert sind, sonst bleibt der deterministische Text. Standard AUS (kostet sonst Geld).
 9. **Notiz speichern**: Markdown als `team_notizen` (`n_office_wochenstand_JJJJwWW`, Upsert, Projekt des Runs). **Ereignis: Wochenstand erstellt** (`tool = notiz_speichern`, `quelle_ref = team_notizen/<id>`), **Artefakt** (`art = bericht`, `ablageort` = Notiz-Titel und Projekt), **Run abschließen** (`run_beenden`, `status = abgeschlossen`, Zusammenfassung = Kurzfassung plus Ablageort).
 10. **Fehler**: Jeder Knoten nach dem Lebenszeichen hat einen Fehlerausgang → „Fehlertext bauen“ → `run_beenden` mit `status = fehlgeschlagen` und Fehlertext (inkl. n8n-Execution-ID). Fehler vor dem Lebenszeichen (kein Token, falscher Schlüssel) bleiben n8n-Fehlerläufe; die Office-API markiert den Run nach 30 Minuten als veraltet.
 
@@ -258,7 +258,7 @@ Ein Auftrag eines Teammitglieds startet **sofort**, wenn alle vier Bedingungen g
 
 | Bedingung | Standard | Stelle im Code |
 |---|---|---|
-| Agent ist „günstig“ | Modell `deepseek-v4-flash`, `gpt-5-mini` oder `claude-haiku-5-5` | `START_REGELN.guenstige_modelle` |
+| Agent ist „günstig“ | Modell `deepseek-v4-flash`, `gpt-6.1-terra` oder `claude-haiku-5-5` | `START_REGELN.guenstige_modelle` |
 | Auftragstext ist kurz | höchstens 600 Zeichen | `START_REGELN.klein_max_zeichen` |
 | Kostenlimit des Runs ist klein | höchstens 0,05 € (`budget_eur` im Run, Standard 0,05; ein höheres Limit beim Anlegen macht den Auftrag „nicht klein“) | `START_REGELN.klein_budget_eur` |
 | Tagesbudget der Person reicht | Summe der Run-Kosten des Tages plus Limit dieses Runs höchstens 1 € | `START_REGELN.tagesbudget_eur` |

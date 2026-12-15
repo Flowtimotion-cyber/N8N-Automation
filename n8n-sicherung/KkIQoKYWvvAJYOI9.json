@@ -1,0 +1,182 @@
+{
+	"id": "KkIQoKYWvvAJYOI9",
+	"name": "🩺 Wächter – Wochen-Check aller Automationen",
+	"active": false,
+	"isArchived": false,
+	"versionId": "b6991476-e330-4066-9490-01586a35dee6",
+	"updatedAt": "2026-10-17T22:03:35.843Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "4061d566-c932-49e1-8d49-d8422a8bfffe",
+			"name": "Montag 07:00",
+			"type": "n8n-nodes-base.scheduleTrigger",
+			"typeVersion": 1.3,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {
+				"rule": {
+					"interval": [
+						{
+							"field": "weeks",
+							"triggerAtDay": [
+								1
+							],
+							"triggerAtHour": 7,
+							"triggerAtMinute": 0
+						}
+					]
+				}
+			}
+		},
+		{
+			"id": "48ffc7c7-2c2f-4f84-b14b-e54510ec3905",
+			"name": "Workflows holen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.4,
+			"position": [
+				224,
+				0
+			],
+			"parameters": {
+				"url": "https://n8n.hm-storage.de/api/v1/workflows",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpHeaderAuth",
+				"sendQuery": true,
+				"queryParameters": {
+					"parameters": [
+						{
+							"name": "active",
+							"value": "true"
+						},
+						{
+							"name": "limit",
+							"value": "250"
+						}
+					]
+				},
+				"options": {}
+			}
+		},
+		{
+			"id": "d2a04323-fff8-4460-8093-f05acc5e45d1",
+			"name": "Fehler holen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.4,
+			"position": [
+				448,
+				0
+			],
+			"parameters": {
+				"url": "https://n8n.hm-storage.de/api/v1/executions",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpHeaderAuth",
+				"sendQuery": true,
+				"queryParameters": {
+					"parameters": [
+						{
+							"name": "status",
+							"value": "error"
+						},
+						{
+							"name": "limit",
+							"value": "250"
+						}
+					]
+				},
+				"options": {}
+			}
+		},
+		{
+			"id": "0cc4d50a-8330-4fc9-a0bd-dc712bec5ab6",
+			"name": "Report bauen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				672,
+				0
+			],
+			"parameters": {
+				"jsCode": "const NL=String.fromCharCode(10);\nconst wfRes=$('Workflows holen').first().json; const wfs=(wfRes.data||wfRes||[]);\nconst errRes=$('Fehler holen').first().json; const errs=(errRes.data||[]);\nconst cutoff=Date.now()-7*86400000;\nconst nameById={}; let activeCount=0;\nfor(const w of wfs){ nameById[w.id]=w.name; if(w.active) activeCount++; }\nconst within=e=>{ const t=Date.parse(e.startedAt||e.stoppedAt||e.createdAt||''); return !isNaN(t)&&t>=cutoff; };\nconst errBy={};\nfor(const e of errs){ if(!within(e))continue; const k=e.workflowId||'?'; errBy[k]=(errBy[k]||0)+1; }\nconst rot=Object.keys(errBy).map(id=>({name:nameById[id]||('Workflow '+id),n:errBy[id]})).sort((a,b)=>b.n-a.n);\nconst d=new Date(); const dd=String(d.getDate()).padStart(2,'0')+'.'+String(d.getMonth()+1).padStart(2,'0')+'.'+d.getFullYear();\nlet text='🩺 Wochen-Check Automationen · '+dd+NL+'Aktive Workflows: '+activeCount+' · Workflows mit Fehlern (7 Tage): '+rot.length;\nif(rot.length){ text+=NL+NL+'🔴 Mit Fehlern:'+NL+rot.map(r=>'• '+r.name+' — '+r.n+'x').join(NL)+NL+NL+'Details in n8n unter „Executions“.'; }\nelse { text+=NL+NL+'✅ Keine Fehler in den letzten 7 Tagen. Alles läuft.'; }\nreturn [{json:{text}}];"
+			}
+		},
+		{
+			"id": "cb9b0116-59bc-488f-bb81-c6ff52eff33e",
+			"name": "An Timo (Telegram)",
+			"type": "n8n-nodes-base.telegram",
+			"typeVersion": 1.2,
+			"position": [
+				896,
+				0
+			],
+			"parameters": {
+				"chatId": "1535402553",
+				"text": "={{ $json.text }}",
+				"additionalFields": {
+					"appendAttribution": false
+				},
+				"resource": "message",
+				"operation": "sendMessage"
+			},
+			"webhookId": "b9e9d758-4fbe-49ea-9e34-57312a64cf04",
+			"credentials": {
+				"telegramApi": {
+					"id": "hZktbgIoaHaiDLB7",
+					"name": "Telegram Dialyse"
+				}
+			}
+		}
+	],
+	"connections": {
+		"Montag 07:00": {
+			"main": [
+				[
+					{
+						"node": "Workflows holen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Workflows holen": {
+			"main": [
+				[
+					{
+						"node": "Fehler holen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Fehler holen": {
+			"main": [
+				[
+					{
+						"node": "Report bauen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Report bauen": {
+			"main": [
+				[
+					{
+						"node": "An Timo (Telegram)",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

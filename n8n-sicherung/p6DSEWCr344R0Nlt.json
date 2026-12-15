@@ -1,0 +1,1203 @@
+{
+	"id": "p6DSEWCr344R0Nlt",
+	"name": "SOCIAL: Veröffentlicher Instagram (Momentum)",
+	"active": false,
+	"isArchived": false,
+	"versionId": "f6c729ac-819d-429d-aecf-01f6c05384c7",
+	"updatedAt": "2026-11-13T11:48:48.997Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true,
+		"errorWorkflow": "pka7MaqDJwuhjHpY",
+		"timezone": "Europe/Berlin",
+		"saveDataErrorExecution": "all",
+		"executionTimeout": 3600
+	},
+	"nodes": [
+		{
+			"id": "15803e2f-41b1-422c-b5d4-91c0e8f4d6b8",
+			"name": "Alle 15 Minuten",
+			"type": "n8n-nodes-base.scheduleTrigger",
+			"typeVersion": 1.3,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {
+				"rule": {
+					"interval": [
+						{
+							"field": "minutes",
+							"minutesInterval": 15
+						}
+					]
+				}
+			}
+		},
+		{
+			"id": "a4285b4a-95e6-4b5e-9fbb-f611ad0dd07e",
+			"name": "Fällige Beiträge holen (sperrt sie)",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				240,
+				100
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/social_faellig",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "{ \"p_kanaele\": [\"Instagram\"] }",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"executeOnce": true
+		},
+		{
+			"id": "293d87a2-534f-41b9-9e3c-e584be2f5f54",
+			"name": "Manuell testen",
+			"type": "n8n-nodes-base.manualTrigger",
+			"typeVersion": 1,
+			"position": [
+				0,
+				200
+			],
+			"parameters": {}
+		},
+		{
+			"id": "fbfc1ac7-8ca9-4371-bbcf-c8afdd63bdae",
+			"name": "Container planen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				720,
+				100
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "const p = $input.first().json;\nif (!p || !p.post_id) return [];\nconst caption = [String(p.text || '').trim(), String(p.hashtags || '').trim()].filter(Boolean).join('\\n\\n').slice(0, 2200);\nconst medien = String(p.medien || '').split(/[\\s,]+/).filter(u => /^https:\\/\\//.test(u));\nconst istVideo = u => /\\.(mp4|mov)(\\?|$)/i.test(u);\nconst format = p.format || (medien.length > 1 ? 'Karussell' : (medien[0] && istVideo(medien[0]) ? 'Reel' : 'Bild'));\nconst basis = { post_id: p.post_id, thema: p.thema, format, caption };\nconst fehler = t => [{ json: { ...basis, fehler: t } }];\nif (!p.freigegeben_von) return fehler('Keine Freigabe durch einen Menschen.');\nif (!medien.length) return fehler('Instagram braucht mindestens ein Bild oder Video (Feld Medien, öffentliche https-URL).');\nif (format === 'Reel') return [{ json: { ...basis, body: { media_type: 'REELS', video_url: medien[0], caption, share_to_feed: true } } }];\nif (format === 'Karussell') {\n  if (medien.length < 2 || medien.length > 10) return fehler('Ein Karussell braucht 2 bis 10 Medien, gefunden: ' + medien.length + '.');\n  return medien.map(u => ({ json: { ...basis, body: istVideo(u) ? { media_type: 'VIDEO', video_url: u, is_carousel_item: true } : { image_url: u, is_carousel_item: true } } }));\n}\nif (format === 'Bild') return [{ json: { ...basis, body: { image_url: medien[0], caption } } }];\nreturn fehler('Format ' + format + ' kann auf Instagram nicht gepostet werden.');"
+			}
+		},
+		{
+			"id": "531e9d5b-a4f7-45af-897a-b41662b4082e",
+			"name": "Plan in Ordnung?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				940,
+				100
+			],
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "loose"
+					},
+					"conditions": [
+						{
+							"leftValue": "={{ $json.fehler || \"\" }}",
+							"operator": {
+								"type": "string",
+								"operation": "empty",
+								"singleValue": true
+							}
+						}
+					],
+					"combinator": "and"
+				},
+				"options": {}
+			}
+		},
+		{
+			"id": "fab7e4cf-812b-460e-93e5-f4191d19ceda",
+			"name": "Instagram-Container anlegen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1180,
+				0
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://graph.instagram.com/v25.0/me/media",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpBearerAuth",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify($json.body) }}",
+				"options": {
+					"timeout": 60000
+				}
+			},
+			"onError": "continueErrorOutput",
+			"credentials": {
+				"httpBearerAuth": {
+					"id": "pzNc7jryiXm03Tj8",
+					"name": "Instagram  Momentum"
+				}
+			}
+		},
+		{
+			"id": "24c06dbf-df37-43d0-9881-79709a325956",
+			"name": "Hauptcontainer bestimmen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1420,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "const plan = $('Container planen').first().json;\nconst ids = $input.all().map(i => i.json.id).filter(Boolean);\nif (plan.format === 'Karussell') return [{ json: { karussell: true, seit: Date.now(), body: { media_type: 'CAROUSEL', children: ids.join(','), caption: plan.caption } } }];\nreturn [{ json: { karussell: false, seit: Date.now(), id: ids[0] } }];"
+			}
+		},
+		{
+			"id": "7ed035de-5121-4a0c-99bd-3a1fb9345f2a",
+			"name": "Karussell?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				1640,
+				0
+			],
+			"parameters": {
+				"conditions": {
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "loose"
+					},
+					"conditions": [
+						{
+							"leftValue": "={{ $json.karussell }}",
+							"operator": {
+								"type": "boolean",
+								"operation": "true",
+								"singleValue": true
+							}
+						}
+					],
+					"combinator": "and"
+				},
+				"options": {}
+			}
+		},
+		{
+			"id": "159b11bd-2783-4d85-94b3-bb4a8decfaec",
+			"name": "Karussell-Container anlegen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1860,
+				-100
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://graph.instagram.com/v25.0/me/media",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpBearerAuth",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify($json.body) }}",
+				"options": {
+					"timeout": 60000
+				}
+			},
+			"onError": "continueErrorOutput",
+			"credentials": {
+				"httpBearerAuth": {
+					"id": "pzNc7jryiXm03Tj8",
+					"name": "Instagram  Momentum"
+				}
+			}
+		},
+		{
+			"id": "523dd5c1-cf6c-4582-9745-5a08d7dc7ec4",
+			"name": "15 Sekunden warten",
+			"type": "n8n-nodes-base.wait",
+			"typeVersion": 1.1,
+			"position": [
+				2080,
+				0
+			],
+			"parameters": {
+				"resume": "timeInterval",
+				"amount": 15,
+				"unit": "seconds"
+			},
+			"webhookId": "581ca50b-84df-4ebf-b1e0-88ace891a8f9"
+		},
+		{
+			"id": "522a8497-a792-48dd-9690-0aac6293794b",
+			"name": "Fehler aufbereiten",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				2980,
+				300
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "const j = $input.first().json || {};\nconst plan = $('Container planen').first().json;\nlet t = j.fehler || '';\nif (!t && j.error) t = typeof j.error === 'string' ? j.error : (j.error.message || '') + ' ' + (j.error.description || '');\nif (!t) t = JSON.stringify(j).slice(0, 500);\nreturn [{ json: { post_id: plan.post_id, thema: plan.thema, fehler: String(t).trim().slice(0, 1500) } }];"
+			}
+		},
+		{
+			"id": "f940650c-7511-45b7-a402-c8be91c3f7ed",
+			"name": "Beiträge einzeln",
+			"type": "n8n-nodes-base.splitInBatches",
+			"typeVersion": 3,
+			"position": [
+				480,
+				100
+			],
+			"parameters": {
+				"batchSize": 1,
+				"options": {}
+			}
+		},
+		{
+			"id": "d8c023bb-87e7-47c1-90d7-55c1bdb77f26",
+			"name": "Verarbeitung prüfen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				2300,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "=https://graph.instagram.com/v25.0/{{ $json.id }}?fields=id,status_code,status",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpBearerAuth",
+				"options": {
+					"timeout": 30000
+				}
+			},
+			"onError": "continueErrorOutput",
+			"credentials": {
+				"httpBearerAuth": {
+					"id": "pzNc7jryiXm03Tj8",
+					"name": "Instagram  Momentum"
+				}
+			}
+		},
+		{
+			"id": "a9905d5a-aced-4f9c-9746-e457a4d5d395",
+			"name": "Status auswerten",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				2520,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "const s = $input.first().json;\nconst seit = $('Hauptcontainer bestimmen').first().json.seit || Date.now();\nconst code = String(s.status_code || '');\nlet aktion = 'warten';\nif (code === 'FINISHED' || code === 'PUBLISHED') aktion = 'veroeffentlichen';\nelse if (code === 'ERROR' || code === 'EXPIRED') aktion = 'fehler';\nelse if (Date.now() - seit > 12 * 60 * 1000) aktion = 'fehler';\nreturn [{ json: { id: s.id, status_code: code, aktion, fehler: aktion === 'fehler' ? ('Instagram-Verarbeitung: ' + (code || 'Zeitüberschreitung') + ' ' + (s.status || '')).trim() : '' } }];"
+			}
+		},
+		{
+			"id": "25155a7d-d574-45e1-99e1-313a82c97747",
+			"name": "Fertig, warten oder Fehler?",
+			"type": "n8n-nodes-base.switch",
+			"typeVersion": 3.2,
+			"position": [
+				2740,
+				0
+			],
+			"parameters": {
+				"rules": {
+					"values": [
+						{
+							"outputKey": "fertig",
+							"conditions": {
+								"options": {
+									"caseSensitive": true,
+									"leftValue": "",
+									"typeValidation": "strict"
+								},
+								"conditions": [
+									{
+										"leftValue": "={{ $json.aktion }}",
+										"operator": {
+											"type": "string",
+											"operation": "equals"
+										},
+										"rightValue": "veroeffentlichen"
+									}
+								],
+								"combinator": "and"
+							}
+						},
+						{
+							"outputKey": "warten",
+							"conditions": {
+								"options": {
+									"caseSensitive": true,
+									"leftValue": "",
+									"typeValidation": "strict"
+								},
+								"conditions": [
+									{
+										"leftValue": "={{ $json.aktion }}",
+										"operator": {
+											"type": "string",
+											"operation": "equals"
+										},
+										"rightValue": "warten"
+									}
+								],
+								"combinator": "and"
+							}
+						},
+						{
+							"outputKey": "fehler",
+							"conditions": {
+								"options": {
+									"caseSensitive": true,
+									"leftValue": "",
+									"typeValidation": "strict"
+								},
+								"conditions": [
+									{
+										"leftValue": "={{ $json.aktion }}",
+										"operator": {
+											"type": "string",
+											"operation": "equals"
+										},
+										"rightValue": "fehler"
+									}
+								],
+								"combinator": "and"
+							}
+						}
+					]
+				},
+				"options": {}
+			}
+		},
+		{
+			"id": "ca555f23-84a9-449d-ad20-8999d90fc130",
+			"name": "Auf Instagram veröffentlichen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				2980,
+				-100
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://graph.instagram.com/v25.0/me/media_publish",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpBearerAuth",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ creation_id: $json.id }) }}",
+				"options": {
+					"timeout": 60000
+				}
+			},
+			"onError": "continueErrorOutput",
+			"credentials": {
+				"httpBearerAuth": {
+					"id": "pzNc7jryiXm03Tj8",
+					"name": "Instagram  Momentum"
+				}
+			}
+		},
+		{
+			"id": "78722838-fbca-4775-b559-4e656031e17a",
+			"name": "Permalink holen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				3200,
+				-100
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "=https://graph.instagram.com/v25.0/{{ $json.id }}?fields=id,permalink",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpBearerAuth",
+				"options": {
+					"timeout": 30000
+				}
+			},
+			"onError": "continueRegularOutput",
+			"credentials": {
+				"httpBearerAuth": {
+					"id": "pzNc7jryiXm03Tj8",
+					"name": "Instagram  Momentum"
+				}
+			}
+		},
+		{
+			"id": "d35335b8-54ea-47b2-a5b2-2ddf634c610c",
+			"name": "Im Portal als veröffentlicht speichern",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				3420,
+				-100
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/social_erledigt",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ p_id: $(\"Container planen\").first().json.post_id, p_plattform_id: $(\"Auf Instagram veröffentlichen\").first().json.id, p_permalink: $json.permalink || \"\" }) }}",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"id": "86b7d731-22ff-459f-bc0b-0113c12161ed",
+			"name": "Telegram: veröffentlicht",
+			"type": "n8n-nodes-base.telegram",
+			"typeVersion": 1.2,
+			"position": [
+				3640,
+				-100
+			],
+			"parameters": {
+				"resource": "message",
+				"operation": "sendMessage",
+				"chatId": "1535402553",
+				"text": "=✅ Instagram (Momentum) veröffentlicht: {{ $(\"Container planen\").first().json.thema }}\n{{ $(\"Permalink holen\").first().json.permalink || \"\" }}",
+				"additionalFields": {
+					"appendAttribution": false,
+					"disable_web_page_preview": true
+				}
+			},
+			"credentials": {
+				"telegramApi": {
+					"id": "hZktbgIoaHaiDLB7",
+					"name": "Telegram Dialyse"
+				}
+			},
+			"onError": "continueRegularOutput",
+			"webhookId": "7c158483-379d-4d03-9f90-1fb5235080c3"
+		},
+		{
+			"id": "1940c935-fb30-402d-a78c-3992ae4b964a",
+			"name": "Fehler im Portal speichern",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				3200,
+				300
+			],
+			"parameters": {
+				"method": "POST",
+				"url": "https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/rpc/social_fehler",
+				"authentication": "predefinedCredentialType",
+				"nodeCredentialType": "supabaseApi",
+				"sendBody": true,
+				"contentType": "json",
+				"specifyBody": "json",
+				"jsonBody": "={{ JSON.stringify({ p_id: $json.post_id, p_fehler: $json.fehler }) }}",
+				"options": {
+					"timeout": 20000
+				}
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"onError": "continueRegularOutput"
+		},
+		{
+			"id": "ca21e1d8-cefe-4e14-afb8-3da176d00dd6",
+			"name": "Telegram: Fehler",
+			"type": "n8n-nodes-base.telegram",
+			"typeVersion": 1.2,
+			"position": [
+				3420,
+				300
+			],
+			"parameters": {
+				"resource": "message",
+				"operation": "sendMessage",
+				"chatId": "1535402553",
+				"text": "=⚠️ Instagram (Momentum) nicht veröffentlicht: {{ $(\"Fehler aufbereiten\").first().json.thema }}\n{{ $(\"Fehler aufbereiten\").first().json.fehler }}\n{{ $json.zurueck_zur_freigabe ? \"3 Fehlversuche – zurück auf Zur Freigabe.\" : \"Nächster Versuch in 15 Minuten.\" }}",
+				"additionalFields": {
+					"appendAttribution": false,
+					"disable_web_page_preview": true
+				}
+			},
+			"credentials": {
+				"telegramApi": {
+					"id": "hZktbgIoaHaiDLB7",
+					"name": "Telegram Dialyse"
+				}
+			},
+			"onError": "continueRegularOutput",
+			"webhookId": "90d731c4-03e4-40b8-8c14-2c597919e516"
+		},
+		{
+			"id": "6a1b0934-0f25-4652-a417-cfee2c846ad4",
+			"name": "Sticky Note 7eb35a22",
+			"type": "n8n-nodes-base.stickyNote",
+			"typeVersion": 1,
+			"position": [
+				-50,
+				-50
+			],
+			"parameters": {
+				"content": "## Momentum Instagram-Veröffentlicher\nPostet nur Beiträge aus dem Team-Portal (Social Media) mit Status **Geplant**, Kanal **Instagram**, Freigabe durch einen Menschen und fälligem Datum/Uhrzeit.\n\n**Vor dem Aktivieren:** Zugang „Instagram Momentum“ (Bearer, Instagram-Login-Token des Accounts @momentumkiakademie) an allen Instagram-Knoten auswählen. Supabase-Funktionen aus supabase/team_social_veroeffentlichen.sql müssen angelegt sein.\n\nFormate: Bild, Karussell (2–10), Reel. Medien müssen öffentliche https-URLs sein.",
+				"color": 4,
+				"width": 540,
+				"height": 400
+			}
+		},
+		{
+			"id": "f8deacb3-ef4e-4290-91e0-7106f257a5f6",
+			"name": "Takt: freigegebene holen",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				240,
+				-300
+			],
+			"parameters": {
+				"authentication": "predefinedCredentialType",
+				"method": "GET",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 20000
+				},
+				"url": "={{ 'https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_social?select=post_id,format,datum,uhrzeit,status,freigegeben_am,plattform_id,veroeffentlicht_am&kanal=eq.Instagram&freigegeben_von=not.is.null&or=' + encodeURIComponent('(status.eq.Geplant,and(status.eq.Veröffentlicht,veroeffentlicht_am.gte.' + $now.minus({ days: 30 }).toUTC().toISO() + '))') + '&order=datum.asc,uhrzeit.asc' }}"
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"alwaysOutputData": true
+		},
+		{
+			"id": "5ac48075-f6f1-4582-b11c-4d899702bbf1",
+			"name": "Takt: Plätze berechnen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				480,
+				-300
+			],
+			"parameters": {
+				"jsCode": "// Takt (Timo, 13.11.2026): automatisch posten, aber höchstens 1 Beitrag am Tag und\n// die Reserve Schritt für Schritt: jeden 2. Tag ein freigegebener Beitrag.\n// Reel 12:30, Karussell/Bild 18:30 (Europe/Berlin). Nach einem Feed-Beitrag kommt bevorzugt ein Reel.\nconst ABSTAND_TAGE = 2;\nconst UHRZEIT = { Reel: '12:30', Feed: '18:30' };\nconst ZONE = 'Europe/Berlin', GNADE_MIN = 120;\nconst jetzt = DateTime.now().setZone(ZONE);\nconst rows = $input.all().map(i => i.json).filter(p => p && p.post_id);\nconst typVon = p => (p.format === 'Reel' ? 'Reel' : 'Feed');\nconst veroeff = rows.filter(p => p.status === 'Veröffentlicht' && p.veroeffentlicht_am)\n  .map(p => ({ p, t: DateTime.fromISO(p.veroeffentlicht_am).setZone(ZONE) })).sort((a, b) => b.t - a.t);\nconst letzter = veroeff[0] || null;\nconst zeitVon = p => DateTime.fromISO(p.datum + 'T' + String(p.uhrzeit || '09:00').slice(0, 5), { zone: ZONE });\nconst rest = rows.filter(p => p.status === 'Geplant' && !String(p.plattform_id || '').trim() && /^\\d{4}-\\d{2}-\\d{2}$/.test(p.datum || ''))\n  .sort((a, b) => (zeitVon(a) - zeitVon(b)) || String(a.freigegeben_am || '').localeCompare(String(b.freigegeben_am || '')));\n// Erster freier Tag: 2 Tage nach dem letzten veröffentlichten Beitrag, frühestens heute.\nlet tag = letzter ? letzter.t.startOf('day').plus({ days: ABSTAND_TAGE }) : jetzt.startOf('day');\nif (tag < jetzt.startOf('day')) tag = jetzt.startOf('day');\nlet vorTyp = letzter ? typVon(letzter.p) : null;\nconst aenderungen = [];\nlet schutz = 0;\nwhile (rest.length && schutz++ < 500) {\n  let wahl = rest[0];\n  if (vorTyp === 'Feed') { const r = rest.find(p => typVon(p) === 'Reel'); if (r) wahl = r; }\n  const typ = typVon(wahl);\n  const [h, m] = UHRZEIT[typ].split(':').map(Number);\n  const ziel = tag.set({ hour: h, minute: m });\n  if (ziel < jetzt.minus({ minutes: GNADE_MIN })) { tag = tag.plus({ days: 1 }); continue; }\n  rest.splice(rest.indexOf(wahl), 1);\n  vorTyp = typ;\n  const datum = ziel.toFormat('yyyy-LL-dd'), uhrzeit = ziel.toFormat('HH:mm');\n  if (datum !== wahl.datum || uhrzeit !== String(wahl.uhrzeit || '').slice(0, 5))\n    aenderungen.push({ post_id: wahl.post_id, format: wahl.format || '', alt: wahl.datum + ' ' + (wahl.uhrzeit || ''), datum, uhrzeit, neu_text: ziel.setLocale('de').toFormat('ccc dd.LL. HH:mm') });\n  tag = tag.plus({ days: ABSTAND_TAGE });\n}\nif (!aenderungen.length) return [{ json: { keine_aenderung: true } }];\nreturn aenderungen.map(a => ({ json: a }));",
+				"language": "javaScript",
+				"mode": "runOnceForAllItems"
+			}
+		},
+		{
+			"id": "9e1a3ca7-8842-43b0-9d77-70701c60d868",
+			"name": "Takt: verschieben?",
+			"type": "n8n-nodes-base.if",
+			"typeVersion": 2.2,
+			"position": [
+				720,
+				-300
+			],
+			"parameters": {
+				"conditions": {
+					"combinator": "and",
+					"conditions": [
+						{
+							"leftValue": "={{ $json.post_id || \"\" }}",
+							"operator": {
+								"operation": "notEmpty",
+								"singleValue": true,
+								"type": "string"
+							}
+						}
+					],
+					"options": {
+						"caseSensitive": true,
+						"leftValue": "",
+						"typeValidation": "loose"
+					}
+				},
+				"options": {}
+			}
+		},
+		{
+			"id": "e5a52de8-c038-461e-8a9f-15f30d0ba89a",
+			"name": "Takt: neues Datum speichern",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				960,
+				-400
+			],
+			"parameters": {
+				"authentication": "predefinedCredentialType",
+				"contentType": "json",
+				"headerParameters": {
+					"parameters": [
+						{
+							"name": "Prefer",
+							"value": "return=minimal"
+						}
+					]
+				},
+				"jsonBody": "={{ JSON.stringify({ datum: $json.datum, uhrzeit: $json.uhrzeit, geaendert: $now.toISO() }) }}",
+				"method": "PATCH",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 20000
+				},
+				"sendBody": true,
+				"sendHeaders": true,
+				"specifyBody": "json",
+				"url": "=https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_social?post_id=eq.{{ encodeURIComponent($json.post_id) }}&status=eq.Geplant"
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			}
+		},
+		{
+			"id": "0b6c9044-6755-40d2-bb18-06084688477b",
+			"name": "Takt: Telegram",
+			"type": "n8n-nodes-base.telegram",
+			"typeVersion": 1.2,
+			"position": [
+				1200,
+				-400
+			],
+			"parameters": {
+				"additionalFields": {
+					"appendAttribution": false,
+					"disable_web_page_preview": true
+				},
+				"chatId": "1535402553",
+				"operation": "sendMessage",
+				"resource": "message",
+				"text": "={{ '🗓️ Instagram-Takt: ' + $('Takt: Plätze berechnen').all().length + ' freigegebene Beiträge neu eingereiht\\n' + $('Takt: Plätze berechnen').all().map(i => '• ' + i.json.format + ' (' + i.json.alt + ') → ' + i.json.neu_text).join('\\n') }}"
+			},
+			"credentials": {
+				"telegramApi": {
+					"id": "hZktbgIoaHaiDLB7",
+					"name": "Telegram Dialyse"
+				}
+			},
+			"onError": "continueRegularOutput",
+			"executeOnce": true,
+			"webhookId": "d07d89bd-3b4a-4712-93f4-b94d1bedd80d"
+		},
+		{
+			"id": "e4b8a6a3-15b0-4567-8294-d5a8b8681087",
+			"name": "Nur einer pro Lauf",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				360,
+				250
+			],
+			"parameters": {
+				"jsCode": "// Höchstens ein Beitrag pro Lauf. Weitere geholte bleiben gesperrt (30 Min.) und werden vom Takt-Planer neu eingereiht.\nconst faellig = $input.all().filter(i => i.json && i.json.post_id);\nreturn faellig.slice(0, 1);",
+				"language": "javaScript",
+				"mode": "runOnceForAllItems"
+			}
+		},
+		{
+			"id": "5972932a-12cf-4b28-845d-80b94d3a170b",
+			"name": "Sicherheit: Portal heute",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1440,
+				-300
+			],
+			"parameters": {
+				"authentication": "predefinedCredentialType",
+				"method": "GET",
+				"nodeCredentialType": "supabaseApi",
+				"options": {
+					"timeout": 20000
+				},
+				"url": "={{ 'https://llhwmzhvhluamxwemaqx.supabase.co/rest/v1/team_social?select=post_id,veroeffentlicht_am&kanal=eq.Instagram&veroeffentlicht_am=gte.' + encodeURIComponent($now.setZone('Europe/Berlin').startOf('day').toUTC().toISO()) }}"
+			},
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
+			"alwaysOutputData": true,
+			"executeOnce": true
+		},
+		{
+			"id": "4d50bbf9-3f82-49e7-b548-adac10e3fbd6",
+			"name": "Sicherheit: Instagram heute",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1680,
+				-300
+			],
+			"parameters": {
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpBearerAuth",
+				"method": "GET",
+				"options": {
+					"timeout": 20000
+				},
+				"url": "https://graph.instagram.com/v25.0/me/media?fields=id,timestamp&limit=5"
+			},
+			"credentials": {
+				"httpBearerAuth": {
+					"id": "pzNc7jryiXm03Tj8",
+					"name": "Instagram  Momentum"
+				}
+			},
+			"executeOnce": true
+		},
+		{
+			"id": "f337c3fd-d850-4ed9-b472-5487cdede9f4",
+			"name": "Heute noch frei?",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1920,
+				-300
+			],
+			"parameters": {
+				"jsCode": "// Sicherheitssperre: höchstens 1 Instagram-Beitrag pro Kalendertag (Europe/Berlin).\n// Zählt das Portal (auch später auf Instagram gelöschte Beiträge) UND Instagram selbst (auch von Hand gepostete).\nconst start = DateTime.now().setZone('Europe/Berlin').startOf('day');\nconst portal = $('Sicherheit: Portal heute').all().filter(i => i.json && i.json.post_id).length;\nconst medien = ($('Sicherheit: Instagram heute').first().json.data) || [];\nconst ig = medien.filter(m => { const t = DateTime.fromISO(String(m.timestamp || '').replace(/([+-]\\d{2})(\\d{2})$/, '$1:$2')); return t.isValid && t >= start; }).length;\nif (portal > 0 || ig > 0) return [];\nreturn [{ json: { frei: true } }];",
+				"language": "javaScript",
+				"mode": "runOnceForAllItems"
+			}
+		}
+	],
+	"connections": {
+		"Container planen": {
+			"main": [
+				[
+					{
+						"node": "Plan in Ordnung?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Plan in Ordnung?": {
+			"main": [
+				[
+					{
+						"node": "Instagram-Container anlegen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehler aufbereiten",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Instagram-Container anlegen": {
+			"main": [
+				[
+					{
+						"node": "Hauptcontainer bestimmen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehler aufbereiten",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Hauptcontainer bestimmen": {
+			"main": [
+				[
+					{
+						"node": "Karussell?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Karussell?": {
+			"main": [
+				[
+					{
+						"node": "Karussell-Container anlegen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "15 Sekunden warten",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Karussell-Container anlegen": {
+			"main": [
+				[
+					{
+						"node": "15 Sekunden warten",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehler aufbereiten",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"15 Sekunden warten": {
+			"main": [
+				[
+					{
+						"node": "Verarbeitung prüfen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Fehler aufbereiten": {
+			"main": [
+				[
+					{
+						"node": "Fehler im Portal speichern",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Beiträge einzeln": {
+			"main": [
+				[],
+				[
+					{
+						"node": "Container planen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Verarbeitung prüfen": {
+			"main": [
+				[
+					{
+						"node": "Status auswerten",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehler aufbereiten",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Status auswerten": {
+			"main": [
+				[
+					{
+						"node": "Fertig, warten oder Fehler?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Fertig, warten oder Fehler?": {
+			"main": [
+				[
+					{
+						"node": "Auf Instagram veröffentlichen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "15 Sekunden warten",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehler aufbereiten",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Auf Instagram veröffentlichen": {
+			"main": [
+				[
+					{
+						"node": "Permalink holen",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Fehler aufbereiten",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Permalink holen": {
+			"main": [
+				[
+					{
+						"node": "Im Portal als veröffentlicht speichern",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Im Portal als veröffentlicht speichern": {
+			"main": [
+				[
+					{
+						"node": "Telegram: veröffentlicht",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Telegram: veröffentlicht": {
+			"main": [
+				[
+					{
+						"node": "Beiträge einzeln",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Fehler im Portal speichern": {
+			"main": [
+				[
+					{
+						"node": "Telegram: Fehler",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Telegram: Fehler": {
+			"main": [
+				[
+					{
+						"node": "Beiträge einzeln",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Alle 15 Minuten": {
+			"main": [
+				[
+					{
+						"node": "Takt: freigegebene holen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Manuell testen": {
+			"main": [
+				[
+					{
+						"node": "Takt: freigegebene holen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Takt: freigegebene holen": {
+			"main": [
+				[
+					{
+						"node": "Takt: Plätze berechnen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Takt: Plätze berechnen": {
+			"main": [
+				[
+					{
+						"node": "Takt: verschieben?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Takt: verschieben?": {
+			"main": [
+				[
+					{
+						"node": "Takt: neues Datum speichern",
+						"type": "main",
+						"index": 0
+					}
+				],
+				[
+					{
+						"node": "Sicherheit: Portal heute",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Takt: neues Datum speichern": {
+			"main": [
+				[
+					{
+						"node": "Takt: Telegram",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Fällige Beiträge holen (sperrt sie)": {
+			"main": [
+				[
+					{
+						"node": "Nur einer pro Lauf",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Nur einer pro Lauf": {
+			"main": [
+				[
+					{
+						"node": "Beiträge einzeln",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Takt: Telegram": {
+			"main": [
+				[
+					{
+						"node": "Sicherheit: Portal heute",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Sicherheit: Portal heute": {
+			"main": [
+				[
+					{
+						"node": "Sicherheit: Instagram heute",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Sicherheit: Instagram heute": {
+			"main": [
+				[
+					{
+						"node": "Heute noch frei?",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Heute noch frei?": {
+			"main": [
+				[
+					{
+						"node": "Fällige Beiträge holen (sperrt sie)",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

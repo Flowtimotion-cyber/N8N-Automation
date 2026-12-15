@@ -1,0 +1,66 @@
+{
+	"id": "HnGd3xRfIXTYYFBo",
+	"name": "TEST: portal_test SQL-Hilfe (nur manuell, nie veröffentlichen)",
+	"active": false,
+	"isArchived": true,
+	"versionId": "5f548b2f-3c31-4c05-b67d-5c9beae25b36",
+	"updatedAt": "2026-11-23T18:30:20.000Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "b9dc6efb-98e6-4bab-8e5e-908c0524ba80",
+			"name": "SQL-Auftrag",
+			"type": "n8n-nodes-base.webhook",
+			"typeVersion": 2.1,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {
+				"httpMethod": "POST",
+				"path": "portal-test-sql-hilfe-7f3c",
+				"responseMode": "lastNode",
+				"options": {}
+			},
+			"webhookId": "8f6f1cfe-b1ad-4f17-870e-acc80ac49103"
+		},
+		{
+			"id": "33acdd2f-cf96-42bb-938f-07b11b3ba580",
+			"name": "SQL ausführen",
+			"type": "n8n-nodes-base.postgres",
+			"typeVersion": 2.7,
+			"position": [
+				224,
+				0
+			],
+			"parameters": {
+				"operation": "executeQuery",
+				"query": "={{ $json.body.sql }}",
+				"options": {}
+			},
+			"credentials": {
+				"postgres": {
+					"id": "QCSqlmUINIjfOuvI",
+					"name": "Postgres account"
+				}
+			}
+		}
+	],
+	"connections": {
+		"SQL-Auftrag": {
+			"main": [
+				[
+					{
+						"node": "SQL ausführen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

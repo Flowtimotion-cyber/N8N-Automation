@@ -50,7 +50,8 @@ async function teamSeite(wer, zwischenablage = true) {
 	await p.click('nav.tabs button[data-tab="team"]'); await p.waitForTimeout(400);
 	return { p, aufrufe };
 }
-const istMeinLink = (url, wer) => /^https:\/\/.+\/team\/#z=[a-f0-9]+$/.test(url) && url.endsWith('#z=' + TOKENS[wer]);
+// Auf dem lokalen Testserver (http://127.0.0.1:…) zeigt der Link auf ihn selbst (Codes der Testdaten), sonst auf die öffentliche Adresse
+const istMeinLink = (url, wer) => url === S.base + '/team/#z=' + TOKENS[wer];
 
 test('Browser verfügbar', t => { if (!B) t.skip('Playwright fehlt'); });
 

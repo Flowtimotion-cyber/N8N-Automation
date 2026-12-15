@@ -1,0 +1,305 @@
+{
+	"id": "umENcV2RtjdsgRFm",
+	"name": "WA PRÜFUNG: Meta-Zuordnung lesen (inaktiv, manuell)",
+	"active": false,
+	"isArchived": false,
+	"versionId": "dba067fe-3151-420e-9eca-389fa517ddb7",
+	"updatedAt": "2026-10-26T17:54:39.297Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true
+	},
+	"nodes": [
+		{
+			"id": "1a3be391-eec7-4073-b794-c63fc8dad0b1",
+			"name": "Start",
+			"type": "n8n-nodes-base.manualTrigger",
+			"typeVersion": 1,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {}
+		},
+		{
+			"id": "fbe7e615-bef4-41dd-a755-620a0abfe2c3",
+			"name": "Token-Inhaber",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				224,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "https://graph.facebook.com/v25.0/me?fields=id,name",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpHeaderAuth",
+				"options": {
+					"response": {
+						"response": {
+							"neverError": true,
+							"fullResponse": true
+						}
+					}
+				}
+			},
+			"credentials": {
+				"httpHeaderAuth": {
+					"id": "oDj3WB8KAgr3AgTy",
+					"name": "Header Auth account 2"
+				}
+			},
+			"executeOnce": true
+		},
+		{
+			"id": "c1d45529-f00c-4ea4-8947-3897839cb53c",
+			"name": "Nummer 1412160901975864",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				448,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "https://graph.facebook.com/v25.0/1412160901975864?fields=id,display_phone_number,verified_name,code_verification_status,quality_rating,platform_type,status,name_status,messaging_limit_tier,account_mode",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpHeaderAuth",
+				"options": {
+					"response": {
+						"response": {
+							"neverError": true,
+							"fullResponse": true
+						}
+					}
+				}
+			},
+			"credentials": {
+				"httpHeaderAuth": {
+					"id": "oDj3WB8KAgr3AgTy",
+					"name": "Header Auth account 2"
+				}
+			},
+			"executeOnce": true
+		},
+		{
+			"id": "eee4fe7c-c792-4b3e-a071-e8580e112965",
+			"name": "WABA 1681755303343172",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				672,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "https://graph.facebook.com/v25.0/1681755303343172?fields=id,name,currency,timezone_id,account_review_status,business_verification_status,owner_business_info",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpHeaderAuth",
+				"options": {
+					"response": {
+						"response": {
+							"neverError": true,
+							"fullResponse": true
+						}
+					}
+				}
+			},
+			"credentials": {
+				"httpHeaderAuth": {
+					"id": "oDj3WB8KAgr3AgTy",
+					"name": "Header Auth account 2"
+				}
+			},
+			"executeOnce": true
+		},
+		{
+			"id": "d62ad516-1dc5-4b33-b808-4de0a13bf595",
+			"name": "WABA 1681755303343172 Nummern",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				896,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "https://graph.facebook.com/v25.0/1681755303343172/phone_numbers?fields=id,display_phone_number,verified_name,status",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpHeaderAuth",
+				"options": {
+					"response": {
+						"response": {
+							"neverError": true,
+							"fullResponse": true
+						}
+					}
+				}
+			},
+			"credentials": {
+				"httpHeaderAuth": {
+					"id": "oDj3WB8KAgr3AgTy",
+					"name": "Header Auth account 2"
+				}
+			},
+			"executeOnce": true
+		},
+		{
+			"id": "6b2ec5d9-0e1d-46e0-bb7b-e8fc4c8ac747",
+			"name": "WABA 1681755303343172 Apps",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1120,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "https://graph.facebook.com/v25.0/1681755303343172/subscribed_apps",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpHeaderAuth",
+				"options": {
+					"response": {
+						"response": {
+							"neverError": true,
+							"fullResponse": true
+						}
+					}
+				}
+			},
+			"credentials": {
+				"httpHeaderAuth": {
+					"id": "oDj3WB8KAgr3AgTy",
+					"name": "Header Auth account 2"
+				}
+			},
+			"executeOnce": true
+		},
+		{
+			"id": "a97d9294-1ead-4408-9ab6-3a61585d30c5",
+			"name": "Konto 1586647322579993",
+			"type": "n8n-nodes-base.httpRequest",
+			"typeVersion": 4.5,
+			"position": [
+				1344,
+				0
+			],
+			"parameters": {
+				"method": "GET",
+				"url": "https://graph.facebook.com/v25.0/1586647322579993?fields=id,name,owner_business_info",
+				"authentication": "genericCredentialType",
+				"genericAuthType": "httpHeaderAuth",
+				"options": {
+					"response": {
+						"response": {
+							"neverError": true,
+							"fullResponse": true
+						}
+					}
+				}
+			},
+			"credentials": {
+				"httpHeaderAuth": {
+					"id": "oDj3WB8KAgr3AgTy",
+					"name": "Header Auth account 2"
+				}
+			},
+			"executeOnce": true
+		},
+		{
+			"id": "3138fd33-2ef1-42ca-aaff-8f95a557058b",
+			"name": "Zusammenfassung",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				1568,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"jsCode": "const names = ['Token-Inhaber','Nummer 1412160901975864','WABA 1681755303343172','WABA 1681755303343172 Nummern','WABA 1681755303343172 Apps','Konto 1586647322579993'];\nconst out = {};\nfor (const n of names) { const j = $(n).first().json; out[n] = { status: j.statusCode, body: j.body }; }\nreturn [{ json: out }];"
+			}
+		}
+	],
+	"connections": {
+		"Start": {
+			"main": [
+				[
+					{
+						"node": "Token-Inhaber",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Token-Inhaber": {
+			"main": [
+				[
+					{
+						"node": "Nummer 1412160901975864",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Nummer 1412160901975864": {
+			"main": [
+				[
+					{
+						"node": "WABA 1681755303343172",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"WABA 1681755303343172": {
+			"main": [
+				[
+					{
+						"node": "WABA 1681755303343172 Nummern",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"WABA 1681755303343172 Nummern": {
+			"main": [
+				[
+					{
+						"node": "WABA 1681755303343172 Apps",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"WABA 1681755303343172 Apps": {
+			"main": [
+				[
+					{
+						"node": "Konto 1586647322579993",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Konto 1586647322579993": {
+			"main": [
+				[
+					{
+						"node": "Zusammenfassung",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}

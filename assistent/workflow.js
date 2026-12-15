@@ -27,7 +27,7 @@ const modell = languageModel({
   version: 1.3,
   config: {
     name: 'OpenAI Modell',
-    parameters: { model: { __rl: true, mode: 'list', value: 'gpt-5-mini' }, options: { reasoningEffort: 'low' } },
+    parameters: { model: { __rl: true, mode: 'list', value: 'gpt-6.1-terra' }, options: { reasoningEffort: 'low' } },
     credentials: { openAiApi: { id: 'rkuYTCGaH7Maoaf2', name: 'OpenAI account' } },
     position: [200, 520]
   }

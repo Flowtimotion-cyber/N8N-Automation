@@ -1,0 +1,142 @@
+{
+	"id": "rQcqNn8EqBmW5yYa",
+	"name": "KLASSENBUCH: Monatserinnerung PDF (Telegram)",
+	"active": true,
+	"isArchived": false,
+	"versionId": "0447526f-d8fb-4129-903a-465b38abb7e9",
+	"updatedAt": "2026-10-31T14:10:00.864Z",
+	"tags": [],
+	"settings": {
+		"executionOrder": "v1",
+		"availableInMCP": true,
+		"timezone": "Europe/Berlin",
+		"errorWorkflow": "pka7MaqDJwuhjHpY"
+	},
+	"nodes": [
+		{
+			"id": "8154695f-ba71-49c0-bb08-ea65006e5678",
+			"name": "Am 1. um 8 Uhr",
+			"type": "n8n-nodes-base.scheduleTrigger",
+			"typeVersion": 1.2,
+			"position": [
+				0,
+				0
+			],
+			"parameters": {
+				"rule": {
+					"interval": [
+						{
+							"field": "cronExpression",
+							"expression": "0 8 1 * *"
+						}
+					]
+				}
+			}
+		},
+		{
+			"id": "eea037f9-4ee3-433c-b344-a29431069360",
+			"name": "Klassenbuch lesen",
+			"type": "n8n-nodes-base.notion",
+			"typeVersion": 3,
+			"position": [
+				224,
+				0
+			],
+			"parameters": {
+				"resource": "databasePage",
+				"operation": "getAll",
+				"dataSourceId": {
+					"__rl": true,
+					"mode": "id",
+					"value": "9615841b-ea00-4f88-a18e-fa965650bfe6"
+				},
+				"returnAll": true,
+				"options": {}
+			},
+			"credentials": {
+				"notionApi": {
+					"id": "DfG1Stn3CzVxMVrg",
+					"name": "Notion account"
+				}
+			},
+			"executeOnce": true,
+			"alwaysOutputData": true
+		},
+		{
+			"id": "688fe11f-0310-48b3-9c06-3e5303911528",
+			"name": "Monat zusammenfassen",
+			"type": "n8n-nodes-base.code",
+			"typeVersion": 2,
+			"position": [
+				448,
+				0
+			],
+			"parameters": {
+				"mode": "runOnceForAllItems",
+				"language": "javaScript",
+				"jsCode": "// Fasst den Vormonat des Klassenbuchs zusammen und erinnert Timo an das Monats-PDF im Team-Portal.\nconst MON = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];\nconst h = new Date(); const vm = new Date(h.getFullYear(), h.getMonth() - 1, 1);\nconst ym = vm.getFullYear() + '-' + String(vm.getMonth() + 1).padStart(2, '0');\nconst v = (o, k) => { const x = o['property_' + k]; return x == null ? '' : x; };\nconst T = $('Klassenbuch lesen').all().map(i => i.json).filter(o => o && o.id).map(o => { const d = v(o, 'datum'); return { datum: String((d && d.start) || d || '').slice(0, 10), status: String(v(o, 'status') || ''), ist: Number(v(o, 'anwesend')) || 0, soll: Number(v(o, 'tn_gesamt')) || 0, rueck: String(v(o, 'rücksprache') || '') }; }).filter(t => t.datum.slice(0, 7) === ym);\nif (!T.length) return [];\nconst offen = T.filter(t => !/freigegeben|PDF/i.test(t.status)).length;\nconst ist = T.reduce((s, t) => s + t.ist, 0), soll = T.reduce((s, t) => s + t.soll, 0);\nconst rueck = T.filter(t => t.rueck && t.rueck !== '—').length;\nconst name = MON[vm.getMonth()] + ' ' + vm.getFullYear();\nconst text = '📒 Klassenbuch ' + name + '\\n' + T.length + ' Kurstage · Anwesenheit ' + (soll ? Math.round(ist / soll * 100) : 0) + ' %' + (rueck ? ' · ' + rueck + ' Tag(e) mit Rücksprache' : '') + '\\n' +\n  (offen ? '⚠️ ' + offen + ' Kurstag(e) noch nicht freigegeben – bitte in Notion prüfen, sonst ist das PDF vorläufig.\\n' : '✅ Alle Tage freigegeben.\\n') +\n  'Monats-PDF: Team-Portal → Kurs & Teilnehmer → Klassenbuch → „' + name + '“ → Monat als PDF\\nhttps://flowtimotion-cyber.github.io/N8N-Automation/team/#/tab/kurs';\nreturn [{ json: { text } }];\n"
+			}
+		},
+		{
+			"id": "2de0ae4f-3a3a-4c1d-ab02-7a937d26a586",
+			"name": "Telegram an Timo",
+			"type": "n8n-nodes-base.telegram",
+			"typeVersion": 1.2,
+			"position": [
+				672,
+				0
+			],
+			"parameters": {
+				"resource": "message",
+				"operation": "sendMessage",
+				"chatId": "1535402553",
+				"text": "={{ $json.text }}",
+				"additionalFields": {
+					"appendAttribution": false
+				}
+			},
+			"credentials": {
+				"telegramApi": {
+					"id": "hZktbgIoaHaiDLB7",
+					"name": "Telegram Dialyse"
+				}
+			},
+			"webhookId": "38350cec-883f-4bf6-89c5-ecccee18b433"
+		}
+	],
+	"connections": {
+		"Am 1. um 8 Uhr": {
+			"main": [
+				[
+					{
+						"node": "Klassenbuch lesen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Klassenbuch lesen": {
+			"main": [
+				[
+					{
+						"node": "Monat zusammenfassen",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		},
+		"Monat zusammenfassen": {
+			"main": [
+				[
+					{
+						"node": "Telegram an Timo",
+						"type": "main",
+						"index": 0
+					}
+				]
+			]
+		}
+	}
+}
