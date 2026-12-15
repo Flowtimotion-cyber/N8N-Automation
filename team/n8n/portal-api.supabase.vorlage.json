@@ -24,6 +24,12 @@
 			"id": "bbf14198-19a9-4af1-9bfb-80134738d561",
 			"name": "Team-Daten laden",
 			"type": "n8n-nodes-base.httpRequest",
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
 			"typeVersion": 4.2,
 			"position": [
 				224,
@@ -206,6 +212,12 @@
 			"id": "8fea679f-4118-4aca-9316-152742f019f6",
 			"name": "In Supabase schreiben",
 			"type": "n8n-nodes-base.httpRequest",
+			"credentials": {
+				"supabaseApi": {
+					"id": "NpKrSLYxAsarf8ar",
+					"name": "Supabase account"
+				}
+			},
 			"typeVersion": 4.2,
 			"position": [
 				1120,

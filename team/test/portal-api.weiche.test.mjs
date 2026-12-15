@@ -41,3 +41,10 @@ test('Portal-API v2: nicht gewählte Variante → 409, Wahl fehlt → 503 und Ab
 		}
 	}
 });
+
+// Ohne eingetragenen Zugang wählt n8n nach dem Import selbst einen aus (15.12.2026: „Supabase account Pilot“, falsches Projekt)
+test('Portal-API v2 (Supabase): beide HTTP-Knoten bringen den Zugang „Supabase account“ mit', async () => {
+	const knoten = (await workflowBauen('supabase')).nodes.filter(n => n.parameters.nodeCredentialType === 'supabaseApi');
+	assert.deepEqual(knoten.map(n => n.name).sort(), ['In Supabase schreiben', 'Team-Daten laden']);
+	for (const n of knoten) assert.deepEqual(n.credentials, { supabaseApi: { id: 'NpKrSLYxAsarf8ar', name: 'Supabase account' } }, n.name);
+});
