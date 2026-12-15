@@ -1166,9 +1166,31 @@ Schreiben (nur Test-Einträge, danach löschen):
   (empfohlener Nachfolger `gpt-6.1-terra`). Kein Datenbank-Fehler; betrifft alle Workflows mit gpt-5-mini (auch die Supabase-Fassungen).
 
 Danach (prüft Claude per n8n-API):
-- [ ] **υ18** Alle Läufe der PostgreSQL-Workflows seit der Umstellung grün; keine Meldung von „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“.
-- [ ] **υ19** Am 15.12.: „TEAM: Anhänge (Portal, PostgreSQL, S3)“ läuft um 03:40 gegen `portal` grün.
-- [ ] **υ20** Keine „TEST υ“-Einträge mehr übrig (Kurt per psql: `select … where titel like 'TEST υ%'` in den betroffenen Tabellen).
+- [x] **υ18** Alle Läufe der PostgreSQL-Workflows seit der Umstellung grün; keine Meldung von „PORTAL: Fehlermeldung (PostgreSQL-Entwicklung)“.  
+  ✔ 15.12. (Stand 11:40): grün bis auf die zwei absichtlich gesperrten Social-Läufe („VORLÄUFIG gesperrt“): Veröffentlicher Instagram
+  (alle 15 Minuten) und Freigabe-Erinnerung (08:31). Nur diese beiden haben die Fehlermeldung ausgelöst. Eine E-Mail geht bei gleichem
+  Fehler höchstens alle 6 Stunden hinaus (`C_FehlerMeldung.js`).
+- [x] **υ19** Am 15.12.: „TEAM: Anhänge (Portal, PostgreSQL, S3)“ läuft um 03:40 gegen `portal` grün.  
+  ✔ 15.12.: grün (Lauf 217497); nichts fällig, das Löschen in S3 wurde dabei also nicht durchlaufen.
+- [ ] **υ20** Keine „TEST υ“-Einträge mehr übrig (Kurt per psql; die Abfrage liest nur und durchsucht alle Tabellen).
+  Erwartet bleiben `team_papierkorb` (30 Tage) und evtl. `team_notiz_versionen`, `team_social_medien` (Status „geloescht“).
+
+  ```bash
+  psql "host=127.0.0.1 dbname=portal user=portal_test" <<'SQL'
+  select * from (
+    select table_name, (xpath('/row/n/text()', query_to_xml(format(
+      'select count(*) as n from %I zz where zz::text ilike %L', table_name, '%TEST υ%'), false, true, '')))[1]::text::int as zeilen
+    from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'
+  ) x where zeilen > 0 order by 1;
+  SQL
+  ```
+
+  Befund 15.12.: 2 Chats „TEST υ“ (ohne Mitglieder), 1 Posteingangs-Nachricht (Kurt an Kurt), 6 Einträge im Papierkorb (erwartet).
+  „Chat verlassen“ löscht den Chat nicht, und für Nachrichten gibt es im Portal kein Löschen – daher per SQL, in zwei Schritten:
+  - [x] **υ20a** (15.12., erledigt) Chat chat_6b5c9d8e… und Nachricht msg_504f1b25… löschen; die 2 Dateien in chat_d4661cc3… auf „vor 31 Tagen
+    entfernt“ setzen, damit der Lauf am 16.12. um 03:40 sie aus S3 löscht (prüft zugleich das bei υ19 nicht durchlaufene Löschen).
+  - [ ] **υ20b** (16.12.) Lauf 03:40 grün, beide Dateien „geloescht“ (Claude per n8n-API); danach chat_d4661cc3… löschen und die Abfrage oben
+    wiederholen: nur noch `team_papierkorb`.
 
 Nicht in υ (bewusst): WhatsApp senden (Inbox, Vorlagen, an Team, Nachfassen), Meta-Eingang, GoHighLevel, Instagram-Veröffentlichung,
 Zeitplan-Workflows mit Nachrichten an Menschen. Diese kommen vor dem Push in einem eigenen Abschnitt.
