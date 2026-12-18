@@ -1417,6 +1417,10 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 
 	function vAufgaben() {
 		const ich = D.ich.mitglied_id;
+		// Gespeicherter Filter auf ein Projekt oder eine Person, die es nicht mehr gibt: zurücksetzen.
+		// Sonst zeigt die Auswahl „Alle Projekte“, die Liste bleibt aber leer (Timo 18.12.2026, alter Filter „Onboarding Pilot“).
+		if (F.projekt && (D.projekte || []).length && !projektNamen(true).includes(F.projekt)) { F.projekt = ''; saveF(); }
+		if (F.person && !['ich', 'von_mir'].includes(F.person) && !(D.mitglieder || []).some(p => p.mitglied_id === F.person)) { F.person = ''; saveF(); }
 		let L = D.aufgaben.slice();
 		if (F.person === 'ich') L = L.filter(a => istBearbeiter(a, ich));
 		else if (F.person === 'von_mir') L = L.filter(a => a.erstellt_von === ich);
@@ -1436,8 +1440,9 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 			'<select id="fso" aria-label="Sortieren" title="Sortieren">' + SORTEN.map(([v, t]) => '<option value="' + v + '"' + (v === sortArt ? ' selected' : '') + '>↕ ' + esc(t) + '</option>').join('') + '</select>' +
 			'<input class="grow" id="fq" type="search" placeholder="Suchen in Titel und Text …" value="' + esc(F.q) + '">' +
 			'<div class="seg"><button data-v="liste" class="' + (F.ansicht === 'liste' ? 'on' : '') + '">Liste</button><button data-v="board" class="' + (F.ansicht === 'board' ? 'on' : '') + '">Board</button></div></div>' +
-			(F.ansicht === 'board' ? board(L) : '<div class="card">' + (L.length ? L.map(taskRow).join('') : '<p class="empty">Keine Aufgaben für diesen Filter.</p>') + '</div>');
+			(F.ansicht === 'board' ? board(L) : '<div class="card">' + (L.length ? L.map(taskRow).join('') : '<p class="empty">Keine Aufgaben für diesen Filter. <button class="btn sec" type="button" id="f_reset">Filter zurücksetzen</button></p>') + '</div>');
 		bindTasks();
+		if ($('#f_reset')) $('#f_reset').onclick = () => { Object.assign(F, { person: '', projekt: '', status: 'offen', q: '', sort: 'prio' }); saveF(); vAufgaben(); };
 		$('#neu').onclick = () => aufgabeDialog(null); $('#pk_a').onclick = papierkorbDialog;
 		$('#fp').onchange = e => { F.person = e.target.value; saveF(); vAufgaben(); };
 		$('#fj').onchange = e => { F.projekt = e.target.value; saveF(); vAufgaben(); };
