@@ -96,6 +96,9 @@ h3{font-size:15px;margin:0 0 8px}
 .board{display:grid;grid-template-columns:repeat(5,minmax(220px,1fr));gap:12px;overflow-x:auto;padding-bottom:6px}
 .col{background:#EFEEF7;border-radius:14px;padding:10px;min-height:120px}
 .col h3{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);display:flex;justify-content:space-between;margin:2px 4px 10px}
+.col.drop{outline:2px dashed var(--acc,#7C3AED);outline-offset:-4px;background:#E6E1FA}
+.bcard.zieht{opacity:.45}
+.bcard[draggable]{cursor:grab}
 .bcard{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;cursor:pointer}
 .bcard .t{font-weight:600;font-size:14px}
 .empty{color:var(--mut);padding:18px 4px;text-align:center}
@@ -505,7 +508,7 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 	const projOpts = cur => { const l = projektNamen(); return cur && !l.includes(cur) ? l.concat([cur]) : l; };
 	const STATUS = ['Offen', 'Geplant', 'In Arbeit', 'Wartet', 'Wird getestet', 'Erledigt'];
 	const BOARD = ['Offen', 'Geplant', 'In Arbeit', 'Wartet', 'Wird getestet'];
-	const LABELS = ['', '🔥 Hohe Prio', '🐸 Eat the Frog', '💬 Zu besprechen', '🛑 Blockiert', 'wartet auf..', '🗂️ Zu klären', 'Übergabe an Kunden'];
+	const LABELS = ['', '🔥 Hohe Prio', '🐸 Eat the Frog', '💬 Zu besprechen', '🛑 Blockiert', 'wartet auf..', '🗂️ Zu klären', 'Übergabe an Kunden', 'Abgebrochen'];
 	const PROFILE = [['Instagram', 'https://www.instagram.com/momentumkiakademie/', '@momentumkiakademie']];
 	const KANAELE = ['LinkedIn', 'Instagram', 'Facebook', 'YouTube', 'TikTok', 'Newsletter', 'Webseite / Blog', 'Sonstiges'];
 	const SSTATUS = ['Idee', 'In Arbeit', 'Zur Freigabe', 'Geplant', 'Veröffentlicht'];
@@ -1426,10 +1429,11 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 		else if (F.person === 'von_mir') L = L.filter(a => a.erstellt_von === ich);
 		else if (F.person) L = L.filter(a => istBearbeiter(a, F.person));
 		if (F.projekt) L = L.filter(a => a.projekt === F.projekt);
+		if (F.q) { const q = F.q.toLowerCase(); L = L.filter(a => (a.titel + ' ' + a.beschreibung).toLowerCase().includes(q)); }
+		const L0 = L.slice();
 		if (F.status === 'offen') L = L.filter(a => a.status !== 'Erledigt');
 		else if (F.status === 'late') L = L.filter(ueberfaellig);
 		else if (F.status) L = L.filter(a => a.status === F.status);
-		if (F.q) { const q = F.q.toLowerCase(); L = L.filter(a => (a.titel + ' ' + a.beschreibung).toLowerCase().includes(q)); }
 		const sortArt = SORTEN.some(s => s[0] === F.sort) ? F.sort : 'prio';
 		L.sort(aufgabenSortierer(sortArt));
 		$('#main').innerHTML = '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap"><div><h1>Aufgaben</h1><p class="sub">' + esc(SORT_TEXT[sortArt]) + ' Klick auf eine Aufgabe zum Bearbeiten.</p></div><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec" id="pk_a" title="Gelöschte Aufgaben und Notizen zurückholen">🗑 Papierkorb</button><button class="btn" id="neu">+ Neue Aufgabe</button></span></div>' +
@@ -1439,9 +1443,10 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 			'<select id="fs" aria-label="Status"><option value="offen"' + (F.status === 'offen' ? ' selected' : '') + '>Alles Offene</option><option value=""' + (F.status === '' ? ' selected' : '') + '>Alle inkl. erledigt</option><option value="late"' + (F.status === 'late' ? ' selected' : '') + '>Überfällig</option>' + opt(STATUS, F.status) + '</select>' +
 			'<select id="fso" aria-label="Sortieren" title="Sortieren">' + SORTEN.map(([v, t]) => '<option value="' + v + '"' + (v === sortArt ? ' selected' : '') + '>↕ ' + esc(t) + '</option>').join('') + '</select>' +
 			'<input class="grow" id="fq" type="search" placeholder="Suchen in Titel und Text …" value="' + esc(F.q) + '">' +
-			'<div class="seg"><button data-v="liste" class="' + (F.ansicht === 'liste' ? 'on' : '') + '">Liste</button><button data-v="board" class="' + (F.ansicht === 'board' ? 'on' : '') + '">Board</button></div></div>' +
-			(F.ansicht === 'board' ? board(L) : '<div class="card">' + (L.length ? L.map(taskRow).join('') : '<p class="empty">Keine Aufgaben für diesen Filter. <button class="btn sec" type="button" id="f_reset">Filter zurücksetzen</button></p>') + '</div>');
+			'<div class="seg"><button data-v="liste" class="' + (F.ansicht === 'liste' ? 'on' : '') + '">Liste</button><button data-v="board" class="' + (F.ansicht === 'board' ? 'on' : '') + '" title="Nach Priorität, Karten verschieben per Ziehen">Board</button><button data-v="status" class="' + (F.ansicht === 'status' ? 'on' : '') + '" title="Board nach Status (Offen, Geplant, In Arbeit …)">Status</button></div></div>' +
+			(F.ansicht === 'board' ? prioBoard(L0) : F.ansicht === 'status' ? board(L) : '<div class="card">' + (L.length ? L.map(taskRow).join('') : '<p class="empty">Keine Aufgaben für diesen Filter. <button class="btn sec" type="button" id="f_reset">Filter zurücksetzen</button></p>') + '</div>');
 		bindTasks();
+		if (F.ansicht === 'board') prioBoardZiehen();
 		if ($('#f_reset')) $('#f_reset').onclick = () => { Object.assign(F, { person: '', projekt: '', status: 'offen', q: '', sort: 'prio' }); saveF(); vAufgaben(); };
 		$('#neu').onclick = () => aufgabeDialog(null); $('#pk_a').onclick = papierkorbDialog;
 		$('#fp').onchange = e => { F.person = e.target.value; saveF(); vAufgaben(); };
@@ -1450,6 +1455,66 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 		$('#fso').onchange = e => { F.sort = e.target.value; saveF(); vAufgaben(); };
 		$('#fq').oninput = e => { F.q = e.target.value; clearTimeout(vAufgaben.t); vAufgaben.t = setTimeout(() => { vAufgaben(); const x = $('#fq'); x.focus(); x.setSelectionRange(x.value.length, x.value.length); }, 250); };
 		document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { F.ansicht = b.dataset.v; saveF(); vAufgaben(); });
+	}
+	// Board nach Priorität (Timo 18.12.2026): Prio 1, Prio 2, Weitere, Erledigt, Abgebrochen. Karten per Ziehen verschieben.
+	// „Abgebrochen“ kennt die Portal-API nicht als Status: gespeichert wird Status „Erledigt“ mit Label „Abgebrochen“.
+	// So zählen abgebrochene Aufgaben überall (App, Agenten, WhatsApp-Erinnerungen) als abgeschlossen.
+	const ABGEBROCHEN = 'Abgebrochen', FERTIG_TAGE = 30, FERTIG_MAX = 30;
+	const istAbgebrochen = a => a.status === 'Erledigt' && a.label === ABGEBROCHEN;
+	const fertigZeit = a => new Date(a.erledigt_am || a.geaendert || a.erstellt || 0).getTime() || 0;
+	const PRIO_SPALTEN = [
+		{ id: 'p1', titel: 'Prio 1', passt: a => a.status !== 'Erledigt' && prioZahl(a.prio) === 1 },
+		{ id: 'p2', titel: 'Prio 2', passt: a => a.status !== 'Erledigt' && prioZahl(a.prio) === 2 },
+		{ id: 'pw', titel: 'Weitere', passt: a => a.status !== 'Erledigt' && prioZahl(a.prio) > 2 },
+		{ id: 'er', titel: 'Erledigt', passt: a => a.status === 'Erledigt' && !istAbgebrochen(a), fertig: true },
+		{ id: 'ab', titel: ABGEBROCHEN, passt: istAbgebrochen, fertig: true }
+	];
+	function bkarte(a, ziehbar) {
+		return '<div class="bcard" data-a="' + esc(a.aufgabe_id) + '"' + (ziehbar ? ' draggable="true"' : '') + ' title="Erstellt ' + esc(datumLang(a.erstellt)) + ' · geändert ' + esc(datumLang(a.geaendert)) + '"><div class="t">' + esc(a.titel) + '</div>' + (a.beschreibung ? '<div class="vorsch">' + esc(klartext(a.beschreibung).slice(0, 140)) + '</div>' : '') +
+			'<div class="meta"><span class="chip ' + prioKl(a.prio) + '">P' + esc(prioZahl(a.prio)) + '</span>' + (a.status !== 'Erledigt' && a.status !== 'Offen' ? '<span class="chip st-' + esc(String(a.status).replace(/\s/g, '-')) + '">' + esc(a.status) + '</span>' : '') +
+			(a.deadline && a.status !== 'Erledigt' ? '<span class="' + (ueberfaellig(a) ? 'late' : '') + '">' + fmtD(a.deadline) + '</span>' : '') + '<span style="margin-left:auto">' + avs(a) + '</span></div></div>';
+	}
+	function prioBoard(L) {
+		const grenze = Date.now() - FERTIG_TAGE * 864e5;
+		return '<p class="sub small" style="margin:-4px 0 10px">Karten mit der Maus in eine andere Spalte ziehen. Auf dem Handy: Karte antippen und Prio oder Status im Fenster ändern. Erledigt und Abgebrochen zeigen die letzten ' + FERTIG_TAGE + ' Tage.</p>' +
+			'<div class="board">' + PRIO_SPALTEN.map(sp => {
+				let c = L.filter(sp.passt);
+				if (sp.fertig) c = c.filter(a => fertigZeit(a) >= grenze).sort((x, y) => fertigZeit(y) - fertigZeit(x)).slice(0, FERTIG_MAX);
+				else c.sort(aufgabenSortierer('prio'));
+				return '<div class="col" data-spalte="' + sp.id + '"><h3>' + esc(sp.titel) + '<span>' + c.length + '</span></h3>' +
+					(c.length ? c.map(a => bkarte(a, true)).join('') : '<p class="empty small">leer</p>') + '</div>';
+			}).join('') + '</div>';
+	}
+	// Was sich beim Ablegen in einer Spalte ändert
+	function inSpalte(a, id) {
+		const offen = a.status === 'Erledigt' ? 'Offen' : a.status, label = istAbgebrochen(a) ? '' : (a.label || '');
+		if (id === 'p1') return { prio: 1, status: offen, label };
+		if (id === 'p2') return { prio: 2, status: offen, label };
+		if (id === 'pw') return { prio: prioZahl(a.prio) > 2 ? prioZahl(a.prio) : 5, status: offen, label };
+		if (id === 'er') return { status: 'Erledigt', label };
+		if (id === 'ab') return { status: 'Erledigt', label: ABGEBROCHEN };
+		return null;
+	}
+	async function karteVerschieben(aid, id) {
+		const a = D.aufgaben.find(x => x.aufgabe_id === aid); if (!a) return;
+		const sp = PRIO_SPALTEN.find(x => x.id === id); if (!sp || sp.passt(a)) return;
+		const neu = inSpalte(a, id); if (!neu) return;
+		const vorher = { prio: a.prio, status: a.status, label: a.label };
+		const daten = Object.assign({}, a, neu, { skala: 10, kommentar: '', stand: a.geaendert || '' });
+		Object.assign(a, neu); vAufgaben();   // sofort zeigen, Server im Hintergrund
+		try { await api('aufgabe_speichern', daten); toast('„' + a.titel.slice(0, 40) + '“ → ' + sp.titel); await laden(true); }
+		catch (e) { Object.assign(a, vorher); vAufgaben(); toast(e.daten && e.daten.konflikt ? 'Die Aufgabe wurde inzwischen geändert. Liste neu geladen, bitte nochmal ziehen.' : e.message); if (e.daten && e.daten.konflikt) laden(true); }
+	}
+	function prioBoardZiehen() {
+		document.querySelectorAll('.bcard[draggable]').forEach(k => {
+			k.ondragstart = ev => { ev.dataTransfer.setData('text/plain', k.dataset.a); ev.dataTransfer.effectAllowed = 'move'; k.classList.add('zieht'); };
+			k.ondragend = () => k.classList.remove('zieht');
+		});
+		document.querySelectorAll('.col[data-spalte]').forEach(c => {
+			c.ondragover = ev => { ev.preventDefault(); ev.dataTransfer.dropEffect = 'move'; c.classList.add('drop'); };
+			c.ondragleave = ev => { if (!c.contains(ev.relatedTarget)) c.classList.remove('drop'); };
+			c.ondrop = ev => { ev.preventDefault(); c.classList.remove('drop'); const aid = ev.dataTransfer.getData('text/plain'); if (aid) karteVerschieben(aid, c.dataset.spalte); };
+		});
 	}
 	function board(L) {
 		return '<div class="board">' + BOARD.map(s => { const c = L.filter(a => a.status === s); return '<div class="col"><h3>' + esc(s) + '<span>' + c.length + '</span></h3>' +
