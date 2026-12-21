@@ -295,6 +295,8 @@ dialog.voll{width:96vw!important;max-width:96vw;height:94vh;max-height:94vh}
 .fd-z .fd-t{font-weight:600;overflow-wrap:anywhere}
 .fd-z .small{overflow-wrap:anywhere}
 .chip.fd-neu{background:var(--acc);color:#fff}
+.chip.pruef{background:#FFF3D6;color:#8A5A00}.chip.pruef.lesen{background:#E8F1FD;color:#1D5FB0}
+.fd-reihe{margin:8px 0 0}
 .fd-frei{background:#F7F3FE;border-radius:10px;padding:8px 10px;margin-left:-4px;margin-right:-4px}
 .fd-frei .fd-z{border-top-color:#E4DAF8}
 .fd-links{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
@@ -689,7 +691,7 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 		kiAufbauen();
 		if (ziel) {
 			const z = ziel; ziel = null;
-			if (z.art === 'aufgabe') { const a = D.aufgaben.find(x => x.aufgabe_id === z.id); if (a) aufgabeDialog(a); else toast('Diese Aufgabe gibt es nicht mehr.'); }
+			if (z.art === 'aufgabe') { const a = D.aufgaben.find(x => x.aufgabe_id === z.id); if (a) aufgabeOeffnen(a); else toast('Diese Aufgabe gibt es nicht mehr.'); }
 			if (z.art === 'projekt') { const p = (D.projekte || []).find(x => x.projekt_id === z.id); if (p) projektDialog(p); else toast('Dieses Projekt gibt es nicht mehr.'); }
 		}
 	}
@@ -1411,12 +1413,17 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 		const late = ueberfaellig(a);
 		return '<div class="task' + (a.status === 'Erledigt' ? ' done' : '') + '" data-a="' + esc(a.aufgabe_id) + '">' + avs(a) +
 			'<div><div class="t">' + hl(esc(a.titel)) + '</div>' + (a.beschreibung ? '<div class="vorsch">' + hl(esc(vorschauText(a.beschreibung))) + '</div>' : '') + '<div class="meta"><span class="chip ' + prioKl(a.prio) + '">Prio ' + esc(prioZahl(a.prio)) + '</span>' +
-			'<span class="chip st-' + esc(String(a.status).replace(/\s/g, '-')) + '">' + esc(a.status) + '</span>' +
+			'<span class="chip st-' + esc(String(a.status).replace(/\s/g, '-')) + '">' + esc(a.status) + '</span>' + pruefChip(a) +
 			(a.label ? '<span class="chip">' + esc(a.label) + '</span>' : '') + (a.agent_geeignet === true ? '<span class="chip ki" title="Kann ein KI-Agent erledigen">🤖 Agent</span>' : '') + ((D.verlauf || []).some(v => v.aufgabe_id === a.aufgabe_id && v.art !== 'status') ? '<span title="Kommentare/Berichte">💬 ' + D.verlauf.filter(v => v.aufgabe_id === a.aufgabe_id && v.art !== 'status').length + '</span>' : '') + '<span><i class="pdot" style="background:' + esc(projektFarbe(a.projekt)) + '"></i>' + esc(a.projekt) + '</span>' +
 			(a.deadline ? '<span class="' + (late ? 'late' : '') + '">bis ' + fmtD(a.deadline) + (late ? ' · überfällig' : '') + '</span>' : '') + aufgabeDaten(a) + '</div></div>' +
 			'<div class="right small muted">' + esc(bearbeiterNamen(a)) + '</div></div>';
 	}
-	function bindTasks() { document.querySelectorAll('[data-a]').forEach(e => e.onclick = () => aufgabeDialog(D.aufgaben.find(a => a.aufgabe_id === e.dataset.a))); }
+	function bindTasks() { document.querySelectorAll('[data-a]').forEach(e => e.onclick = () => aufgabeOeffnen(D.aufgaben.find(a => a.aufgabe_id === e.dataset.a))); }
+	// Aufgaben mit einem Text zum Prüfen (von Agenten, „Wird getestet“) öffnen direkt die Prüfansicht: ganzen Text lesen, freigeben, Änderung wünschen, gelesen.
+	// Bearbeiten geht von dort über „Ganze Aufgabe öffnen“ (Timo 22.12.2026).
+	function aufgabeOeffnen(a) { if (!a) return; const t = pruefTyp(a); if (t) fdPruefen({ typ: t, titel: a.titel, aufgabe: a }, {}); else aufgabeDialog(a); }
+	const PRUEF_CHIP = { agent: ['🔍 Prüfen', 'Text lesen und freigeben oder Änderung wünschen'], test: ['🔍 Prüfen', 'Ergebnis prüfen und freigeben oder zurückgeben'], bericht: ['📋 Lesen', 'Bericht lesen und als gelesen abhaken'] };
+	const pruefChip = a => { const t = pruefTyp(a), c = t && PRUEF_CHIP[t]; return c ? '<span class="chip pruef' + (t === 'bericht' ? ' lesen' : '') + '" title="Antippen: ' + esc(c[1]) + '">' + c[0] + '</span>' : ''; };
 
 	function vAufgaben() {
 		const ich = D.ich.mitglied_id;
@@ -1436,7 +1443,7 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 		else if (F.status) L = L.filter(a => a.status === F.status);
 		const sortArt = SORTEN.some(s => s[0] === F.sort) ? F.sort : 'prio';
 		L.sort(aufgabenSortierer(sortArt));
-		$('#main').innerHTML = '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap"><div><h1>Aufgaben</h1><p class="sub">' + esc(SORT_TEXT[sortArt]) + ' Klick auf eine Aufgabe zum Bearbeiten.</p></div><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec" id="pk_a" title="Gelöschte Aufgaben und Notizen zurückholen">🗑 Papierkorb</button><button class="btn" id="neu">+ Neue Aufgabe</button></span></div>' +
+		$('#main').innerHTML = '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap"><div><h1>Aufgaben</h1><p class="sub">' + esc(SORT_TEXT[sortArt]) + ' Klick auf eine Aufgabe zum Bearbeiten, Aufgaben mit 🔍 Prüfen oder 📋 Lesen öffnen die Prüfansicht.</p></div><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec" id="pk_a" title="Gelöschte Aufgaben und Notizen zurückholen">🗑 Papierkorb</button><button class="btn" id="neu">+ Neue Aufgabe</button></span></div>' +
 			'<div class="tools"><select id="fp" aria-label="Person"><option value="">Alle Personen</option><option value="ich"' + (F.person === 'ich' ? ' selected' : '') + '>Mir zugewiesen</option><option value="von_mir"' + (F.person === 'von_mir' ? ' selected' : '') + '>Von mir erstellt</option>' +
 			(D.mitglieder || []).map(p => '<option value="' + esc(p.mitglied_id) + '"' + (F.person === p.mitglied_id ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</select>' +
 			'<select id="fj" aria-label="Projekt"><option value="">Alle Projekte</option>' + opt(projektNamen(true), F.projekt) + '</select>' +
@@ -1471,7 +1478,7 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 	];
 	function bkarte(a, ziehbar) {
 		return '<div class="bcard" data-a="' + esc(a.aufgabe_id) + '"' + (ziehbar ? ' draggable="true"' : '') + ' title="Erstellt ' + esc(datumLang(a.erstellt)) + ' · geändert ' + esc(datumLang(a.geaendert)) + '"><div class="t">' + esc(a.titel) + '</div>' + (a.beschreibung ? '<div class="vorsch">' + esc(klartext(a.beschreibung).slice(0, 140)) + '</div>' : '') +
-			'<div class="meta"><span class="chip ' + prioKl(a.prio) + '">P' + esc(prioZahl(a.prio)) + '</span>' + (a.status !== 'Erledigt' && a.status !== 'Offen' ? '<span class="chip st-' + esc(String(a.status).replace(/\s/g, '-')) + '">' + esc(a.status) + '</span>' : '') +
+			'<div class="meta"><span class="chip ' + prioKl(a.prio) + '">P' + esc(prioZahl(a.prio)) + '</span>' + pruefChip(a) + (a.status !== 'Erledigt' && a.status !== 'Offen' ? '<span class="chip st-' + esc(String(a.status).replace(/\s/g, '-')) + '">' + esc(a.status) + '</span>' : '') +
 			(a.deadline && a.status !== 'Erledigt' ? '<span class="' + (ueberfaellig(a) ? 'late' : '') + '">' + fmtD(a.deadline) + '</span>' : '') + '<span style="margin-left:auto">' + avs(a) + '</span></div></div>';
 	}
 	function prioBoard(L) {
@@ -1518,7 +1525,7 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 	}
 	function board(L) {
 		return '<div class="board">' + BOARD.map(s => { const c = L.filter(a => a.status === s); return '<div class="col"><h3>' + esc(s) + '<span>' + c.length + '</span></h3>' +
-			(c.length ? c.map(a => '<div class="bcard" data-a="' + esc(a.aufgabe_id) + '" title="Erstellt ' + esc(datumLang(a.erstellt)) + ' · geändert ' + esc(datumLang(a.geaendert)) + '"><div class="t">' + esc(a.titel) + '</div>' + (a.beschreibung ? '<div class="vorsch">' + esc(klartext(a.beschreibung).slice(0, 140)) + '</div>' : '') + '<div class="meta"><span class="chip ' + prioKl(a.prio) + '">P' + esc(prioZahl(a.prio)) + '</span>' + (a.deadline ? '<span class="' + (ueberfaellig(a) ? 'late' : '') + '">' + fmtD(a.deadline) + '</span>' : '') + '<span style="margin-left:auto">' + avs(a) + '</span></div></div>').join('') : '<p class="empty small">leer</p>') + '</div>'; }).join('') + '</div>';
+			(c.length ? c.map(a => '<div class="bcard" data-a="' + esc(a.aufgabe_id) + '" title="Erstellt ' + esc(datumLang(a.erstellt)) + ' · geändert ' + esc(datumLang(a.geaendert)) + '"><div class="t">' + esc(a.titel) + '</div>' + (a.beschreibung ? '<div class="vorsch">' + esc(klartext(a.beschreibung).slice(0, 140)) + '</div>' : '') + '<div class="meta"><span class="chip ' + prioKl(a.prio) + '">P' + esc(prioZahl(a.prio)) + '</span>' + pruefChip(a) + (a.deadline ? '<span class="' + (ueberfaellig(a) ? 'late' : '') + '">' + fmtD(a.deadline) + '</span>' : '') + '<span style="margin-left:auto">' + avs(a) + '</span></div></div>').join('') : '<p class="empty small">leer</p>') + '</div>'; }).join('') + '</div>';
 	}
 
 	function aufgabeDialog(a) {
@@ -1527,7 +1534,8 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 		const alteBearbeiter = neu ? [] : bearbeiterVon(a).slice();
 		let bListe = bearbeiterVon(a).slice();
 		const darfLoeschen = !neu && (istAdmin() || a.erstellt_von === D.ich.mitglied_id);
-		$('#dlgInner').innerHTML = '<h2>' + (neu ? 'Neue Aufgabe' : 'Aufgabe bearbeiten') + '</h2><form id="af">' +
+		const pt = neu ? null : pruefTyp(a);
+		$('#dlgInner').innerHTML = '<h2>' + (neu ? 'Neue Aufgabe' : 'Aufgabe bearbeiten') + '</h2>' + (pt ? '<p style="margin:-4px 0 10px"><button type="button" class="btn sec" id="a_pruef">' + (pt === 'bericht' ? '📋 Zur Leseansicht (lesen & abhaken)' : '🔍 Zur Prüfansicht (lesen & freigeben)') + '</button></p>' : '') + '<form id="af">' +
 			'<div class="f"><label for="a_t">Titel</label><input id="a_t" required maxlength="160" value="' + esc(a.titel) + '"></div>' +
 			editorHtml('a_b', a.beschreibung, 'Beschreibung (Ziel, was ist zu tun, was wird gebraucht?)', { rows: 12, max: 20000 }) +
 			'<div class="f"><label for="a_badd">Bearbeiter <span class="small muted">(alle gleichberechtigt, alle sehen die Aufgabe bei „Meine Aufgaben“)</span></label><div class="bchips" id="a_bw"></div></div>' +
@@ -1579,6 +1587,7 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 		$('#a_wa').onchange = () => { $('#a_wa').dataset.angefasst = '1'; }; bZeigen();
 		if (!neu) dialogAdresse('#/aufgabe/' + a.aufgabe_id, a.titel);
 		$('#a_x').onclick = () => { if (verwerfenOk()) dlg.close(); };
+		if (pt) $('#a_pruef').onclick = () => { if (!verwerfenOk()) return; dlg.close(); fdPruefen({ typ: pt, titel: a.titel, aufgabe: a }, {}); };
 		projNeu('a_j');
 		if (darfLoeschen) $('#a_del').onclick = async () => {
 			if (!$('#a_del').dataset.sicher) { $('#a_del').dataset.sicher = '1'; $('#a_del').textContent = 'Wirklich? (30 Tage wiederherstellbar)'; return; }
@@ -2472,7 +2481,7 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 		const box = $('#ch_msgs'); if (box) box.scrollTop = (warUnten || !scroll) ? box.scrollHeight : altTop;
 		$('#ch_zur').onclick = () => { CH.offen = null; setzeHash('#/tab/chat'); $('#ch').classList.remove('offen'); chListeZeigen(); chChatZeigen(); };
 		$('#ch_einst').onclick = () => chEinstellungen(c);
-		el.querySelectorAll('.ch-aufg').forEach(b => b.onclick = () => { const a = D.aufgaben.find(x => x.aufgabe_id === b.dataset.a); if (a) aufgabeDialog(a); });
+		el.querySelectorAll('.ch-aufg').forEach(b => b.onclick = () => { const a = D.aufgaben.find(x => x.aufgabe_id === b.dataset.a); if (a) aufgabeOeffnen(a); });
 		el.querySelectorAll('[data-chedit]').forEach(b => b.onclick = () => { const n = v.nachrichten.find(x => String(x.nachricht_id) === b.dataset.chedit); if (n) chBearbeitenDialog(c, n); });
 		el.querySelectorAll('[data-chwahl]').forEach(b => b.onclick = () => { const nr = Number(b.dataset.chwahl); CH.wahl = CH.wahl === nr ? null : nr; chChatZeigen(); });
 		el.querySelectorAll('[data-chreak]').forEach(b => b.onclick = () => chReagieren(c, Number(b.dataset.chreak), b.dataset.emoji));
@@ -5393,6 +5402,18 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 	return /(^|[^\p{L}\p{N}_])@(alle|team)(?![\p{L}\p{N}_])/iu.test(t) || MsgsList_Global.markierte(t).includes(ich);
 	}
 	const fdIstBericht = t => /tagesbericht|wochenbericht|lagebericht|monatsbericht/i.test(String(t || '')) && !/frage|freigeb|entscheid/i.test(String(t || ''));
+	// Welche Prüfansicht eine Aufgabe für die angemeldete Person hat. Dieselbe Regel gilt für „Für dich“ und für die Aufgabenliste/das Board:
+	//   test    – Status „Wird getestet“, selbst angelegt (Admin: auch, wenn nur Agenten daran arbeiten)
+	//   agent   – offen, von einem Agenten angelegt und einem selbst zugewiesen (z. B. „SEO-Beitrag prüfen: …“, „Wächter: … veröffentlichen“)
+	//   bericht – wie agent, aber ein reiner Bericht („Tagesbericht“, „Wochenbericht“ …) zur Kenntnis
+	// Die Agenten lesen die Entscheidung aus der Aufgabe selbst: Erledigt = Freigabe bzw. gelesen, Kommentar = Änderungswunsch.
+	function pruefTyp(a) {
+		if (!a || !D || !D.ich) return null;
+		const ich = D.ich.mitglied_id;
+		if (a.status === 'Wird getestet' && (a.erstellt_von === ich || (istAdmin() && !bearbeiterVon(a).some(fdMensch)))) return 'test';
+		if (a.status !== 'Erledigt' && istBearbeiter(a, ich) && a.erstellt_von && !fdMensch(a.erstellt_von) && (D.mitglieder || []).some(m => m.mitglied_id === a.erstellt_von)) return fdIstBericht(a.titel) ? 'bericht' : 'agent';
+		return null;
+	}
 	function fuerDichPunkte(off) {
 		const ich = D.ich.mitglied_id, admin = istAdmin(), seit = fdSeit().getTime(), grenze = Date.now() - FD_FENSTER_TAGE * 864e5;
 		const A = D.aufgaben || [], V = D.verlauf || [], N = D.notizen || [];
@@ -5401,16 +5422,12 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 		const inFreigabe = new Set(), gesehen = new Set();
 		// 1) Freigaben aus dem Portal
 		for (const a of A) {
-			if (a.status === 'Wird getestet' && (a.erstellt_von === ich || (admin && !bearbeiterVon(a).some(fdMensch)))) {
-				inFreigabe.add(a.aufgabe_id);
-				P.freigabe.push({ typ: 'test', zeit: a.geaendert, titel: a.titel, text: bearbeiterNamen(a) + ' meldet „Wird getestet“', aufgabe: a });
-			} else if (a.status !== 'Erledigt' && istBearbeiter(a, ich) && a.erstellt_von && !fdMensch(a.erstellt_von) && (D.mitglieder || []).some(m => m.mitglied_id === a.erstellt_von)) {
-				inFreigabe.add(a.aufgabe_id);
-				const hatLink = /https?:\/\//.test(String(a.beschreibung || ''));
-				// Reine Berichte („Tagesbericht“, „Wochenbericht“ … ohne Frage oder Freigabe im Titel) nur zur Kenntnis, nicht als Freigabe
-				if (fdIstBericht(a.titel)) P.bericht.push({ typ: 'bericht', zeit: a.erstellt, titel: a.titel, text: 'von ' + mitglied(a.erstellt_von).name + ' · zur Kenntnis', aufgabe: a });
-				else P.freigabe.push({ typ: 'agent', zeit: a.erstellt, titel: a.titel, text: 'von ' + mitglied(a.erstellt_von).name + (hatLink ? ' · mit Vorschau-Link' : ''), aufgabe: a, wichtig: /prüfen|freigeb|frage|entscheid/i.test(a.titel) });
-			}
+			const pt = pruefTyp(a); if (!pt) continue;
+			inFreigabe.add(a.aufgabe_id);
+			if (pt === 'test') P.freigabe.push({ typ: 'test', zeit: a.geaendert, titel: a.titel, text: bearbeiterNamen(a) + ' meldet „Wird getestet“', aufgabe: a });
+			// Reine Berichte („Tagesbericht“, „Wochenbericht“ … ohne Frage oder Freigabe im Titel) nur zur Kenntnis, nicht als Freigabe
+			else if (pt === 'bericht') P.bericht.push({ typ: 'bericht', zeit: a.erstellt, titel: a.titel, text: 'von ' + mitglied(a.erstellt_von).name + ' · zur Kenntnis', aufgabe: a });
+			else P.freigabe.push({ typ: 'agent', zeit: a.erstellt, titel: a.titel, text: 'von ' + mitglied(a.erstellt_von).name + (/https?:\/\//.test(String(a.beschreibung || '')) ? ' · mit Vorschau-Link' : ''), aufgabe: a, wichtig: /prüfen|freigeb|frage|entscheid/i.test(a.titel) });
 		}
 		// 2) Freigaben und Rückfragen aus dem KI Office
 		if (off) {
@@ -5517,10 +5534,15 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 		const genannt = (D.aufgaben || []).filter(x => (!a || x.aufgabe_id !== a.aufgabe_id) && x.status !== 'Erledigt' && String(x.titel || '').length >= 12 && quellen.includes(x.titel)).slice(0, 6);
 		const genanntHtml = genannt.length ? '<div class="fd-genannt"><p class="small muted" style="margin:0 0 4px">Genannte Aufgaben</p>' + genannt.map(x => '<button type="button" class="btn sec" data-fdgen="' + esc(x.aufgabe_id) + '">→ ' + esc(x.titel) + '</button>').join('') + '</div>' : '';
 		const notizHtml = notizen.map(n => '<details class="fd-notiz" open><summary>📄 Notiz: ' + esc(n.titel) + '</summary><div class="md">' + md(n.inhalt) + '</div></details>').join('');
-		const verlaufHtml = V.length ? '<p class="small muted" style="margin:12px 0 2px">Verlauf</p>' + V.map(v => '<div class="small" style="padding:4px 0;border-top:1px solid var(--line)"><b>' + esc(mitglied(v.autor).name) + '</b> · ' + fmtDT(v.erstellt) + '<br>' + esc(fdKurz(v.text)) + '</div>').join('') : '';
+		// Kommentare in voller Länge (Agenten schreiben dort z. B. den Ablageort des Entwurfs im Wortlaut)
+		const verlaufHtml = V.length ? '<p class="small muted" style="margin:12px 0 2px">Verlauf</p>' + V.map(v => '<div class="small fd-vl" style="padding:4px 0;border-top:1px solid var(--line)"><b>' + esc(mitglied(v.autor).name) + '</b> · ' + fmtDT(v.erstellt) + '<div class="md">' + md(v.text || '') + '</div></div>').join('') : '';
+		// Berichte einer Reihe (gleicher Titel ohne Datum, z. B. „SEO-Beitrag prüfen: Tagesbericht …“): ältere offene auf Wunsch gleich mit abhaken
+		const reihe = t => String(t || '').replace(/\d{1,2}\.\d{1,2}\.(\d{2,4})?/g, '').replace(/[\s:–-]+$/, '').replace(/\s+/g, ' ').trim().toLowerCase();
+		const aeltere = p.typ === 'bericht' && a ? (D.aufgaben || []).filter(x => x.aufgabe_id !== a.aufgabe_id && pruefTyp(x) === 'bericht' && reihe(x.titel) === reihe(a.titel) && fdZeit(x.erstellt) <= fdZeit(a.erstellt)) : [];
+		const reiheHtml = aeltere.length ? '<label class="check fd-reihe"><input type="checkbox" id="fd_alle"><span>Auch die ' + (aeltere.length === 1 ? 'ältere offene Meldung' : aeltere.length + ' älteren offenen Meldungen') + ' dieser Reihe als gelesen abhaken</span></label>' : '';
 		// Knöpfe je Fall
 		let ja = '', nein = '', hinweis = '';
-		if (p.typ === 'bericht') { ja = '✓ Gelesen (Erledigt)'; hinweis = 'Der Bericht wird als gelesen abgehakt. Wenn er Aufgaben nennt, öffnest du sie oben über „Genannte Aufgaben“.'; }
+		if (p.typ === 'bericht') { ja = '✓ Gelesen (Erledigt)'; nein = '💬 Antworten (bleibt offen)'; hinweis = '„Gelesen“ hakt den Bericht ab. „Antworten“ schickt deinen Kommentar an den Agenten, der Bericht bleibt offen. Nennt er Aufgaben, öffnest du sie oben über „Genannte Aufgaben“.'; }
 		else if (p.typ === 'test' || p.typ === 'agent') { ja = '✅ Freigeben (Erledigt)'; nein = '↩ Änderungen wünschen'; hinweis = p.typ === 'agent' ? 'Freigeben setzt die Aufgabe auf „Erledigt“. Der Agent macht dann weiter, zum Beispiel veröffentlicht er. Änderungswünsche gehen als Kommentar an den Agenten.' : 'Freigeben setzt die Aufgabe auf „Erledigt“. Änderungswünsche setzen sie zurück auf „In Arbeit“.'; }
 		else if (p.typ === 'run') { ja = '✅ Abnehmen'; nein = '↩ Zurückweisen'; hinweis = 'Die Abnahme wird im KI Office beim Run vermerkt.'; }
 		else if (p.typ === 'formal') { if (admin) { ja = f.aktion === 'auftrag_start' ? '✅ Start freigeben' : '✅ Freigeben'; nein = 'Ablehnen'; hinweis = f.aktion === 'auftrag_start' ? 'Der Agent startet sofort. Die Freigabe gilt genau einmal und nur für diesen Text.' : 'Die Freigabe gilt 24 Stunden und genau einmal, nur für diesen Inhalt.'; } else hinweis = 'Freigeben kann nur Timo.'; }
@@ -5528,10 +5550,11 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 		const ziel = a ? '<button type="button" class="btn ghost" id="fd_auf">Ganze Aufgabe öffnen</button>' : (r.run_id ? '<a class="btn ghost" href="' + OFFICE + '#/run/' + encodeURIComponent(r.run_id) + '">Im KI Office öffnen</a>' : '');
 		$('#dlgInner').innerHTML = '<p class="small muted" style="margin:0">' + esc(art) + (r.agent_id ? ' · ' + esc(reg(r.agent_id).name || r.agent_id) : '') + (a && a.projekt ? ' · ' + esc(a.projekt) : '') + '</p><h2 style="margin-top:2px">' + esc(p.titel) + '</h2>' +
 			linkHtml + genanntHtml + '<div class="fd-inhalt">' + inhalt + notizHtml + verlaufHtml + '</div>' +
-			'<form id="fdf" style="margin-top:12px">' + (ja || nein ? '<div class="f"><label for="fd_k">' + (p.typ === 'frage' ? 'Deine Antwort' : 'Kommentar (bei Änderungswunsch oder Ablehnung Pflicht)') + '</label><textarea id="fd_k" rows="3" maxlength="2000"></textarea></div>' : '') +
-			'<p class="small muted">' + esc(hinweis) + '</p>' +
+			'<form id="fdf" style="margin-top:12px">' + (ja || nein ? '<div class="f"><label for="fd_k">' + (p.typ === 'frage' ? 'Deine Antwort' : p.typ === 'bericht' ? 'Kommentar oder Antwort an den Agenten (bei „Antworten“ Pflicht)' : 'Kommentar (bei Änderungswunsch oder Ablehnung Pflicht)') + '</label><textarea id="fd_k" rows="3" maxlength="2000"></textarea></div>' : '') +
+			reiheHtml + '<p class="small muted">' + esc(hinweis) + '</p>' +
 			'<div class="dlgbtns" style="flex-wrap:wrap">' + ziel + '<button type="button" class="btn sec" id="fd_x">Schließen</button>' + (nein ? '<button type="button" class="btn sec" id="fd_nein">' + nein + '</button>' : '') + (ja ? '<button type="submit" class="btn" id="fd_ja">' + ja + '</button>' : '') + '</div></form>';
 		openDlg(true);
+		if (a && a.aufgabe_id) dialogAdresse('#/aufgabe/' + a.aufgabe_id, a.titel);
 		$('#fd_x').onclick = () => $('#dlg').close();
 		const fa = $('#fd_auf'); if (fa) fa.onclick = () => { $('#dlg').close(); aufgabeDialog(a); };
 		$('#dlgInner').querySelectorAll('[data-fdgen]').forEach(b => b.onclick = () => {
@@ -5552,10 +5575,16 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 		}
 			catch (e) { knoepfe.forEach(b => b.disabled = false); toast(e.message); }
 		};
-		const pflicht = () => { const k = ($('#fd_k') ? $('#fd_k').value : '').trim(); if (!k) { toast('Bitte schreib kurz, was geändert werden soll.'); $('#fd_k').focus(); return false; } return true; };
+		const pflicht = () => { const k = ($('#fd_k') ? $('#fd_k').value : '').trim(); if (!k) { toast(p.typ === 'bericht' || p.typ === 'frage' ? 'Bitte schreib kurz deine Antwort.' : 'Bitte schreib kurz, was geändert werden soll.'); $('#fd_k').focus(); return false; } return true; };
 		$('#fdf').onsubmit = ev => {
 			ev.preventDefault();
-			if (p.typ === 'bericht') fertig('Als gelesen abgehakt', k => api('aufgabe_speichern', Object.assign({}, a, { status: 'Erledigt', kommentar: 'Gelesen' + (k ? ': ' + k : '') })));
+			if (p.typ === 'bericht') {
+				const mit = $('#fd_alle') && $('#fd_alle').checked ? aeltere : [];
+				fertig('Als gelesen abgehakt' + (mit.length ? ' (dazu ' + mit.length + ' ältere)' : ''), async k => {
+					await api('aufgabe_speichern', Object.assign({}, a, { status: 'Erledigt', kommentar: 'Gelesen' + (k ? ': ' + k : '') }));
+					for (const x of mit) await api('aufgabe_speichern', Object.assign({}, x, { status: 'Erledigt', kommentar: 'Gelesen (zusammen mit „' + a.titel + '“ abgehakt)' }));
+				});
+			}
 			else if (p.typ === 'test' || p.typ === 'agent') fertig('Freigegeben', k => api('aufgabe_speichern', Object.assign({}, a, { status: 'Erledigt', kommentar: 'Freigegeben' + (k ? ': ' + k : '') })));
 			else if (p.typ === 'run') fertig('Abgenommen', k => officeApi('run_abnehmen', { run_id: r.run_id, abgenommen: true, kommentar: k }));
 			else if (p.typ === 'formal') fertig(f.aktion === 'auftrag_start' ? 'Start freigegeben' : 'Freigabe erteilt', k => officeApi('freigabe_entscheiden', { freigabe_id: f.freigabe_id, entscheidung: 'erteilt', begruendung: k }));
@@ -5564,6 +5593,7 @@ body[data-tab="whatsapp"] #kiBtn{display:none}
 		const fn = $('#fd_nein'); if (fn) fn.onclick = () => {
 			if (!pflicht()) return;
 			if (p.typ === 'agent') fertig('Änderungswunsch gesendet', k => api('kommentar', { aufgabe_id: a.aufgabe_id, text: 'Änderungswunsch: ' + k }));
+			else if (p.typ === 'bericht') fertig('Antwort gesendet, Bericht bleibt offen', k => api('kommentar', { aufgabe_id: a.aufgabe_id, text: k }));
 			else if (p.typ === 'test') fertig('Zurück an ' + bearbeiterNamen(a), k => api('aufgabe_speichern', Object.assign({}, a, { status: 'In Arbeit', kommentar: 'Zurück zur Überarbeitung: ' + k })));
 			else if (p.typ === 'run') fertig('Zurückgewiesen', k => officeApi('run_abnehmen', { run_id: r.run_id, abgenommen: false, kommentar: k }));
 			else if (p.typ === 'formal') fertig('Abgelehnt', k => officeApi('freigabe_entscheiden', { freigabe_id: f.freigabe_id, entscheidung: 'abgelehnt', begruendung: k }));
