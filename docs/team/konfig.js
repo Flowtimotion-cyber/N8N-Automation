@@ -138,8 +138,11 @@ function teamPortalKonfig() {
 		whatsapp: {
 			autoAktiv:   true	// → index.html: WA_AUTO_AKTIV (seit 23.11.2026 an, Vorlage neue_aufgabe freigegeben)
 		},
-		// Anleitungsvideo auf der Übersicht (Loom). → index.html: ANLEITUNG_VIDEO
-		anleitungVideo: { id: 'd8374b76435f44bba6bae75895ded4bf', titel: 'So funktioniert das Portal', dauer: '9½ Minuten' }
+		// Anleitungsvideo auf der Übersicht. → index.html: ANLEITUNG_VIDEO
+		// Seit 23.12.2026 das eigene Erklärvideo (docs/media, Untertitel eingebrannt). Mit nur „id“ statt „datei“ würde wieder Loom eingebettet.
+		anleitungVideo: { datei: '../media/team-portal-erklaervideo_v1.mp4', poster: '../media/team-portal-erklaervideo_v1_poster.jpg', titel: 'So funktioniert das Portal', dauer: '5 Minuten' },
+		// Das alte Loom-Video (Timo erklärt Kurt das Portal, 29.10.2026) bleibt als Link erreichbar.
+		anleitungVideoAlt: { id: 'd8374b76435f44bba6bae75895ded4bf', titel: 'Älteres Video (Okt. 2026, 9½ Minuten)' }
 	};
 
 	return { n8n, supabase, adressen, einstellungen };

@@ -254,15 +254,17 @@ test('Portal-Übersicht: „Für dich“ bündelt alle Freigaben; Prüfen-Dialog
     await post(S.base, '/api/test/reset', { szenario: 'standard' });
     const a = await portal(vp, TOKENS.m_timo, 'portal-freigaben-admin');
     assert.equal(await a.locator('#freiKarte').count(), 0, 'keine separate Freigabe-Karte mehr');
-    // Anleitungs-Video (Loom) oben in der Übersicht: offen für alle, einklappbar, Zustand bleibt je Gerät
+    // Anleitungs-Video (eigenes Erklärvideo aus docs/media) oben in der Übersicht: offen für alle, einklappbar, Zustand bleibt je Gerät; das alte Loom-Video als Link
     assert.ok((await text(a, '#anleitungVideo')).includes('So funktioniert das Portal'), 'Video-Karte mit Titel');
-    assert.equal(await a.locator('#anleitungVideo iframe').count(), 1, 'Loom-Iframe eingebettet');
-    assert.match(await a.locator('#anleitungVideo iframe').getAttribute('src'), /loom\.com\/embed\/d8374b76435f44bba6bae75895ded4bf/);
+    assert.equal(await a.locator('#anleitungVideo video').count(), 1, 'Video eingebettet');
+    assert.match(await a.locator('#anleitungVideo video source').getAttribute('src'), /media\/team-portal-erklaervideo_v1\.mp4$/);
+    assert.equal(await a.locator('#anleitungVideo iframe').count(), 0, 'kein Loom-Iframe mehr');
+    assert.match(await a.locator('#anleitungVideo [data-videoalt]').getAttribute('href'), /loom\.com\/share\/d8374b76435f44bba6bae75895ded4bf/, 'altes Video als Link');
     await a.locator('#anleitungVideo summary').click(); await a.waitForTimeout(200);
-    assert.equal(await a.locator('#anleitungVideo iframe').count(), 0, 'eingeklappt: kein Iframe mehr');
+    assert.equal(await a.locator('#anleitungVideo video').count(), 0, 'eingeklappt: kein Video mehr');
     assert.equal(await a.evaluate(() => localStorage.getItem('mt-video-zu')), '1', 'Zustand gemerkt');
     await a.locator('#anleitungVideo summary').click(); await a.waitForTimeout(200);
-    assert.equal(await a.locator('#anleitungVideo iframe').count(), 1, 'wieder aufgeklappt');
+    assert.equal(await a.locator('#anleitungVideo video').count(), 1, 'wieder aufgeklappt');
     const box = await text(a, '#fuerDich .fd-frei');
     for (const s of ['Wartet auf deine Freigabe', 'Auftrag starten: Marketing-Texter', 'E-Mail senden', 'Lillien (Test)']) assert.ok(box.includes(s), 'Freigabe-Abschnitt nennt ' + s);
     await shot(a, 'portal-freigaben-admin', vp);
