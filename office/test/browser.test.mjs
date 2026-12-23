@@ -256,6 +256,7 @@ test('Portal-Übersicht: „Für dich“ bündelt alle Freigaben; Prüfen-Dialog
     assert.equal(await a.locator('#freiKarte').count(), 0, 'keine separate Freigabe-Karte mehr');
     // Anleitungs-Video (eigenes Erklärvideo aus docs/media) oben in der Übersicht: offen für alle, einklappbar, Zustand bleibt je Gerät; das alte Loom-Video als Link
     assert.ok((await text(a, '#anleitungVideo')).includes('So funktioniert das Portal'), 'Video-Karte mit Titel');
+    assert.ok((await text(a, '#anleitungVideo')).includes('Dein Momentum-Agent zeigt dir'), 'Begleittext zum Video');
     assert.equal(await a.locator('#anleitungVideo video').count(), 1, 'Video eingebettet');
     assert.match(await a.locator('#anleitungVideo video source').getAttribute('src'), /media\/team-portal-erklaervideo_v2\.mp4$/);
     assert.equal(await a.locator('#anleitungVideo iframe').count(), 0, 'kein Loom-Iframe mehr');
